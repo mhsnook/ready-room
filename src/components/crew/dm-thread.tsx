@@ -364,7 +364,7 @@ export function ThreadPanel({
 							runs={runs}
 						/>
 						<WorkingMarker agents={working} />
-						<LiveRuns runs={runs.live} />
+						<LiveRuns runs={runs.live} thread={root} />
 						<StreamingReply agent={room} thread={root} />
 					</MessageScroller>
 					{thread.closedAt ? (

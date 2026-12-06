@@ -5,7 +5,7 @@ import {
 	type RunType,
 } from '../../shared/crew'
 import type { Sql } from './paintings'
-import { dmOfRun, threadOfRun, type RunKey } from './runs'
+import { threadOfRun, type RunKey } from './runs'
 import { applyStep, RUNS_KEPT, type StepChange } from './steps'
 
 // One Flue submission of one agent, in one of its conversations.
@@ -50,7 +50,7 @@ const toRun = (row: RunRow): RunType => ({
 // The room's `run` table: each run's steps, and the message it produced.
 // A run opens at its submission's first event and closes when the
 // submission settles, keyed by the submission, not by the agent's status:
-// one agent can run in its main conversation and in a side-thread at once.
+// one agent can run in its main conversation and in a thread at once.
 export class RunLog {
 	constructor(
 		private sql: Sql,
@@ -150,7 +150,7 @@ export class RunLog {
 			this.lastPost(
 				row.agent,
 				row.started_at,
-				row.thread ?? (row.conversation ? dmOfRun(row.conversation) : null)
+				row.thread ?? (row.conversation ? threadOfRun(row.conversation) : null)
 			) ??
 			row.message_id ??
 			fallback
@@ -163,7 +163,7 @@ export class RunLog {
 	}
 
 	// The agent's latest message since the run started, receipts last: in the
-	// run's side-thread or thread, or anywhere but those for any other run.
+	// run's thread, or anywhere but threads for any other run.
 	private lastPost(agent: CrewKey, since: string, thread: string | null) {
 		const place = thread ? threadPlace(thread) : null
 		return (

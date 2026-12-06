@@ -172,6 +172,27 @@ describe('placeRuns', () => {
 		expect(own.live.map((r) => r.id)).toEqual([1, 3])
 	})
 
+	it("cuts a thread's run only at its posts in that thread, and another run never there", () => {
+		const inThread = run({
+			id: 1,
+			thread: 'root',
+			conversation: 'thread:root',
+			steps: [step('a', 1), step('b', 6)],
+		})
+		const inMemory = run({
+			id: 2,
+			conversation: 'memory',
+			steps: [step('c', 2), step('d', 8)],
+		})
+		const messages = [
+			message('reply', 5, { place: 'thread:root', parent: 'root' }),
+			message('post', 7),
+		]
+		const parts = placeRuns([inThread, inMemory], messages, ['product-1'])
+		expect(ids(parts.above.get('reply'))).toEqual([['a']])
+		expect(ids(parts.above.get('post'))).toEqual([['c']])
+	})
+
 	it("keeps another conversation's steps above what it posted here", () => {
 		const fromDm = run({
 			conversation: 'memory',

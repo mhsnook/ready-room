@@ -801,7 +801,7 @@ api.post(
 		const room = await roomFor()
 		const images = await room.findImages(input.images)
 		if (!images) return c.json({ error: 'One of those images is gone' }, 400)
-		const started = await room.startDmThread({
+		const started = await room.startThread({
 			uid: admin.uid,
 			name: admin.name,
 			room: c.req.valid('param').room,
@@ -824,7 +824,7 @@ api.post(
 		const room = await roomFor()
 		const images = await room.findImages(input.images)
 		if (!images) return c.json({ error: 'One of those images is gone' }, 400)
-		const posted = await room.postToDmThread({
+		const posted = await room.postToThread({
 			uid: admin.uid,
 			name: admin.name,
 			root: c.req.param('root'),
@@ -840,7 +840,7 @@ api.post(
 api.post('/crew/threads/:root/close', async (c) => {
 	const closed = await (
 		await roomFor()
-	).closeDmThread({ uid: c.get('admin').uid, root: c.req.param('root') })
+	).closeThread({ uid: c.get('admin').uid, root: c.req.param('root') })
 	if (!closed.ok) return c.json({ error: closed.error }, closed.status)
 	return c.json(closed.thread)
 })

@@ -92,7 +92,10 @@ function SubjectRoom({ room }: { room: RoomKey }) {
 	const openThreadIn = useOpenThread()
 	const [listOpen, setListOpen] = useState(false)
 	const members = [room]
-	const shown = conversationShownIn(null)
+	const shown = conversationShownIn(
+		null,
+		thread.threads.map((one) => one.root.id)
+	)
 	const working = members.filter((key) =>
 		isWorkingIn(crewRoom.statuses[key], shown)
 	)
