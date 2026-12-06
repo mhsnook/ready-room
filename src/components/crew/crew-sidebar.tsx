@@ -36,14 +36,14 @@ import {
 } from '../../../shared/crew'
 import {
 	inOwnRoom,
-	threadUnread,
 	isNewFor,
 	isWorkingIn,
 	roomQuery,
 	threadQuery,
 } from '@/lib/crew'
 import { projectsQuery } from '@/lib/projects'
-import { threadCounts, useThreadRows } from '@/lib/open-threads'
+import { threadCounts, threadsInRoom, useThreadRows } from '@/lib/open-threads'
+import { plural } from '../../../shared/standards'
 import { focusQuery } from '@/lib/focus'
 import { AdminAvatar, AgentAvatar, ProjectAvatar } from './crew-parts'
 
@@ -69,7 +69,7 @@ export function CrewSidebar({ onNavigate }: { onNavigate?: () => void }) {
 	const myAuthor = adminAuthor(me.uid)
 	const { data: projects } = useQuery(projectsQuery())
 	const { data: focus } = useQuery(focusQuery())
-	const threads = threadCounts(useThreadRows(myAuthor) ?? [])
+	const threads = threadCounts(useThreadRows(myAuthor))
 	const pathname = useRouterState({
 		select: (state) => state.location.pathname,
 	})
@@ -146,7 +146,7 @@ export function CrewSidebar({ onNavigate }: { onNavigate?: () => void }) {
 					action={
 						threads.open > 0 && (
 							<span className="text-chrome-muted text-[11px]">
-								{threads.open} open {threads.open === 1 ? 'thread' : 'threads'}
+								{plural(threads.open, 'open thread', 'open threads')}
 							</span>
 						)
 					}
@@ -351,10 +351,8 @@ function AgentRoomItem({
 				here || !thread
 					? 0
 					: unreadCount(thread.messages, thread.seenAt, myAuthor) +
-						thread.threads.reduce(
-							(sum, one) =>
-								sum +
-								threadUnread(one, thread.replies[one.root.id] ?? [], myAuthor),
+						threadsInRoom(agent, thread, myAuthor).reduce(
+							(sum, row) => sum + row.unread,
 							0
 						)
 			}
@@ -441,7 +439,7 @@ function CountPills({ unread, open }: { unread: number; open: number }) {
 			{open > 0 && (
 				<span
 					className={cn(countPill, 'border-chrome-muted border')}
-					title={`${open} open ${open === 1 ? 'thread' : 'threads'}`}
+					title={plural(open, 'open thread', 'open threads')}
 					data-testid="crew-sidebar-open"
 				>
 					{open}

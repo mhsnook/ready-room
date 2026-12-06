@@ -22,6 +22,7 @@ export type ThreadRow = {
 	owner: CrewKey
 	project: string | null
 	replies: Array<CrewMessageType>
+	replyCount: number
 	lastAt: string
 	unread: number
 	waiting: number
@@ -36,62 +37,85 @@ export const threadTitle = (root: CrewMessageType) =>
 
 export const roomLabel = (room: RoomKey) => `${crew[room].name}'s room`
 
-// The side-thread's seenAt is not in the room's snapshot, so a side-thread
-// counts nothing as unread.
 export function threadRows(
-	rooms: Array<[RoomKey, RoomThreadType]>,
+	rooms: ReadonlyArray<readonly [RoomKey, RoomThreadType]>,
 	myAuthor: string
 ): Array<ThreadRow> {
-	const rows: Array<ThreadRow> = []
-	for (const [room, data] of rooms) {
-		const roots = new Set(data.threads.map((thread) => thread.root.id))
-		for (const thread of data.threads) {
-			const replies = data.replies[thread.root.id] ?? []
-			rows.push({
-				kind: 'thread',
-				thread,
-				root: thread.root,
-				room,
-				owner: thread.agent,
-				project: thread.project,
-				replies,
-				lastAt: lastWritten(thread.root, replies),
-				unread: threadUnread(thread, replies, myAuthor),
-				waiting: threadCardsWaiting(replies),
-				closedAt: thread.closedAt,
-			})
-		}
-		for (const root of data.messages) {
-			if (!root.thread || roots.has(root.id)) continue
-			const replies = data.replies[root.id] ?? []
-			rows.push({
-				kind: 'side-thread',
-				helper: root.thread.with,
-				root,
-				room,
-				owner: isCrewKey(root.author) ? root.author : room,
-				project: null,
-				replies,
-				lastAt: lastWritten(root, replies),
-				unread: 0,
-				waiting: threadCardsWaiting(replies),
-				closedAt: root.thread.closedAt,
-			})
-		}
-	}
-	return rows.toSorted((a, b) => b.lastAt.localeCompare(a.lastAt))
+	return rooms
+		.flatMap(([room, data]) => roomRows(room, data, myAuthor))
+		.toSorted((a, b) => b.lastAt.localeCompare(a.lastAt))
 }
 
-// A receipt is the room's line, so it neither counts as unread nor keeps a
+// The threads in an agent's room, without the side-threads in it.
+export const threadsInRoom = (
+	room: RoomKey,
+	data: RoomThreadType,
+	myAuthor: string
+) => roomRows(room, data, myAuthor).filter((row) => row.kind === 'thread')
+
+// Keyed by the cached snapshot, so a socket event rebuilds only its room's
+// rows.
+const rowsBySnapshot = new WeakMap<
+	RoomThreadType,
+	{ myAuthor: string; rows: Array<ThreadRow> }
+>()
+
+function roomRows(room: RoomKey, data: RoomThreadType, myAuthor: string) {
+	const cached = rowsBySnapshot.get(data)
+	if (cached?.myAuthor === myAuthor) return cached.rows
+	const roots = new Set(data.threads.map((thread) => thread.root.id))
+	const rows: Array<ThreadRow> = []
+	for (const thread of data.threads) {
+		const replies = data.replies[thread.root.id] ?? []
+		rows.push({
+			kind: 'thread',
+			thread,
+			root: thread.root,
+			room,
+			owner: thread.agent,
+			project: thread.project,
+			replies,
+			...written(thread.root, replies),
+			unread: threadUnread(thread, replies, myAuthor),
+			waiting: threadCardsWaiting(replies),
+			closedAt: thread.closedAt,
+		})
+	}
+	for (const root of data.messages) {
+		if (!root.thread || roots.has(root.id)) continue
+		const replies = data.replies[root.id] ?? []
+		rows.push({
+			kind: 'side-thread',
+			helper: root.thread.with,
+			root,
+			room,
+			owner: isCrewKey(root.author) ? root.author : room,
+			project: null,
+			replies,
+			...written(root, replies),
+			// The room's snapshot does not say when the admin last read a
+			// side-thread.
+			unread: 0,
+			waiting: threadCardsWaiting(replies),
+			closedAt: root.thread.closedAt,
+		})
+	}
+	rowsBySnapshot.set(data, { myAuthor, rows })
+	return rows
+}
+
+// A receipt is the room's line, so it is not a reply and does not keep a
 // thread from going quiet.
-const lastWritten = (root: CrewMessageType, replies: Array<CrewMessageType>) =>
-	(replies.findLast((reply) => !reply.receipt) ?? root).at
+function written(root: CrewMessageType, replies: Array<CrewMessageType>) {
+	const said = replies.filter((reply) => !reply.receipt)
+	return { replyCount: said.length, lastAt: (said.at(-1) ?? root).at }
+}
 
 const DAY = 86_400_000
 
 // A thread nobody has written in for this many days is quiet, and Open
 // threads offers to close it.
-export const QUIET_DAYS = 3
+const QUIET_DAYS = 3
 
 export const quietDays = (row: ThreadRow, now: number) =>
 	Math.floor((now - Date.parse(row.lastAt)) / DAY)
@@ -113,7 +137,8 @@ export function startOfWeek(now: number) {
 export const closedThisWeek = (row: ThreadRow, now: number) =>
 	!!row.closedAt && Date.parse(row.closedAt) >= startOfWeek(now)
 
-export type ThreadFilter = 'waiting' | 'quiet'
+export const threadFilters = ['waiting', 'quiet'] as const
+export type ThreadFilter = (typeof threadFilters)[number]
 
 export const matchesFilter = (
 	row: ThreadRow,
@@ -127,21 +152,17 @@ export const matchesFilter = (
 			: true
 
 // Every room's threads, from the snapshots the room pages use, so the
-// socket that keeps those current keeps this current too. Null until every
-// room has loaded.
+// socket that keeps those current keeps this current too.
 export function useThreadRows(myAuthor: string) {
 	return useQueries({
 		queries: roomKeys.map((room) => threadQuery(room)),
 		combine: (results) =>
-			results.every((result) => result.data)
-				? threadRows(
-						results.map((result, index) => [
-							roomKeys[index],
-							result.data as RoomThreadType,
-						]),
-						myAuthor
-					)
-				: null,
+			threadRows(
+				results.flatMap((result, index) =>
+					result.data ? [[roomKeys[index], result.data] as const] : []
+				),
+				myAuthor
+			),
 	})
 }
 

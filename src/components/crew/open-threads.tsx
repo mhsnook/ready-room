@@ -1,5 +1,5 @@
 import { Link, useNavigate } from '@tanstack/react-router'
-import { useQuery, useSuspenseQuery } from '@tanstack/react-query'
+import { useQuery } from '@tanstack/react-query'
 import {
 	ArrowLeft,
 	Check,
@@ -9,7 +9,6 @@ import {
 } from 'lucide-react'
 import { cn } from '@/lib/utils'
 import { Button } from '@/components/ui/button'
-import { toastError } from '@/components/ui/sonner'
 import {
 	Collapsible,
 	CollapsibleContent,
@@ -22,17 +21,11 @@ import {
 	SelectTrigger,
 	SelectValue,
 } from '@/components/ui/select'
-import {
-	crew,
-	displayName,
-	projectOfPlace,
-	READY_ROOM,
-	type RoomKey,
-	type SharedPlaceType,
-} from '../../../shared/crew'
-import { threadQuery, useCloseThread } from '@/lib/crew'
+import { crew, displayName, type RoomKey } from '../../../shared/crew'
+import { plural } from '../../../shared/standards'
+import { useCloseThread } from '@/lib/crew'
 import { dayLabel, shortWhen } from '@/lib/format'
-import { projectsQuery } from '@/lib/projects'
+import { projectName, projectsQuery, sharedRoomName } from '@/lib/projects'
 import {
 	closedThisWeek,
 	isQuiet,
@@ -60,8 +53,10 @@ const filters: Array<{ key: ThreadFilter | undefined; label: string }> = [
 	{ key: 'quiet', label: 'Quiet' },
 ]
 
-const plural = (count: number, one: string, many = `${one}s`) =>
-	`${count} ${count === 1 ? one : many}`
+const emptyText = {
+	waiting: 'Nothing waits on you.',
+	quiet: 'No thread has gone quiet.',
+}
 
 export function OpenThreadsList({
 	rows,
@@ -74,13 +69,11 @@ export function OpenThreadsList({
 }) {
 	const open = rows.filter((row) => !row.closedAt)
 	const rooms = [...new Set(open.map((row) => row.room))]
-	const inRoom = open.filter((row) => !search.room || row.room === search.room)
+	const picked = rows.filter((row) => !search.room || row.room === search.room)
+	const inRoom = picked.filter((row) => !row.closedAt)
 	const shown = inRoom.filter((row) => matchesFilter(row, search.show, now))
-	const closed = rows
-		.filter(
-			(row) =>
-				closedThisWeek(row, now) && (!search.room || row.room === search.room)
-		)
+	const closed = picked
+		.filter((row) => closedThisWeek(row, now))
 		.toSorted((a, b) => (b.closedAt ?? '').localeCompare(a.closedAt ?? ''))
 	return (
 		<section
@@ -95,7 +88,7 @@ export function OpenThreadsList({
 						className="text-muted-foreground text-meta"
 						data-testid="open-threads-total"
 					>
-						{open.length} across {plural(rooms.length, 'room')}
+						{open.length} across {plural(rooms.length, 'room', 'rooms')}
 					</span>
 				</div>
 				<p className="text-muted-foreground text-meta">
@@ -145,11 +138,9 @@ export function OpenThreadsList({
 					<p className="text-muted-foreground px-4 py-6 text-sm">
 						{!open.length
 							? 'No open threads. Start one in an agent’s room, or take a message in a shared room to a thread.'
-							: search.show === 'waiting'
-								? 'Nothing waits on you.'
-								: search.show === 'quiet'
-									? 'No thread has gone quiet.'
-									: 'No open threads in this room.'}
+							: search.show
+								? emptyText[search.show]
+								: 'No open threads in this room.'}
 					</p>
 				)}
 				{closed.length > 0 && (
@@ -213,7 +204,6 @@ function ThreadRowItem({
 	now: number
 	selected: boolean
 }) {
-	const close = useCloseThread()
 	const quiet = isQuiet(row, now)
 	return (
 		<li
@@ -254,23 +244,11 @@ function ThreadRowItem({
 							className="bg-muted text-foreground shrink-0 rounded px-1.5 font-medium"
 							data-testid="open-thread-quiet"
 						>
-							Quiet {plural(quietDays(row, now), 'day')}
+							Quiet {plural(quietDays(row, now), 'day', 'days')}
 						</span>
 					)}
 					{quiet && row.kind === 'thread' && (
-						<button
-							type="button"
-							className="text-primary-700 relative z-10 shrink-0 font-semibold hover:underline"
-							disabled={close.isPending}
-							data-testid="open-thread-close"
-							onClick={() =>
-								close.mutate(row.root.id, {
-									onError: (error) => toastError(error.message),
-								})
-							}
-						>
-							Close it?
-						</button>
+						<CloseItButton root={row.root.id} />
 					)}
 					{row.unread > 0 && (
 						<span
@@ -283,6 +261,22 @@ function ThreadRowItem({
 				</div>
 			</div>
 		</li>
+	)
+}
+
+// Above the row's link, which covers the whole row.
+function CloseItButton({ root }: { root: string }) {
+	const close = useCloseThread()
+	return (
+		<button
+			type="button"
+			className="text-primary-700 relative z-10 shrink-0 font-semibold hover:underline"
+			disabled={close.isPending}
+			data-testid="open-thread-close"
+			onClick={() => close.mutate(root)}
+		>
+			Close it?
+		</button>
 	)
 }
 
@@ -300,7 +294,7 @@ function WaitingChip() {
 function ProjectChip({ project }: { project: string }) {
 	const { data: name = project } = useQuery({
 		...projectsQuery(),
-		select: (projects) => projects.find((one) => one.key === project)?.name,
+		select: (projects) => projectName(projects, project),
 	})
 	return (
 		<span className="flex shrink-0 items-center gap-1">
@@ -363,25 +357,15 @@ const onDay = (iso: string) => {
 }
 
 function useOpenedLine(row: ThreadRow) {
-	const { data: projects } = useQuery(projectsQuery())
-	const replies = row.replies.filter((reply) => !reply.receipt).length
+	const { data: projects = [] } = useQuery(projectsQuery())
 	if (row.kind === 'side-thread') {
-		return `${row.root.authorName} asked ${displayName(row.helper)} ${onDay(row.root.at)} · ${plural(replies, 'reply', 'replies')}`
+		return `${row.root.authorName} asked ${displayName(row.helper)} ${onDay(row.root.at)} · ${plural(row.replyCount, 'reply', 'replies')}`
 	}
 	const source = row.thread.source?.place
 	const from = source
-		? sharedRoomName(source, projects ?? [])
+		? sharedRoomName(source, projects)
 		: `your room with ${crew[row.owner].name}`
-	return `Opened ${onDay(row.thread.at)} from ${from} · ${plural(replies + 1, 'message')}`
-}
-
-const sharedRoomName = (
-	place: SharedPlaceType,
-	projects: Array<{ key: string; name: string }>
-) => {
-	if (place === READY_ROOM) return 'the Ready Room'
-	const key = projectOfPlace(place)
-	return `${projects.find((project) => project.key === key)?.name ?? key}'s room`
+	return `Opened ${onDay(row.thread.at)} from ${from} · ${plural(row.replyCount + 1, 'message', 'messages')}`
 }
 
 // The selected thread, read and answered here as in its room.
@@ -425,11 +409,7 @@ export function OpenThreadPane({
 						title="Close thread"
 						disabled={close.isPending}
 						data-testid="crew-dm-thread-close"
-						onClick={() =>
-							close.mutate(row.root.id, {
-								onError: (error) => toastError(error.message),
-							})
-						}
+						onClick={() => close.mutate(row.root.id)}
 					>
 						<span className="sr-only">Close thread</span>
 						<CircleCheckBig />
@@ -454,11 +434,7 @@ export function OpenThreadPane({
 			{row.kind === 'thread' ? (
 				<ThreadBody room={row.room} root={row.root.id} myAuthor={myAuthor} />
 			) : (
-				<SideThreadBody
-					room={row.room}
-					root={row.root.id}
-					myAuthor={myAuthor}
-				/>
+				<SideThreadBody row={row} myAuthor={myAuthor} />
 			)}
 		</>
 	)
@@ -466,43 +442,31 @@ export function OpenThreadPane({
 
 // A side-thread laid out in full. Only the two agents write in it.
 function SideThreadBody({
-	room,
-	root,
+	row,
 	myAuthor,
 }: {
-	room: RoomKey
-	root: string
+	row: Extract<ThreadRow, { kind: 'side-thread' }>
 	myAuthor: string
 }) {
-	const { data } = useSuspenseQuery(threadQuery(room))
-	const first = data.messages.find((message) => message.id === root)
-	if (!first?.thread) {
-		return (
-			<p className="text-muted-foreground p-4 text-sm">
-				This side-thread is not in {roomLabel(room)}.
-			</p>
-		)
-	}
-	const { with: helper, closedAt } = first.thread
 	return (
 		<>
 			<ThreadScroll
-				agent={helper}
+				agent={row.helper}
 				// With its thread, the first message would fold the replies
 				// under itself a second time.
-				messages={[{ ...first, thread: null }, ...(data.replies[root] ?? [])]}
-				shown={(conversation) => conversation === `thread:${root}`}
+				messages={[{ ...row.root, thread: null }, ...row.replies]}
+				shown={(conversation) => conversation === `thread:${row.root.id}`}
 				myAuthor={myAuthor}
 				newSince={null}
-				root={root}
+				root={row.root.id}
 			/>
 			<p
 				className="text-muted-foreground border-t px-4 py-3 text-center text-sm"
 				data-testid="open-thread-side-foot"
 			>
-				{closedAt
+				{row.closedAt
 					? 'This side-thread is closed.'
-					: `A favour between ${first.authorName} and ${displayName(helper)}. Only they write here.`}
+					: `A favour between ${row.root.authorName} and ${displayName(row.helper)}. Only they write here.`}
 			</p>
 		</>
 	)

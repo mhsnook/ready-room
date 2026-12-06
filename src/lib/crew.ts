@@ -54,6 +54,7 @@ import {
 	type StepActionInputType,
 } from '../../shared/crew'
 import { isWeeklyCard, olderThan } from '../../shared/weekly'
+import { toastError } from '@/components/ui/sonner'
 import { adminFetch, adminRequest } from './api'
 import { focusQuery } from './focus'
 import { standardsQuery } from './standards'
@@ -1069,6 +1070,7 @@ export function useCloseThread() {
 				await adminFetch(`crew/threads/${root}/close`, { method: 'POST' })
 			),
 		onSuccess: (thread) => upsertThread(queryClient, thread),
+		onError: (error) => toastError(error.message),
 	})
 }
 

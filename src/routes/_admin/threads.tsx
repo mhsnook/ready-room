@@ -4,7 +4,11 @@ import { MessagesSquare } from 'lucide-react'
 import { adminAuthor, isRoomKey, roomKeys } from '../../../shared/crew'
 import { roomQuery, threadQuery } from '@/lib/crew'
 import { projectsQuery } from '@/lib/projects'
-import { useThreadRows } from '@/lib/open-threads'
+import {
+	threadFilters,
+	useThreadRows,
+	type ThreadFilter,
+} from '@/lib/open-threads'
 import {
 	OpenThreadPane,
 	OpenThreadsList,
@@ -14,8 +18,8 @@ import {
 export const Route = createFileRoute('/_admin/threads')({
 	validateSearch: (search: Record<string, unknown>): OpenThreadsSearch => ({
 		...(typeof search.thread === 'string' && { thread: search.thread }),
-		...((search.show === 'waiting' || search.show === 'quiet') && {
-			show: search.show,
+		...(threadFilters.includes(search.show as ThreadFilter) && {
+			show: search.show as ThreadFilter,
 		}),
 		...(typeof search.room === 'string' &&
 			isRoomKey(search.room) && { room: search.room }),
@@ -35,7 +39,7 @@ function OpenThreadsPage() {
 	const { me } = Route.useRouteContext()
 	const search = Route.useSearch()
 	const myAuthor = adminAuthor(me.uid)
-	const rows = useThreadRows(myAuthor) ?? []
+	const rows = useThreadRows(myAuthor)
 	const [now] = useState(Date.now)
 	const selected = rows.find((row) => row.root.id === search.thread)
 	return (
