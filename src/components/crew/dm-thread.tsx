@@ -17,7 +17,6 @@ import {
 	DropdownMenuLabel,
 	DropdownMenuTrigger,
 } from '@/components/ui/dropdown-menu'
-import { openingLines } from '../../../shared/blocks'
 import {
 	activeCrew,
 	displayName,
@@ -42,15 +41,13 @@ import {
 	useStartThread,
 } from '@/lib/crew'
 import { shortWhen } from '@/lib/format'
+import { threadTitle } from '@/lib/open-threads'
 import { WorkingMarker } from './crew-parts'
 import { LiveRuns, useRunParts } from './run-steps'
 import { RoomTimeline } from './room-timeline'
 import { StreamingReply, useStreamingLength } from './streaming-reply'
 import { VoiceControls } from './voice-controls'
 import { AttachImageButton, DraftImageStrip, useDraftImages } from './images'
-
-export const threadTitle = (thread: DmThreadType) =>
-	openingLines(thread.root.body, 80) || 'Images'
 
 const replyCount = (replies: Array<CrewMessageType>) => {
 	const count = replies.filter((reply) => !reply.receipt).length
@@ -249,7 +246,7 @@ export function ThreadList({
 											<span
 												className={`min-w-0 flex-1 truncate text-sm ${unread ? 'font-semibold' : ''}`}
 											>
-												{threadTitle(thread)}
+												{threadTitle(thread.root)}
 											</span>
 											<span className="text-muted-foreground shrink-0 text-xs">
 												{shortWhen(last.at)}
@@ -293,25 +290,8 @@ export function ThreadPanel({
 	myAuthor: string
 	onClose: () => void
 }) {
-	const queryClient = useQueryClient()
 	const { data } = useSuspenseQuery(threadQuery(room))
-	const { data: crewRoom } = useQuery(roomQuery())
 	const thread = data.threads.find((one) => one.root.id === root)
-	const replies = data.replies[root] ?? []
-	const [newSince] = useState(thread?.seenAt ?? null)
-	useEffect(() => {
-		void markThreadSeen(queryClient, room, root, false)
-		return () => void markThreadSeen(queryClient, room, root, true)
-	}, [queryClient, room, root])
-	useEffect(() => {
-		if (replies.length) threadSeenHere(queryClient, room, root)
-	}, [queryClient, room, root, replies.length])
-	const shown = threadConversation(root)
-	const working = isWorkingIn(crewRoom?.statuses[room], shown) ? [room] : []
-	const messages = thread ? [thread.root, ...replies] : []
-	const runs = useRunParts(messages, [room], shown)
-	const liveSteps = runs.live.reduce((sum, run) => sum + run.steps.length, 0)
-	const streamed = useStreamingLength(room, root)
 	const close = useCloseThread()
 	return (
 		<aside
@@ -323,7 +303,7 @@ export function ThreadPanel({
 			<div className="flex items-center gap-2 border-b px-4 py-3">
 				<div className="me-auto min-w-0">
 					<h2 className="truncate font-semibold">
-						{thread ? threadTitle(thread) : 'Thread'}
+						{thread ? threadTitle(thread.root) : 'Thread'}
 					</h2>
 					{thread && <ThreadOrigin thread={thread} />}
 				</div>
@@ -351,39 +331,102 @@ export function ThreadPanel({
 					<X />
 				</Button>
 			</div>
-			{thread ? (
-				<>
-					<MessageScroller
-						className="min-h-0 flex-1"
-						dependency={messages.length + working.length + liveSteps + streamed}
-					>
-						<RoomTimeline
-							messages={messages}
-							myAuthor={myAuthor}
-							newSince={newSince}
-							runs={runs}
-						/>
-						<WorkingMarker agents={working} />
-						<LiveRuns runs={runs.live} />
-						<StreamingReply agent={room} thread={root} />
-					</MessageScroller>
-					{thread.closedAt ? (
-						<p
-							className="text-muted-foreground border-t px-4 py-3 text-center text-sm"
-							data-testid="crew-dm-thread-closed"
-						>
-							This thread is closed.
-						</p>
-					) : (
-						<ThreadCompose room={room} root={root} myAuthor={myAuthor} />
-					)}
-				</>
-			) : (
-				<p className="text-muted-foreground p-4 text-sm">
-					This thread is not in {displayName(room)}&apos;s room.
-				</p>
-			)}
+			<ThreadBody room={room} root={root} myAuthor={myAuthor} />
 		</aside>
+	)
+}
+
+// A thread's messages and its compose bar. While it is open, the thread
+// counts as read.
+export function ThreadBody({
+	room,
+	root,
+	myAuthor,
+}: {
+	room: RoomKey
+	root: string
+	myAuthor: string
+}) {
+	const queryClient = useQueryClient()
+	const { data } = useSuspenseQuery(threadQuery(room))
+	const thread = data.threads.find((one) => one.root.id === root)
+	const replies = data.replies[root] ?? []
+	const [newSince] = useState(thread?.seenAt ?? null)
+	useEffect(() => {
+		void markThreadSeen(queryClient, room, root, false)
+		return () => void markThreadSeen(queryClient, room, root, true)
+	}, [queryClient, room, root])
+	useEffect(() => {
+		if (replies.length) threadSeenHere(queryClient, room, root)
+	}, [queryClient, room, root, replies.length])
+	if (!thread) {
+		return (
+			<p className="text-muted-foreground p-4 text-sm">
+				This thread is not in {displayName(room)}&apos;s room.
+			</p>
+		)
+	}
+	return (
+		<>
+			<ThreadScroll
+				agent={room}
+				messages={[thread.root, ...replies]}
+				shown={threadConversation(root)}
+				myAuthor={myAuthor}
+				newSince={newSince}
+				root={root}
+			/>
+			{thread.closedAt ? (
+				<p
+					className="text-muted-foreground border-t px-4 py-3 text-center text-sm"
+					data-testid="crew-dm-thread-closed"
+				>
+					This thread is closed.
+				</p>
+			) : (
+				<ThreadCompose room={room} root={root} myAuthor={myAuthor} />
+			)}
+		</>
+	)
+}
+
+// A thread's messages, with what `agent` is doing in the conversation
+// `shown` as it works.
+export function ThreadScroll({
+	agent,
+	messages,
+	shown,
+	myAuthor,
+	newSince,
+	root,
+}: {
+	agent: CrewKey
+	messages: Array<CrewMessageType>
+	shown: (conversation: string) => boolean
+	myAuthor: string
+	newSince: string | null
+	root: string
+}) {
+	const { data: crewRoom } = useQuery(roomQuery())
+	const working = isWorkingIn(crewRoom?.statuses[agent], shown) ? [agent] : []
+	const runs = useRunParts(messages, [agent], shown)
+	const liveSteps = runs.live.reduce((sum, run) => sum + run.steps.length, 0)
+	const streamed = useStreamingLength(agent, root)
+	return (
+		<MessageScroller
+			className="min-h-0 flex-1"
+			dependency={messages.length + working.length + liveSteps + streamed}
+		>
+			<RoomTimeline
+				messages={messages}
+				myAuthor={myAuthor}
+				newSince={newSince}
+				runs={runs}
+			/>
+			<WorkingMarker agents={working} />
+			<LiveRuns runs={runs.live} />
+			<StreamingReply agent={agent} thread={root} />
+		</MessageScroller>
 	)
 }
 

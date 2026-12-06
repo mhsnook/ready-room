@@ -7,6 +7,7 @@ import {
 	LogOut,
 	Menu,
 	MessageSquareText,
+	MessagesSquare,
 	Settings,
 } from 'lucide-react'
 import { signOut } from '@/lib/session'
@@ -42,6 +43,7 @@ import {
 	threadQuery,
 } from '@/lib/crew'
 import { projectsQuery } from '@/lib/projects'
+import { threadCounts, useThreadRows } from '@/lib/open-threads'
 import { focusQuery } from '@/lib/focus'
 import { AdminAvatar, AgentAvatar, ProjectAvatar } from './crew-parts'
 
@@ -67,6 +69,7 @@ export function CrewSidebar({ onNavigate }: { onNavigate?: () => void }) {
 	const myAuthor = adminAuthor(me.uid)
 	const { data: projects } = useQuery(projectsQuery())
 	const { data: focus } = useQuery(focusQuery())
+	const threads = threadCounts(useThreadRows(myAuthor) ?? [])
 	const pathname = useRouterState({
 		select: (state) => state.location.pathname,
 	})
@@ -91,6 +94,21 @@ export function CrewSidebar({ onNavigate }: { onNavigate?: () => void }) {
 						myAuthor={myAuthor}
 						onNavigate={onNavigate}
 					/>
+					<li>
+						<Link
+							to="/threads"
+							onClick={onNavigate}
+							data-testid="open-threads-link"
+							activeOptions={{ includeSearch: false }}
+							className={rowClass}
+						>
+							<span className="text-chrome-muted grid size-5 place-items-center [&_svg]:size-4">
+								<MessagesSquare />
+							</span>
+							<span className="min-w-0 flex-1 truncate">Open threads</span>
+							<CountPills unread={threads.unread} open={threads.open} />
+						</Link>
+					</li>
 				</ul>
 				<SidebarSection
 					title="Projects"
@@ -129,6 +147,7 @@ export function CrewSidebar({ onNavigate }: { onNavigate?: () => void }) {
 							key={room}
 							agent={room}
 							here={pathname === `/room/${room}`}
+							open={threads.byRoom.get(room) ?? 0}
 							myAuthor={myAuthor}
 							onNavigate={onNavigate}
 						/>
@@ -152,12 +171,16 @@ export function CrewSidebar({ onNavigate }: { onNavigate?: () => void }) {
 			</div>
 			<div className="text-chrome-muted flex flex-wrap gap-x-4 gap-y-1 px-5 pb-2.5 text-[11.5px]">
 				<span className="flex items-center gap-1.5">
-					<span className="bg-chrome-accent size-2.5 rounded-full" />
+					<span className={cn(countPill, 'bg-chrome-accent text-chrome')}>
+						{threads.unread}
+					</span>
 					unread
 				</span>
 				<span className="flex items-center gap-1.5">
-					<span className="border-chrome-muted size-2.5 rounded-full border" />
-					cards for you
+					<span className={cn(countPill, 'border-chrome-muted border')}>
+						{threads.open}
+					</span>
+					open {threads.open === 1 ? 'thread' : 'threads'}
 				</span>
 			</div>
 			<div className="border-chrome-border mx-2.5 flex items-center gap-2.5 border-t px-2.5 py-3">
@@ -285,11 +308,13 @@ function SharedRoomItem({
 function AgentRoomItem({
 	agent,
 	here,
+	open,
 	myAuthor,
 	onNavigate,
 }: {
 	agent: CrewKey
 	here: boolean
+	open: number
 	myAuthor: string
 	onNavigate?: () => void
 }) {
@@ -325,6 +350,7 @@ function AgentRoomItem({
 						)
 			}
 			cards={crewRoom?.openCards?.[placeOf(agent)] ?? 0}
+			open={open}
 			dim={!active}
 			target={agent}
 			onNavigate={onNavigate}
@@ -339,7 +365,7 @@ function SidebarItem({
 	note,
 	working = false,
 	unread,
-	cards = 0,
+	open = 0,
 	dim = false,
 	parked = false,
 	target,
@@ -353,8 +379,8 @@ function SidebarItem({
 	note?: string
 	working?: boolean
 	unread: number
-	// Cards that wait on the admin.
-	cards?: number
+	// Open threads in the room.
+	open?: number
 	dim?: boolean
 	// A project's room whose project the admin has parked.
 	parked?: boolean
@@ -385,26 +411,34 @@ function SidebarItem({
 						{note}
 					</span>
 				)}
-				{cards > 0 && (
-					<span
-						className={cn(countPill, 'border-chrome-muted border')}
-						title={`${cards} ${cards === 1 ? 'card waits' : 'cards wait'} on you`}
-						data-testid="crew-sidebar-cards"
-					>
-						{cards}
-					</span>
-				)}
-				{unread > 0 && (
-					<span
-						className={cn(countPill, 'bg-chrome-accent text-chrome')}
-						title={`${unread} unread`}
-						data-testid="crew-sidebar-unread"
-					>
-						{unread}
-					</span>
-				)}
+				<CountPills unread={unread} open={open} />
 			</Link>
 		</li>
+	)
+}
+
+function CountPills({ unread, open }: { unread: number; open: number }) {
+	return (
+		<>
+			{unread > 0 && (
+				<span
+					className={cn(countPill, 'bg-chrome-accent text-chrome')}
+					title={`${unread} unread`}
+					data-testid="crew-sidebar-unread"
+				>
+					{unread}
+				</span>
+			)}
+			{open > 0 && (
+				<span
+					className={cn(countPill, 'border-chrome-muted border')}
+					title={`${open} open ${open === 1 ? 'thread' : 'threads'}`}
+					data-testid="crew-sidebar-open"
+				>
+					{open}
+				</span>
+			)}
+		</>
 	)
 }
 
