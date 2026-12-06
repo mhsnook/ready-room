@@ -31,6 +31,7 @@ import { roomFor, wake } from '../crew'
 import {
 	answerFromAttached,
 	assertBlocks,
+	cardsHere,
 	Options,
 	Text,
 	toActions,
@@ -97,6 +98,7 @@ export function crewTools(
 	const name = displayName(agent)
 	const ownRoom = roomOf(agent)
 	const place = placeOf(ownRoom)
+	const here = cardsHere(run)
 
 	// Writes a message, then wakes whoever it reaches, as durable steps, so a
 	// retried run neither posts twice nor wakes twice. A refusal is thrown to
@@ -210,7 +212,7 @@ export function crewTools(
 
 	const proposeCharter = defineTool({
 		name: 'propose_charter',
-		description: `Propose an entry for your own room's charter, its memory of the admin. A principle is about their philosophy, strategy or taste; a lesson is how they decide in a kind of situation ("When X, they prefer Y, because Z"). It counts only after they keep it, so never act on a proposal as if it were kept.`,
+		description: `Propose an entry for your own room's charter, its memory of the admin, as a card ${here}. A principle is about their philosophy, strategy or taste; a lesson is how they decide in a kind of situation ("When X, they prefer Y, because Z"). It counts only after they keep it, so never act on a proposal as if it were kept.`,
 		input: v.object({
 			kind: v.picklist(['principle', 'lesson']),
 			text: v.pipe(Text, v.maxLength(300)),
@@ -227,7 +229,7 @@ export function crewTools(
 
 	const bringToAdmin = defineTool({
 		name: 'bring_to_admin',
-		description: `Bring the admin a card in your own room: the short list they read instead of every shared room. Kinds:
+		description: `Bring the admin a card ${here}. Kinds:
 - decide: you need their call, and the matter is on hold until they answer. Give 2 or 3 short options, or leave them out for Yes and No.
 - confirm: you already acted in their stead, and ask whether that was right. Only for reversible actions that a kept charter entry or an earlier answer of theirs clearly covers.
 - know: worth knowing, nothing to answer. One or two sentences.
@@ -260,7 +262,7 @@ Their answer comes back to you.`,
 
 	const proposeChange = defineTool({
 		name: 'propose_change',
-		description: `Propose a change to your plan. The admin gets a "Change to the plan" card in your own room with Do it and Not yet. Do it saves the decision to your memory and adds the title as a to-do; Not yet saves that to your memory. Either way the answer comes back to you.`,
+		description: `Propose a change to your plan. The admin gets a "Change to the plan" card ${here} with Do it and Not yet. Do it saves the decision to your memory and adds the title as a to-do; Not yet saves that to your memory. Either way the answer comes back to you.`,
 		input: v.object({
 			title: v.pipe(Text, v.maxLength(120)),
 			why: v.pipe(Text, v.maxLength(600)),
@@ -268,24 +270,20 @@ Their answer comes back to you.`,
 		durable: true,
 		async run({ data, step }) {
 			assertBlocks(data.why)
-			const { message } = await step.do('post', async () =>
-				(await roomFor()).postFromAgent({
-					agent,
-					body: data.why,
-					card: {
-						kind: 'change',
-						title: data.title,
-						actions: [
-							{ id: 'do', label: 'Do it' },
-							{ id: 'not-yet', label: 'Not yet' },
-						],
-						ref: null,
-					},
-					place,
+			const messageId = await step.do('bring', async () =>
+				(await roomFor()).bringToAdmin({
+					author: agent,
 					run,
+					kind: 'change',
+					title: data.title,
+					body: data.why,
+					actions: [
+						{ id: 'do', label: 'Do it' },
+						{ id: 'not-yet', label: 'Not yet' },
+					],
 				})
 			)
-			return { output: { messageId: message.id, title: data.title } }
+			return { output: { messageId, title: data.title } }
 		},
 	})
 

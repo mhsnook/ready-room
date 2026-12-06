@@ -30,7 +30,7 @@ import {
 } from '../../worker/painter'
 import { checkSvg, svgPage, svgViewport } from '../../worker/svg'
 import { roomFor } from '../crew'
-import { answerFromAttached, assertBlocks, Text } from './posting'
+import { answerFromAttached, assertBlocks, cardsHere, Text } from './posting'
 
 const Id = v.pipe(v.number(), v.integer())
 const FrameInput = v.picklist(['phone', 'desktop'])
@@ -124,7 +124,7 @@ export function designTools(agent: CrewKey, run: RunKey) {
 
 	const sketchScreens = defineTool({
 		name: 'sketch_screens',
-		description: `Draw mockups for the admin and post them as one card in your room. Each sketch is a whole HTML document you write: inline CSS, the app's real text and data (never lorem ipsum), and no scripts. Web fonts from Google Fonts load. The browser renders one viewport of the frame: phone is 390×844, desktop is 1440×900, so lay the screen out to fit it.
+		description: `Draw mockups for the admin and post them as one card ${cardsHere(run)}. Each sketch is a whole HTML document you write: inline CSS, the app's real text and data (never lorem ipsum), and no scripts. Web fonts from Google Fonts load. The browser renders one viewport of the frame: phone is 390×844, desktop is 1440×900, so lay the screen out to fit it.
 
 \`layout\` says what the sketches are to each other:
 - "flow": the screens someone passes through, in order, numbered 1, 2, 3 on the card (up to ${MAX_FLOW_STEPS}). Give each step's \`idea\` (what this screen is for) and \`action\` (what the person does here to reach the next screen; leave it out on the last). The admin approves steps, asks for a step to be drawn again, or asks for a step to be expanded into a sub-flow.
@@ -264,7 +264,7 @@ export function designTools(agent: CrewKey, run: RunKey) {
 
 	const paint = defineTool({
 		name: 'paint',
-		description: `Have image models paint one idea of yours in up to ${MAX_STYLES_PER_PAINTING} very different styles, and post the paintings as one card in your room, with a "Go with" for each. Pick styles by name from painter_styles. \`brief\` is the subject and composition, in your words: what is in the picture, where, what someone reads first, and any text, quoted exactly. Keep it tight and concrete. Each style's own prompt sets the look, so leave style words out of the brief. \`references\` are image ids (a pasted screenshot, an earlier painting, an SVG's rendering) and \`sketches\` are sketch ids, at most ${MAX_PAINTER_REFERENCES} in all: the models keep their layout and repaint the rest. Recraft styles take no reference images. \`body\` is your message on the card. The paintings are over the top on purpose: look at them with look_at_image, take what works, and redraw it within the app's brand with sketch_screens. You can have ${PAINTINGS_PER_HOUR} paintings an hour.`,
+		description: `Have image models paint one idea of yours in up to ${MAX_STYLES_PER_PAINTING} very different styles, and post the paintings as one card ${cardsHere(run)}, with a "Go with" for each. Pick styles by name from painter_styles. \`brief\` is the subject and composition, in your words: what is in the picture, where, what someone reads first, and any text, quoted exactly. Keep it tight and concrete. Each style's own prompt sets the look, so leave style words out of the brief. \`references\` are image ids (a pasted screenshot, an earlier painting, an SVG's rendering) and \`sketches\` are sketch ids, at most ${MAX_PAINTER_REFERENCES} in all: the models keep their layout and repaint the rest. Recraft styles take no reference images. \`body\` is your message on the card. The paintings are over the top on purpose: look at them with look_at_image, take what works, and redraw it within the app's brand with sketch_screens. You can have ${PAINTINGS_PER_HOUR} paintings an hour.`,
 		input: v.object({
 			title: v.pipe(Text, v.maxLength(140)),
 			body: v.pipe(Text, v.maxLength(2000)),
@@ -444,7 +444,7 @@ export function designTools(agent: CrewKey, run: RunKey) {
 
 	const drawSvg = defineTool({
 		name: 'draw_svg',
-		description: `Draw SVGs yourself, such as icons, spot illustrations and diagrams, and post them as one card in your room, where the admin can copy or download each. Each \`svg\` is a whole <svg> document with a viewBox. It may hold shapes, text, gradients, <style> and data:image pictures; it may not hold script, event handlers such as onclick, javascript: links, <foreignObject>, URLs in attributes other than href, CSS escapes, or links to other files, and the room refuses one that does. Each SVG also gets a PNG rendering you can look at with look_at_image. \`body\` is your message on the card. You can draw ${SVGS_PER_HOUR} SVGs an hour.`,
+		description: `Draw SVGs yourself, such as icons, spot illustrations and diagrams, and post them as one card ${cardsHere(run)}, where the admin can copy or download each. Each \`svg\` is a whole <svg> document with a viewBox. It may hold shapes, text, gradients, <style> and data:image pictures; it may not hold script, event handlers such as onclick, javascript: links, <foreignObject>, URLs in attributes other than href, CSS escapes, or links to other files, and the room refuses one that does. Each SVG also gets a PNG rendering you can look at with look_at_image. \`body\` is your message on the card. You can draw ${SVGS_PER_HOUR} SVGs an hour.`,
 		input: v.object({
 			title: v.pipe(Text, v.maxLength(140)),
 			body: v.pipe(Text, v.maxLength(2000)),

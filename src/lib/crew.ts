@@ -35,6 +35,7 @@ import {
 	type RoomSnapshotType,
 	RoomThreadSchema,
 	RunSchema,
+	waitsOnAdmin,
 	WorkspaceSchema,
 	type CrewKey,
 	type CrewMessageType,
@@ -642,26 +643,40 @@ const upsertMessage = (queryClient: QueryClient, message: CrewMessageType) => {
 	}))
 }
 
-// A side-thread reply joins its thread in the cached room it is in.
-function upsertReply(
+// Changes the cached replies of the thread `root`, in the room `place`.
+function updateReplies(
 	queryClient: QueryClient,
 	place: PlaceType,
-	message: CrewMessageType
+	root: string,
+	change: (replies: Array<CrewMessageType>) => Array<CrewMessageType>
 ) {
 	const room = roomOfPlace(place)
-	const root = message.parent
-	if (!room || !root) return
+	if (!room) return
 	queryClient.setQueryData(threadQuery(room).queryKey, (thread) =>
 		thread
 			? {
 					...thread,
 					replies: {
 						...thread.replies,
-						[root]: upsert(thread.replies[root] ?? [], message),
+						[root]: change(thread.replies[root] ?? []),
 					},
 				}
 			: thread
 	)
+}
+
+// A side-thread reply joins its thread in the cached room it is in.
+function upsertReply(
+	queryClient: QueryClient,
+	place: PlaceType,
+	message: CrewMessageType
+) {
+	const root = message.parent
+	if (root) {
+		updateReplies(queryClient, place, root, (replies) =>
+			upsert(replies, message)
+		)
+	}
 }
 
 const PENDING_PREFIX = 'pending:'
@@ -674,9 +689,10 @@ export const isPendingMessage = (message: CrewMessageType) =>
 // has not been routed yet.
 const pendingMessage = (
 	author: string,
-	place: PlaceType,
+	place: MessagePlaceType,
 	body: string,
-	images: Array<MessageImageType>
+	images: Array<MessageImageType>,
+	parent: string | null = null
 ): CrewMessageType => ({
 	id: `${PENDING_PREFIX}${crypto.randomUUID()}`,
 	at: new Date().toISOString(),
@@ -690,7 +706,7 @@ const pendingMessage = (
 	place,
 	corrected: null,
 	receipt: false,
-	parent: null,
+	parent,
 	thread: null,
 	github: null,
 	wokenBy: null,
@@ -706,29 +722,46 @@ export const isNewFor = (
 
 // The pending message shows at once, and one cache write swaps it for the
 // server's row, or drops it when the send fails. The server stores a message
-// where it was posted, so the row lands in the pending message's timeline.
+// where it was posted, so the row lands in the pending message's timeline,
+// or in its thread's replies. `threadIn` is the room of a thread's message.
 const postHandlers = <TInput>(
 	queryClient: QueryClient,
-	toPending: (input: TInput) => CrewMessageType
-) => ({
-	onMutate: (input: TInput) => {
-		const pending = toPending(input)
-		upsertMessage(queryClient, pending)
-		return pending
-	},
-	onSettled: (
-		message: CrewMessageType | undefined,
-		_error: Error | null,
-		_input: TInput,
-		pending: CrewMessageType | undefined
+	toPending: (input: TInput) => CrewMessageType,
+	threadIn?: PlaceType
+) => {
+	const swap = (
+		pending: CrewMessageType,
+		message: CrewMessageType | undefined
 	) => {
-		if (!pending || isThreadPlace(pending.place)) return
-		updateTimeline(queryClient, pending.place, (timeline) => {
-			const rest = timeline.messages.filter((m) => m.id !== pending.id)
-			return { messages: message ? upsert(rest, message) : rest }
-		})
-	},
-})
+		const settle = (messages: Array<CrewMessageType>) => {
+			const rest = messages.filter((m) => m.id !== pending.id)
+			return message ? upsert(rest, message) : rest
+		}
+		if (threadIn && pending.parent) {
+			updateReplies(queryClient, threadIn, pending.parent, settle)
+		} else if (!isThreadPlace(pending.place)) {
+			updateTimeline(queryClient, pending.place, (timeline) => ({
+				messages: settle(timeline.messages),
+			}))
+		}
+	}
+	return {
+		onMutate: (input: TInput) => {
+			const pending = toPending(input)
+			if (threadIn) upsertReply(queryClient, threadIn, pending)
+			else upsertMessage(queryClient, pending)
+			return pending
+		},
+		onSettled: (
+			message: CrewMessageType | undefined,
+			_error: Error | null,
+			_input: TInput,
+			pending: CrewMessageType | undefined
+		) => {
+			if (pending) swap(pending, message)
+		},
+	}
+}
 
 // `myAuthor` is the admin's own author key, so the timeline draws the
 // pending message as theirs.
@@ -999,9 +1032,9 @@ export function useStartThread() {
 	})
 }
 
-// The admin writes in a thread. The socket brings the message back as a
-// reply; the answer adds it at once.
-export function usePostInThread(room: RoomKey, root: string) {
+// The admin writes in a thread. The message shows at once, as in a room,
+// since the server answers only once the agent has been woken.
+export function usePostInThread(room: RoomKey, root: string, myAuthor: string) {
 	const queryClient = useQueryClient()
 	return useMutation({
 		mutationFn: (input: { body: string; images: Array<DraftImage> }) =>
@@ -1013,7 +1046,18 @@ export function usePostInThread(room: RoomKey, root: string) {
 					})
 				)
 			),
-		onSuccess: (message) => upsertReply(queryClient, placeOf(room), message),
+		...postHandlers(
+			queryClient,
+			(input) =>
+				pendingMessage(
+					myAuthor,
+					threadPlace(root),
+					input.body,
+					pendingImages(queryClient, input.images),
+					root
+				),
+			placeOf(room)
+		),
 	})
 }
 
@@ -1027,6 +1071,10 @@ export function useCloseThread() {
 		onSuccess: (thread) => upsertThread(queryClient, thread),
 	})
 }
+
+// Cards in a thread that wait on the admin's answer.
+export const threadCardsWaiting = (replies: Array<CrewMessageType>) =>
+	replies.filter(waitsOnAdmin).length
 
 // Replies in a thread someone else wrote since the admin last read it.
 export const threadUnread = (

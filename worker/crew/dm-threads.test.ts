@@ -69,7 +69,7 @@ const message = (
 })
 
 describe('the thread store', () => {
-	it('lists open threads and those closed lately, newest first', () => {
+	it('lists open threads, those closed lately and those it is told to keep, newest first', () => {
 		const sql = room()
 		insertDmThread(sql, thread('a', '2026-12-01T10:00:00Z'))
 		insertDmThread(sql, thread('b', '2026-12-02T10:00:00Z'))
@@ -82,6 +82,11 @@ describe('the thread store', () => {
 			dmThreadRows(sql, 'product-2', '2026-11-01T00:00:00Z').map((r) => r.root)
 		).toEqual(['b', 'a', 'c'])
 		expect(dmThreadRows(sql, 'product-1', '2026-11-01T00:00:00Z')).toEqual([])
+		expect(
+			dmThreadRows(sql, 'product-2', '2026-11-20T00:00:00Z', ['c']).map(
+				(r) => r.root
+			)
+		).toEqual(['b', 'a', 'c'])
 	})
 
 	it('closes a thread once, and finds the thread a message went to', () => {

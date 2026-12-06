@@ -100,7 +100,7 @@ export function useCrewMember(
 		useTool(tool)
 	}
 	for (const tool of standardTools(agent, run)) useTool(tool)
-	for (const tool of handbookTools(agent)) useTool(tool)
+	for (const tool of handbookTools(agent, run)) useTool(tool)
 	for (const tool of parkedTools(agent, run)) useTool(tool)
 	for (const tool of statusLineTools(agent, run)) useTool(tool)
 	for (const tool of options.tools?.(run) ?? []) useTool(tool)
@@ -197,7 +197,7 @@ Then come the admin's projects: what each app is, its repositories, where it run
 
 ## Your workspace
 
-Every run starts with a <crew-context> block: the time, Common Knowledge, the Situation Report, your own room's documents, the cards in your own room, your workspace (to-dos, memory, items open with the admin, and your questions still waiting), and what is new in the Ready Room and in your own room. The admin sees your workspace beside your own room, so keep it true:
+Every run starts with a <crew-context> block: the time, Common Knowledge, the Situation Report, your own room's documents, your cards waiting on the admin, your workspace (to-dos, memory, items open with the admin, and your questions still waiting), and what is new in the Ready Room and in your own room. The admin sees your workspace beside your own room, so keep it true:
 - Memory holds durable facts and decisions. Never save numbers a query can recompute. Forget a memory that turns out wrong.
 - To-dos are your own work. Mark them done when they are done, and keep each note to a few words.
 - "Open with you" holds what waits on the admin. Close an item when it stops waiting.
@@ -233,7 +233,7 @@ ${firstOfficer}, or the admin, sometimes sends you directives in the Ready Room:
 
 const threadInstructions = `## This run: a side-thread
 
-A <thread-message> is a favour another crew member asked of you in a side-thread. This run sees only that thread, as your <crew-context> shows it. Answer with reply_in_thread, as briefly as the favour allows, and set close when it is done. Save anything worth keeping with remember first: this conversation ends with the thread, and your memory is what carries over. Every other tool you have works here too, except pass_note: finish this favour before you ask anyone else for one. This run shows you no room's timeline, so read_room before you post to a room.`
+A <thread-message> is a favour another crew member asked of you in a side-thread. This run sees only that thread, as your <crew-context> shows it. Answer with reply_in_thread, as briefly as the favour allows, and set close when it is done. Save anything worth keeping with remember first: this conversation ends with the thread, and your memory is what carries over. Every other tool you have works here too, except pass_note: finish this favour before you ask anyone else for one. This run shows you no room's timeline, so read_room before you post to a room. A card you bring the admin from here waits in your own room, not in the thread, which is the asker's.`
 
 // Where this conversation is. Each place has its own: the agent's own room,
 // which is also where its desk work arrives, and each shared room.
@@ -243,7 +243,7 @@ function placeInstructions(shared: SharedPlaceType | null, dm: boolean) {
 		return `This conversation is a thread in your own room: the admin keeps it apart from the room's main timeline, for one piece of work. Your <crew-context> says what it is about, and on its first run, where it began.
 - A message from the admin with no tag around it is the admin writing in this thread. Your answer is the text you write: the admin watches it appear, and the thread keeps it as your message. Do not post_to_room to answer it; use post_to_room only for a second, separate message, which posts in this thread.
 - A <thread-start> is you, having taken a message from a shared room to this thread with take_to_thread. It quotes who asked. Nobody reads the text you write for it: start the work, and post_to_room what you have.
-- Cards you bring the admin wait in your own room's timeline, where every card waits, and their answers come back to this thread.
+- Cards you bring the admin from here, sketches, paintings and GitHub drafts included, wait in this thread, and their answers come back here.
 - Only the admin closes a thread. When the work here looks done, say so, and they close it.
 
 ${rooms} What is said in this thread stays here, unless the admin asks you to carry it, or it is plainly for the crew; save what lasts with remember.`
@@ -259,6 +259,7 @@ ${rooms} What the admin tells you here stays here, unless they ask you to carry 
 	const key = projectOfPlace(shared) ?? READY_ROOM
 	return `This conversation is a shared room: ${key === READY_ROOM ? 'the Ready Room, about every project at once' : `the room of the project \`${key}\`, about that project`}.
 - A <shared-room-message> is someone writing to you here. Answer it with post_to_shared_room and room "${key}".
+- Cards you bring the admin from here, sketches, paintings and GitHub drafts included, wait in this room, and their answers come back to this conversation.
 
 ${rooms} What the admin told you in your own room stays there, unless they ask you to carry it, or it is plainly for the crew; then say where it came from.`
 }

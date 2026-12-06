@@ -1,5 +1,6 @@
 import * as v from 'valibot'
 import { blockErrors } from '../../shared/blocks'
+import { dmOfRun, placeOfRun, type RunKey } from '../../worker/crew/runs'
 
 export const Text = v.pipe(v.string(), v.trim(), v.minLength(1))
 const Label = v.pipe(v.string(), v.trim(), v.minLength(1), v.maxLength(24))
@@ -7,6 +8,15 @@ export const Options = v.pipe(v.array(Label), v.minLength(2), v.maxLength(3))
 
 export const toActions = (options: Array<string>) =>
 	options.map((label, index) => ({ id: `option-${index + 1}`, label }))
+
+// Where a card a tool brings lands, in words: where the run is talking, as
+// placeForRun decides.
+export const cardsHere = (run: RunKey) =>
+	dmOfRun(run)
+		? 'in this thread'
+		: placeOfRun(run)
+			? 'in this shared room'
+			: 'in your own room'
 
 // A look tool's harness prompt runs with the agent's own instructions and
 // tools, and those instructions say to look at an image with look_at_image.

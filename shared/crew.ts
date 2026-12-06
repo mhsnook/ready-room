@@ -614,6 +614,16 @@ export const isFlow = (card: CardType | null | undefined) =>
 // The step's picture now: its newest version, or the sketch it began as.
 export const currentSketch = (step: SketchType) => step.versions?.at(-1) ?? step
 
+// A card waiting on the admin's answer, as the room counts it
+// (worker/crew/cards.ts): one with actions, or a flow with a step not yet
+// approved.
+export const waitsOnAdmin = (message: CrewMessageType) =>
+	!!message.card &&
+	!message.answer &&
+	(message.card.actions.length > 0 ||
+		(message.card.layout === 'flow' &&
+			!!message.card.sketches?.some((step) => step.status == null)))
+
 // ---- The painter ------------------------------------------------------------
 
 // The image models product-2's painter can use, all through the Worker's AI
@@ -923,8 +933,10 @@ export const meetingDue = (weekly: WeeklyType) =>
 export const RoomStateSchema = z.object({
 	statuses: z.record(z.string(), AgentStatusSchema),
 	weekly: WeeklySchema,
-	// Cards in each subject's room waiting on the admin, for the sidebar.
-	openCards: z.record(z.enum(roomKeys), z.number()),
+	// Cards waiting on the admin in each room, by its place (`room:<key>`,
+	// `ready`, `project:<key>`), for the sidebar. An agent's room counts its
+	// threads' too.
+	openCards: z.record(z.string(), z.number()),
 })
 export type RoomStateType = z.infer<typeof RoomStateSchema>
 

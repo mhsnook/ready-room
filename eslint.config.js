@@ -70,5 +70,17 @@ export default [
 			'no-undef': 'off',
 		},
 	},
+	{
+		files: ['e2e/**/*.ts', 'vitest.e2e.config.ts'],
+		languageOptions: {
+			ecmaVersion: 2022,
+			sourceType: 'module',
+			parser: tseslint.parser,
+			parserOptions: { project: ['./tsconfig.json'] },
+			globals: { ...globals.node },
+		},
+		plugins: { '@typescript-eslint': tseslint.plugin },
+		rules: typed,
+	},
 	...oxlint.buildFromOxlintConfigFile('./.oxlintrc.json'),
 ]

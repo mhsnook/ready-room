@@ -26,7 +26,7 @@ import {
 } from '../../worker/crew/github'
 import type { RunKey } from '../../worker/crew/runs'
 import { roomFor } from '../crew'
-import { assertBlocks, Text } from './posting'
+import { assertBlocks, cardsHere, Text } from './posting'
 
 const IssueNumber = v.pipe(v.number(), v.integer(), v.minValue(1))
 const Labels = v.pipe(
@@ -208,7 +208,7 @@ function writeTools(agent: CrewKey, run: RunKey, target: Target) {
 			output: {
 				messageId,
 				...input.repo,
-				note: 'The draft is a card in your room. Nothing is on GitHub until the admin files it.',
+				note: `The draft is a card ${cardsHere(run)}. Nothing is on GitHub until the admin files it.`,
 			},
 		}
 	}
@@ -249,7 +249,9 @@ function writeTools(agent: CrewKey, run: RunKey, target: Target) {
 	const draftIssue = defineTool({
 		name: 'draft_issue',
 		description:
-			'Draft a new issue on a project\'s repository, usually an epic: label it "epic", give it a checklist of PR-sized steps, and put it in a milestone. The admin gets a card in your room; they can edit the draft, then file it, and you hear back with the issue number. `why` is one or two sentences for the admin, shown on the card.' +
+			'Draft a new issue on a project\'s repository, usually an epic: label it "epic", give it a checklist of PR-sized steps, and put it in a milestone. The admin gets a card ' +
+			cardsHere(run) +
+			'; they can edit the draft, then file it, and you hear back with the issue number. `why` is one or two sentences for the admin, shown on the card.' +
 			WHERE,
 		input: v.object({
 			title: Title,
@@ -288,7 +290,9 @@ function writeTools(agent: CrewKey, run: RunKey, target: Target) {
 	const draftMilestone = defineTool({
 		name: 'draft_milestone',
 		description:
-			"Draft a new milestone on a project's repository. The admin gets a card in your room, can edit it, and files it; you hear back with its number. `dueOn` is YYYY-MM-DD." +
+			"Draft a new milestone on a project's repository. The admin gets a card " +
+			cardsHere(run) +
+			', can edit it, and files it; you hear back with its number. `dueOn` is YYYY-MM-DD.' +
 			WHERE,
 		input: v.object({
 			title: Title,
@@ -316,7 +320,9 @@ function writeTools(agent: CrewKey, run: RunKey, target: Target) {
 	const draftComment = defineTool({
 		name: 'draft_comment',
 		description:
-			"Draft a comment on an issue or pull request on a project's repository. The admin gets a card in your room, can edit it, and files it." +
+			"Draft a comment on an issue or pull request on a project's repository. The admin gets a card " +
+			cardsHere(run) +
+			', can edit it, and files it.' +
 			WHERE,
 		input: v.object({
 			issue: IssueNumber,

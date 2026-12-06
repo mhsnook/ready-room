@@ -28,6 +28,12 @@
 	"ignorePatterns": ["dist/", ".flue/skills/"],
 	"overrides": [
 		{
+			"files": ["e2e/**/*.ts"],
+			"rules": {
+				"no-await-in-loop": "off"
+			}
+		},
+		{
 			"files": ["src/**/*.{ts,tsx}", "vite.config.ts"],
 			"rules": {
 				"react-in-jsx-scope": "off",

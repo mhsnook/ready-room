@@ -2,7 +2,6 @@ import { Agent, type Connection } from 'agents'
 import {
 	adminAuthor,
 	AnswerPickSchema,
-	isRoomKey,
 	isSharedPlace,
 	projectOfPlace,
 	mergeTicksOf,
@@ -268,16 +267,24 @@ import {
 	dmRun,
 	MAIN_RUN,
 	mainRunPosted,
+	placeForRun,
 	placeOfRun,
-	runOfPlace,
 	sharedRun,
 	settledStatus,
 	threadOfRun,
 	threadRun,
 	type PostRow,
 	type RunKey,
+	type RunPlace,
 } from './runs'
 import type { StepChange } from './steps'
+import {
+	cardsAnswered,
+	cardsWaiting,
+	conversationOf,
+	openCardCounts,
+	type CardsIn,
+} from './cards'
 import { planReply } from './threads'
 import { keepsakesYaml } from './export'
 import { deleteKept, moveKept, readKept, type KeptResult } from './kept'
@@ -543,12 +550,6 @@ const OLD_ROOM_OF: Record<string, string> = {
 const SUNLO_DESCRIPTION =
 	'A language-learning app: spaced-repetition flashcards (FSRS) in decks, one per language; a community phrase library with translations; phrase requests, where learners ask for phrases and others answer; playlists; and friend chat.'
 
-const noOpenCards = () =>
-	Object.fromEntries(roomKeys.map((room) => [room, 0])) as Record<
-		RoomKey,
-		number
-	>
-
 const toMessage = (row: MessageRow): CrewMessageType => ({
 	id: row.id,
 	at: row.at,
@@ -637,7 +638,7 @@ export class CrewRoom extends Agent<Env, RoomStateType> {
 			meetingAt: null,
 			timezone: 'America/New_York',
 		},
-		openCards: noOpenCards(),
+		openCards: {},
 	}
 
 	private exec: Exec = <T>(
@@ -664,13 +665,17 @@ export class CrewRoom extends Agent<Env, RoomStateType> {
 				answer text,
 				-- "ready" or "project:<key>" for a shared room, "room:<room key>" for
 				-- a subject's room,
-				-- "thread:<first message id>" for a side-thread reply.
+				-- "thread:<first message id>" for a message in a side-thread or in a
+				-- thread in an agent's room, a run's cards and receipt included.
 				place text not null,
-				-- On a side-thread reply, the thread's first message.
+				-- On a message in a thread, the thread's first message.
 				parent text,
 				corrected text,
 				-- 1 for the room's receipt of an agent's edits, not the agent speaking.
 				receipt integer not null default 0
+				-- Columns added later include \`run\` (addConversationKeys): the Flue
+				-- conversation that posted it, \`memory\`, \`shared:<place>\`,
+				-- \`dm:<root>\` or \`thread:<root>\`.
 			);
 			create index if not exists message_at on message (at);
 			create index if not exists message_author on message (author, at);
@@ -795,7 +800,9 @@ export class CrewRoom extends Agent<Env, RoomStateType> {
 				primary key (agent, message_id)
 			);
 			-- When each agent's current run in each Flue conversation started:
-			-- \`memory\`, or \`thread:<first message id>\` for a side-thread.
+			-- \`memory\`, \`shared:<place>\` for a shared room, \`dm:<first message
+			-- id>\` for a thread in its room, or \`thread:<first message id>\` for
+			-- a side-thread (RunKey in worker/crew/runs.ts).
 			create table if not exists conversation_run (
 				agent text not null,
 				conversation text not null,
@@ -1325,14 +1332,14 @@ export class CrewRoom extends Agent<Env, RoomStateType> {
 
 	// State saved before the open-card counts existed lacks them, state saved
 	// before the seat keys holds statuses under the old keys, and state saved
-	// before the agents' own rooms counts cards under the old rooms.
+	// before the counts were by place counts cards under room keys.
 	onStart() {
 		const saved: Partial<RoomStateType> = this.state
 		const stale = Object.keys(this.state.statuses).some(
 			(key) => !isCrewKey(key)
 		)
 		const oldRooms = Object.keys(saved.openCards ?? {}).some(
-			(room) => !isRoomKey(room)
+			(place) => !isSharedPlace(place) && !roomOfPlace(place)
 		)
 		for (const turn of this.sql<{
 			submission: string
@@ -1867,7 +1874,7 @@ export class CrewRoom extends Agent<Env, RoomStateType> {
 		const placeRoom = roomOfPlace(input.place)
 		if (input.card) {
 			this.push({ type: 'workspace', agent: input.agent })
-			if (placeRoom) this.openCardsChanged()
+			this.openCardsChanged()
 		}
 		const reachable = mentionedCrew(input.body).filter(
 			(agent) =>
@@ -2100,15 +2107,9 @@ export class CrewRoom extends Agent<Env, RoomStateType> {
 		return { ok: true, message, wake, closed: plan.closing }
 	}
 
-	// The conversation that posted a message, else the one of its place. A
-	// closed thread's conversation is left alone, so what was for it goes to
-	// `memory`.
+	// The conversation that hears what becomes of a message (conversationOf).
 	private postedIn(message: { id: string; place: MessagePlaceType }): RunKey {
-		const run = this.sql<{ run: string | null }>`
-			select run from message where id = ${message.id}`[0]?.run
-		const dm = run ? dmOfRun(run) : null
-		if (dm && dmThreadRow(this.sql.bind(this), dm)?.closed_at) return MAIN_RUN
-		return run ?? runOfPlace(message.place)
+		return conversationOf(this.sql.bind(this), message)
 	}
 
 	private closeThread(root: CrewMessageType) {
@@ -2149,7 +2150,13 @@ export class CrewRoom extends Agent<Env, RoomStateType> {
 	finishThreadRun(agent: CrewKey, rootId: string) {
 		const run = threadRun(rootId)
 		const since = this.runStart(agent, run)
-		if (since) this.postReceipt(agent, { run, since }, threadPlace(rootId))
+		if (since) {
+			this.postReceipt(
+				agent,
+				{ run, since },
+				{ place: threadPlace(rootId), parent: rootId }
+			)
+		}
 		this.endRun(agent, run)
 	}
 
@@ -2160,13 +2167,18 @@ export class CrewRoom extends Agent<Env, RoomStateType> {
 
 	// ---- Threads in an agent's own room (worker/crew/dm-threads.ts) -----
 
-	// An agent's threads as the app shows them: every open one, and those
-	// closed lately, newest first.
+	// An agent's threads as the app shows them: every open one, those closed
+	// lately, and any closed one with a card that still waits, since the room
+	// counts that card. Newest first.
 	private dmThreads(agent: CrewKey, uid: string | null): Array<DmThreadType> {
 		const since = new Date(
 			Date.now() - CLOSED_SHOWN_DAYS * 86_400_000
 		).toISOString()
-		return dmThreadRows(this.sql.bind(this), agent, since).flatMap((row) => {
+		const waiting = this.openCards({ room: roomOf(agent) }).flatMap((card) =>
+			card.parent ? [card.parent] : []
+		)
+		const rows = dmThreadRows(this.sql.bind(this), agent, since, waiting)
+		return rows.flatMap((row) => {
 			const thread = this.toDmThread(row, uid)
 			return thread ? [thread] : []
 		})
@@ -2938,10 +2950,10 @@ export class CrewRoom extends Agent<Env, RoomStateType> {
 		const ref = message.card.ref
 		if (message.card.kind === 'charter' && ref) {
 			const decided = answeredEntry(action.id, at)
-			this.sql`
+			const room = this.sql<{ room: CharterKeyType }>`
 				update charter set status = ${decided.status}, kept_at = ${decided.keptAt}
-				where id = ${ref}`
-			const room = roomOfPlace(message.place)
+				where id = ${ref}
+				returning room`[0]?.room
 			if (room) this.push({ type: 'charter', room })
 		}
 		if (message.card.kind === 'standard' && ref) {
@@ -2955,9 +2967,9 @@ export class CrewRoom extends Agent<Env, RoomStateType> {
 				this.push({ type: 'handbook' })
 			}
 		}
-		this.push({ type: 'message', message: { ...message, answer } })
+		this.pushMessage({ ...message, answer })
 		this.push({ type: 'workspace', agent })
-		if (roomOfPlace(message.place)) this.openCardsChanged()
+		this.openCardsChanged()
 		const weekly = isWeeklyCard(message.card.kind)
 		const cleared =
 			weekly && dismissed && input.older
@@ -3122,13 +3134,13 @@ export class CrewRoom extends Agent<Env, RoomStateType> {
 				: null,
 			workspace: this.workspace(agent),
 			charter: this.charter(room),
-			cards:
-				shared || dm
-					? null
-					: {
-							waiting: this.openCards(place),
-							answered: this.answeredCards(place),
-						},
+			cards: shared
+				? null
+				: {
+						thread: dm,
+						waiting: this.openCards(dm ? { thread: dm } : { room }),
+						answered: this.answeredCards(dm ? { thread: dm } : { room }),
+					},
 			command:
 				agent === 'command-1' || agent === 'command-2'
 					? {
@@ -3223,10 +3235,8 @@ export class CrewRoom extends Agent<Env, RoomStateType> {
 		if (since) {
 			const dm = dmOfRun(run)
 			if (dm) takeSeed(this.sql.bind(this), dm)
-			// A thread's run reports in the thread, whatever reached it.
-			const place = dm ? threadPlace(dm) : this.runPlace(agent, run)
 			this.recordOutcomes(agent, since, run)
-			this.postReceipt(agent, { run, since }, place)
+			this.postReceipt(agent, { run, since }, placeForRun(agent, run))
 		}
 		this.endRun(agent, run)
 	}
@@ -3421,23 +3431,17 @@ export class CrewRoom extends Agent<Env, RoomStateType> {
 	// A thread's reply is kept even when the admin closed the thread while
 	// the agent was writing it.
 	private saveDmReply(turn: DmTurn, text: string) {
-		const dm = dmOfRun(turn.run)
-		if (dm) {
-			return this.insertDmReply({
-				author: turn.agent,
-				authorName: displayName(turn.agent),
-				root: dm,
-				body: text,
-				run: turn.run,
-			}).id
-		}
-		return this.postFromAgent({
-			agent: turn.agent,
+		const at = placeForRun(turn.agent, turn.run)
+		return this.insert({
+			author: turn.agent,
+			authorName: displayName(turn.agent),
 			body: text,
+			routing: null,
 			card: null,
-			place: placeOf(roomOf(turn.agent)),
-			run: MAIN_RUN,
-		}).message.id
+			place: at.place,
+			parent: at.parent,
+			run: turn.run,
+		}).id
 	}
 
 	private pushDmLive() {
@@ -3822,28 +3826,18 @@ export class CrewRoom extends Agent<Env, RoomStateType> {
 			order by kind, id`.map(toCharter)
 	}
 
-	// An agent bringing the admin something: a card in its own room. A card
-	// with no actions (know, brief, report) has nothing to answer.
-	bringToAdmin(input: {
-		author: CrewKey
-		// The author's own room, unless the card belongs somewhere else.
-		place?: PlaceType
-		kind: CardType['kind']
-		title: string
-		body: string
-		actions: Array<ActionType>
-		ref?: number
-		draft?: GithubDraftType
-		repo?: GithubRepoType
-		usernameWords?: Array<UsernameWordType>
-		sketches?: Array<SketchType>
-		layout?: CardType['layout']
-		from?: SketchOriginType
-		paintings?: Array<PaintingType>
-		svgs?: Array<SvgRefType>
-		// The conversation that brings it, which hears the answer.
-		run?: RunKey
-	}) {
+	// An agent bringing the admin something: a card where the run that
+	// brings it is talking (placeForRun). A card with no actions (know,
+	// brief, report) has nothing to answer.
+	bringToAdmin(input: CardInput & { run: RunKey }) {
+		return this.postCard({
+			...input,
+			...placeForRun(input.author, input.run),
+		})
+	}
+
+	// A card in the place given. Only a brief chooses its places itself.
+	private postCard(input: CardInput & RunPlace & { run: RunKey | null }) {
 		const message = this.insert({
 			author: input.author,
 			authorName: displayName(input.author),
@@ -3865,8 +3859,9 @@ export class CrewRoom extends Agent<Env, RoomStateType> {
 				...(input.paintings ? { paintings: input.paintings } : {}),
 				...(input.svgs ? { svgs: input.svgs } : {}),
 			},
-			place: input.place ?? placeOf(roomOf(input.author)),
-			run: input.run ?? null,
+			place: input.place,
+			parent: input.parent,
+			run: input.run,
 		})
 		this.push({ type: 'workspace', agent: input.author })
 		this.openCardsChanged()
@@ -3951,7 +3946,7 @@ export class CrewRoom extends Agent<Env, RoomStateType> {
 	// step by its current sketch: new versions of it, or a sub-flow of it.
 	postSketches(input: {
 		// The conversation that brings it, which hears the answer.
-		run?: RunKey
+		run: RunKey
 		agent: CrewKey
 		title: string
 		body: string
@@ -4149,7 +4144,7 @@ export class CrewRoom extends Agent<Env, RoomStateType> {
 		this.sql`
 			update message set card = ${JSON.stringify(card)}
 			where id = ${message.id}`
-		this.push({ type: 'message', message: { ...message, card } })
+		this.pushMessage({ ...message, card })
 		this.openCardsChanged()
 	}
 
@@ -4161,7 +4156,7 @@ export class CrewRoom extends Agent<Env, RoomStateType> {
 		action: StepActionType
 		name: string
 	}):
-		| { ok: true; report: { agent: CrewKey; body: string } | null }
+		| { ok: true; report: CardReport | null }
 		| { ok: false; status: 404; error: string } {
 		const message = this.messageById(input.messageId)
 		const steps = message?.card?.sketches
@@ -4175,9 +4170,10 @@ export class CrewRoom extends Agent<Env, RoomStateType> {
 		const agent = message.author
 		const title = message.card?.title ?? message.body
 		const { action } = input
+		const run = this.postedIn(message)
 		if (action.action === 'approve-all') {
 			this.saveSteps(message, approveFlow(steps))
-			this.adminChanged(agent, approvalNote(title, { all: true }))
+			this.adminChanged(agent, approvalNote(title, { all: true }), run)
 			return { ok: true, report: null }
 		}
 		if (action.action === 'approve' || action.action === 'unapprove') {
@@ -4185,7 +4181,8 @@ export class CrewRoom extends Agent<Env, RoomStateType> {
 			this.saveSteps(message, setApproval(steps, input.step, approved))
 			this.adminChanged(
 				agent,
-				approvalNote(title, { index: input.step, step, approved })
+				approvalNote(title, { index: input.step, step, approved }),
+				run
 			)
 			return { ok: true, report: null }
 		}
@@ -4202,6 +4199,7 @@ export class CrewRoom extends Agent<Env, RoomStateType> {
 			ok: true,
 			report: {
 				agent,
+				run,
 				body: stepRequestReport({
 					title,
 					index: input.step,
@@ -4394,7 +4392,7 @@ export class CrewRoom extends Agent<Env, RoomStateType> {
 	// a "Go with" for each that worked.
 	postPaintings(input: {
 		// The conversation that brings it, which hears the answer.
-		run?: RunKey
+		run: RunKey
 		agent: CrewKey
 		title: string
 		body: string
@@ -4430,7 +4428,7 @@ export class CrewRoom extends Agent<Env, RoomStateType> {
 	// A card with SVGs the agent drew, to take away. Nothing to answer.
 	postSvgs(input: {
 		// The conversation that brings it, which hears the answer.
-		run?: RunKey
+		run: RunKey
 		agent: CrewKey
 		title: string
 		body: string
@@ -4451,7 +4449,7 @@ export class CrewRoom extends Agent<Env, RoomStateType> {
 	// then file. Nothing reaches GitHub until they do.
 	draftForGithub(input: {
 		// The conversation that brings it, which hears the answer.
-		run?: RunKey
+		run: RunKey
 		author: CrewKey
 		draft: GithubDraftType
 		repo: GithubRepoType
@@ -4547,10 +4545,11 @@ export class CrewRoom extends Agent<Env, RoomStateType> {
 					routing: null,
 					card: null,
 					place: message.place,
+					parent: message.parent,
 				})
 			: null
-		// The card sits in the agent's own room, where a bare "#14" names no
-		// repository once two projects have one.
+		// The card can sit outside a project's room, where a bare "#14" names
+		// no repository once two projects have one.
 		const repo = at?.repo ?? ''
 		const answer = {
 			actionId: FILE.id,
@@ -4568,7 +4567,7 @@ export class CrewRoom extends Agent<Env, RoomStateType> {
 		this.sql`
 			update message set answer = ${JSON.stringify(answer)}
 			where id = ${message.id}`
-		this.push({ type: 'message', message: { ...message, answer } })
+		this.pushMessage({ ...message, answer })
 		this.push({ type: 'workspace', agent: message.author })
 		this.openCardsChanged()
 		return {
@@ -4590,7 +4589,7 @@ export class CrewRoom extends Agent<Env, RoomStateType> {
 	// A principle or lesson waits as a card until the admin keeps it.
 	proposeCharter(input: {
 		// The conversation that brings it, which hears the answer.
-		run?: RunKey
+		run: RunKey
 		author: CrewKey
 		kind: CharterEntryType['kind']
 		text: string
@@ -4674,18 +4673,22 @@ export class CrewRoom extends Agent<Env, RoomStateType> {
 		for (const part of input.projects) {
 			const project = facts.projects.find((one) => one.key === part.project)
 			if (!project) continue
-			this.bringToAdmin({
+			this.postCard({
 				author: 'command-1',
 				place: projectPlace(project.key),
+				parent: null,
+				run: null,
 				kind: 'brief',
 				title: `${project.name}: ${input.title}`,
 				body: `${part.body}\n\n${projectFactsPost(facts, project)}`,
 				actions: [],
 			})
 		}
-		const messageId = this.bringToAdmin({
+		const messageId = this.postCard({
 			author: 'command-1',
 			place: READY_ROOM,
+			parent: null,
+			run: null,
 			kind: 'brief',
 			title: input.title,
 			body: `${input.body}\n\n${readyFactsPost(facts, new Set(keys))}`,
@@ -4918,6 +4921,7 @@ export class CrewRoom extends Agent<Env, RoomStateType> {
 		setProjectRepos(sql, project.key, project.repos)
 		if (pruneAdoption(sql)) this.push({ type: 'standards' })
 		this.push({ type: 'github' })
+		if (isNew) this.openCardsChanged()
 		return { ok: true }
 	}
 
@@ -4989,6 +4993,7 @@ export class CrewRoom extends Agent<Env, RoomStateType> {
 			this.push({ type: 'charter', room: projectPlace(key) })
 			this.sql`delete from focus where project = ${key}`
 			this.push({ type: 'focus' })
+			this.openCardsChanged()
 			// The room's conversations will not run again, so their notes go
 			// to each agent's own room.
 			this.sql`
@@ -5103,7 +5108,7 @@ export class CrewRoom extends Agent<Env, RoomStateType> {
 
 	proposeStandard(input: {
 		// The conversation that brings it, which hears the answer.
-		run?: RunKey
+		run: RunKey
 		author: CrewKey
 		standard: Required<StandardInputType>
 		why: string
@@ -5591,7 +5596,7 @@ export class CrewRoom extends Agent<Env, RoomStateType> {
 				openItems: this.sql<CountRow>`
 					select count(*) as count from open_item
 					where agent = ${agent} and closed_at is null`[0].count,
-				cards: this.openCards(placeOf(roomOf(agent))).length,
+				cards: this.openCards({ room: roomOf(agent) }).length,
 				status: lines.get(agent) ?? null,
 			})),
 		})
@@ -5607,7 +5612,7 @@ export class CrewRoom extends Agent<Env, RoomStateType> {
 		const authors = ids.flatMap((id) => {
 			const message = this.messageById(id)
 			if (!message) return []
-			this.push({ type: 'message', message })
+			this.pushMessage(message)
 			return isCrewKey(message.author) ? [message.author] : []
 		})
 		for (const author of new Set(authors)) {
@@ -5662,9 +5667,11 @@ export class CrewRoom extends Agent<Env, RoomStateType> {
 		return settled
 	}
 
-	// An agent's suggested change to a handbook document, as a card in its
-	// own room. Keeping it records it for the admin to apply by hand.
+	// An agent's suggested change to a handbook document, as a card where
+	// its run is. Keeping it records it for the admin to apply by hand.
 	suggestHandbookChange(input: {
+		// The conversation that brings it, which hears the answer.
+		run: RunKey
 		agent: CrewKey
 		document: string | number
 		passage: string
@@ -5681,6 +5688,7 @@ export class CrewRoom extends Agent<Env, RoomStateType> {
 		const messageId = this.ctx.storage.transactionSync(() => {
 			const id = addSuggestion(sql, { ...input, document: doc.id }, now())
 			const messageId = this.bringToAdmin({
+				run: input.run,
 				author: input.agent,
 				kind: 'handbook',
 				title: `A change to ${doc.name}`,
@@ -6232,13 +6240,22 @@ export class CrewRoom extends Agent<Env, RoomStateType> {
 			insert into message (id, at, author, author_name, body, routing, card, answer, place, parent, receipt, thread_with, images, github, woken_by, run)
 			values (${row.id}, ${row.at}, ${row.author}, ${row.author_name}, ${row.body}, ${row.routing}, ${row.card}, ${row.answer}, ${row.place}, ${row.parent}, ${row.receipt}, ${row.thread_with}, ${row.images}, ${row.github}, ${row.woken_by}, ${input.run ?? null})`
 		const message = toMessage(row)
-		const threadIn = row.parent ? this.messageById(row.parent)?.place : null
+		this.pushMessage(message)
+		return message
+	}
+
+	// A new or changed message. One in a thread goes to the app as a reply in
+	// the room the thread is in, since the app keeps threads apart from
+	// timelines and drops a `message` event whose place is a thread.
+	private pushMessage(message: CrewMessageType) {
+		const threadIn = message.parent
+			? this.messageById(message.parent)?.place
+			: null
 		this.push(
 			threadIn && !isThreadPlace(threadIn)
 				? { type: 'reply', place: threadIn, message }
 				: { type: 'message', message }
 		)
-		return message
 	}
 
 	// The admin's "..." messages in this timeline since their last message
@@ -6342,23 +6359,6 @@ export class CrewRoom extends Agent<Env, RoomStateType> {
 		})
 	}
 
-	// Where the run was asked: the place of the latest message it received,
-	// or the agent's own room for a run no message started. A side-thread
-	// reply that reached the asker's run does not count: its receipt belongs
-	// in a room.
-	private runPlace(agent: CrewKey, run: RunKey): MessagePlaceType {
-		return (
-			this.sql<{ place: PlaceType }>`
-				select message.place from run_message
-				join message on message.id = run_message.message_id
-				where run_message.agent = ${agent}
-					and run_message.conversation = ${run}
-					and message.place not like 'thread:%'
-				order by message.at desc
-				limit 1`[0]?.place ?? this.placeRead(agent, run)
-		)
-	}
-
 	// Labels the CLEF decision behind each message this run received with
 	// whether the run posted anything. "silent" is a weak sign that the
 	// message did not need the agent.
@@ -6402,11 +6402,11 @@ export class CrewRoom extends Agent<Env, RoomStateType> {
 		return true
 	}
 
-	// What the agent has written for GitHub in the run in `thread`: cards it
+	// What the agent has written for GitHub in the run `run`: cards it
 	// drafted, and direct edits. The tools' loop guards read this, since a
-	// tool's own state does not outlive one model call. A draft is a message
-	// in the agent's room, which records no run, so the drafts count those of
-	// an overlapping run too.
+	// tool's own state does not outlive one model call. Drafts are counted by
+	// author since the run started, so they count those of an overlapping run
+	// too.
 	githubWritesThisRun(agent: CrewKey, run: RunKey) {
 		const since = this.runStart(agent, run) ?? now()
 		const { drafts } = this.sql<{ drafts: number }>`
@@ -6506,11 +6506,11 @@ export class CrewRoom extends Agent<Env, RoomStateType> {
 	}
 
 	// A run that changed the agent's workspace ends with a receipt where it
-	// was asked, built from the edits it made rather than from its own account.
+	// ran, built from the edits it made rather than from its own account.
 	private postReceipt(
 		agent: CrewKey,
 		run: { run: RunKey; since: string },
-		place: MessagePlaceType
+		at: RunPlace
 	) {
 		const edits = this.editsOfRun(agent, run)
 		if (!edits.length) return
@@ -6520,9 +6520,9 @@ export class CrewRoom extends Agent<Env, RoomStateType> {
 			body: `👍 ${edits.length === 1 ? 'one edit' : `${edits.length} edits`}: ${edits.join('; ')}`,
 			routing: null,
 			card: null,
-			place,
+			place: at.place,
 			receipt: true,
-			parent: threadOfRun(run.run) ?? dmOfRun(run.run),
+			parent: at.parent,
 		})
 	}
 
@@ -6538,36 +6538,21 @@ export class CrewRoom extends Agent<Env, RoomStateType> {
 		)
 	}
 
-	// Cards in one subject's room that wait on the admin's answer.
-	private openCards(place: PlaceType) {
-		return this.sql<MessageRow>`
-			select * from message
-			where place = ${place} and card is not null and answer is null
-				and (
-					json_array_length(card, '$.actions') > 0
-					or (
-						json_extract(card, '$.layout') = 'flow'
-						and exists (
-							select 1 from json_each(card, '$.sketches') as s
-							where json_extract(s.value, '$.status') is null
-						)
-					)
-				)
-			order by at`.map(toMessage)
+	// Cards that wait on the admin's answer, in a room with its threads or
+	// in one thread (worker/crew/cards.ts).
+	private openCards(where: CardsIn) {
+		return cardsWaiting<MessageRow>(this.sql.bind(this), where).map(toMessage)
 	}
 
-	private answeredCards(place: PlaceType) {
-		return this.sql<MessageRow>`
-			select * from message
-			where place = ${place} and card is not null and answer is not null
-			order by at desc
-			limit 10`.map(toMessage)
+	private answeredCards(where: CardsIn) {
+		return cardsAnswered<MessageRow>(this.sql.bind(this), where).map(toMessage)
 	}
 
 	private countOpenCards() {
-		return Object.fromEntries(
-			roomKeys.map((room) => [room, this.openCards(placeOf(room)).length])
-		) as Record<RoomKey, number>
+		return openCardCounts(this.sql.bind(this), [
+			READY_ROOM,
+			...this.projects().map((project) => projectPlace(project.key)),
+		])
 	}
 
 	private openCardsChanged() {
@@ -6577,6 +6562,24 @@ export class CrewRoom extends Agent<Env, RoomStateType> {
 	private push(event: RoomEvent) {
 		this.broadcast(JSON.stringify(event))
 	}
+}
+
+// A card an agent brings the admin.
+type CardInput = {
+	author: CrewKey
+	kind: CardType['kind']
+	title: string
+	body: string
+	actions: Array<ActionType>
+	ref?: number
+	draft?: GithubDraftType
+	repo?: GithubRepoType
+	usernameWords?: Array<UsernameWordType>
+	sketches?: Array<SketchType>
+	layout?: CardType['layout']
+	from?: SketchOriginType
+	paintings?: Array<PaintingType>
+	svgs?: Array<SvgRefType>
 }
 
 // A report to an agent about a card, for the conversation that posted it.

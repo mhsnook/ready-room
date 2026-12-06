@@ -34,6 +34,7 @@ import {
 	threadSeenHere,
 	roomQuery,
 	threadConversation,
+	threadCardsWaiting,
 	threadQuery,
 	threadUnread,
 	useCloseThread,
@@ -55,6 +56,9 @@ const replyCount = (replies: Array<CrewMessageType>) => {
 	const count = replies.filter((reply) => !reply.receipt).length
 	return count === 1 ? '1 reply' : `${count} replies`
 }
+
+const cardsWaitingText = (count: number) =>
+	count === 1 ? '1 card waiting' : `${count} cards waiting`
 
 // Opens a thread beside its room, by the URL, so a thread has an address
 // and the back button closes it.
@@ -82,6 +86,7 @@ export function ThreadFooter({
 	myAuthor: string
 }) {
 	const unread = threadUnread(thread, replies, myAuthor)
+	const cards = threadCardsWaiting(replies)
 	return (
 		<Link
 			to="/room/$room"
@@ -98,6 +103,11 @@ export function ThreadFooter({
 			Thread · {replyCount(replies)}
 			{unread > 0 && (
 				<span className="text-primary-700 font-semibold">· {unread} new</span>
+			)}
+			{cards > 0 && (
+				<span data-testid="crew-dm-thread-cards">
+					· {cardsWaitingText(cards)}
+				</span>
 			)}
 			{thread.closedAt ? ' · closed' : ''}
 		</Link>
@@ -224,6 +234,7 @@ export function ThreadList({
 						{threads.map((thread) => {
 							const replies = data.replies[thread.root.id] ?? []
 							const unread = threadUnread(thread, replies, myAuthor)
+							const cards = threadCardsWaiting(replies)
 							const last = replies.at(-1) ?? thread.root
 							return (
 								<li key={thread.root.id}>
@@ -252,6 +263,7 @@ export function ThreadList({
 													{unread} new
 												</span>
 											)}
+											{cards > 0 && <span>{cardsWaitingText(cards)}</span>}
 											{thread.closedAt && <span>closed</span>}
 										</span>
 									</button>
@@ -363,7 +375,7 @@ export function ThreadPanel({
 							This thread is closed.
 						</p>
 					) : (
-						<ThreadCompose room={room} root={root} />
+						<ThreadCompose room={room} root={root} myAuthor={myAuthor} />
 					)}
 				</>
 			) : (
@@ -407,9 +419,17 @@ function ThreadOrigin({ thread }: { thread: DmThreadType }) {
 	)
 }
 
-function ThreadCompose({ room, root }: { room: RoomKey; root: string }) {
+function ThreadCompose({
+	room,
+	root,
+	myAuthor,
+}: {
+	room: RoomKey
+	root: string
+	myAuthor: string
+}) {
 	const [draft, setDraft] = useState('')
-	const post = usePostInThread(room, root)
+	const post = usePostInThread(room, root, myAuthor)
 	const draftImages = useDraftImages()
 	const send = (body: string) => {
 		const images = draftImages.take()

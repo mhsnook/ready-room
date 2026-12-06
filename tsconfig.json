@@ -21,5 +21,5 @@
 			"@/*": ["./src/*"]
 		}
 	},
-	"include": ["src", "shared", "vite.config.ts"]
+	"include": ["src", "shared", "e2e", "vite.config.ts", "vitest.e2e.config.ts"]
 }

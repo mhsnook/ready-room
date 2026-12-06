@@ -1,6 +1,9 @@
 import {
 	isSharedPlace,
 	isThreadPlace,
+	placeOf,
+	roomOf,
+	threadPlace,
 	type AgentStatusType,
 	type CrewKey,
 	type MessagePlaceType,
@@ -10,8 +13,9 @@ import {
 // A run is keyed by the Flue conversation it runs in, so one agent can run
 // in several conversations at once: `memory`, for its own room and the work
 // at its desk; `shared:<place>`, one for each shared room; the conversation
-// of each side-thread it helps in, `thread:<first message id>`; and one for
-// each thread in its own room, `dm:<first message id>`.
+// of each side-thread it helps in, `thread:<first message id>`; one for each
+// thread in its own room, `dm:<first message id>`; and one for each triage
+// of a project's feedback, `triage:<project>:<time>`.
 export type RunKey = string
 
 export const MAIN_RUN: RunKey = 'memory'
@@ -38,6 +42,22 @@ export function placeOfRun(run: RunKey): SharedPlaceType | null {
 // own, or the agent's main one for its own room.
 export const runOfPlace = (place: MessagePlaceType): RunKey =>
 	isSharedPlace(place) ? sharedRun(place) : MAIN_RUN
+
+// Where a run's posts land: the place of the conversation it runs in, so a
+// thread's cards, sketches, drafts and receipt stay in the thread. A
+// side-thread's run is a favour in the asker's room: its replies go through
+// reply_in_thread and its receipt to the thread (finishThreadRun), and what
+// it brings the admin lands in the helper's own room. A run with no place
+// of its own, such as a triage, falls back to the agent's own room.
+export type RunPlace = { place: MessagePlaceType; parent: string | null }
+
+export function placeForRun(agent: CrewKey, run: RunKey): RunPlace {
+	const dm = dmOfRun(run)
+	if (dm) return { place: threadPlace(dm), parent: dm }
+	const shared = placeOfRun(run)
+	if (shared) return { place: shared, parent: null }
+	return { place: placeOf(roomOf(agent)), parent: null }
+}
 
 // What a conversation is created with, so the agent knows where it is.
 export type ConversationData = {

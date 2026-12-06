@@ -5,6 +5,7 @@ import {
 	dmRun,
 	MAIN_RUN,
 	mainRunPosted,
+	placeForRun,
 	placeOfRun,
 	runOfConversation,
 	runOfPlace,
@@ -160,5 +161,46 @@ describe("a thread in an agent's room", () => {
 
 	it("wakes the agent in the thread's conversation", () => {
 		expect(wakeRun({ place: 'room:product-1', dm: THREAD })).toBe(dmRun(THREAD))
+	})
+})
+
+describe('placeForRun', () => {
+	it("puts a thread's run's posts in the thread, under its first message", () => {
+		expect(placeForRun('product-2', dmRun(THREAD))).toEqual({
+			place: `thread:${THREAD}`,
+			parent: THREAD,
+		})
+	})
+
+	it("puts a shared room's run's posts in that room", () => {
+		expect(placeForRun('product-2', sharedRun('ready'))).toEqual({
+			place: 'ready',
+			parent: null,
+		})
+		expect(placeForRun('product-2', sharedRun('project:sunlo'))).toEqual({
+			place: 'project:sunlo',
+			parent: null,
+		})
+	})
+
+	it("puts the main run's posts in the agent's own room", () => {
+		expect(placeForRun('product-2', MAIN_RUN)).toEqual({
+			place: 'room:product-2',
+			parent: null,
+		})
+	})
+
+	it("keeps a favour's cards out of the asker's side-thread", () => {
+		expect(placeForRun('command-2', threadRun(THREAD))).toEqual({
+			place: 'room:command-2',
+			parent: null,
+		})
+	})
+
+	it("falls back to the agent's own room for a run with no place", () => {
+		expect(placeForRun('product-1', 'triage:sunlo:2026-12-01')).toEqual({
+			place: 'room:product-1',
+			parent: null,
+		})
 	})
 })

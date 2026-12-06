@@ -8,3 +8,11 @@ interface Env {
 	GITHUB_WEBHOOK_SECRET?: string
 	IMAGE_URL_SECRET?: string
 }
+
+// Set only by the dev server for the end-to-end tests (vite.config.ts), and
+// read through `env` from cloudflare:workers.
+declare namespace Cloudflare {
+	interface Env {
+		CREW_FAUX_MODEL?: string
+	}
+}
