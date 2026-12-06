@@ -70,7 +70,7 @@ const input = (
 		openItems: [],
 		cards: [],
 	},
-	cards: { waiting: [], answered: [] },
+	cards: { thread: null, waiting: [], answered: [] },
 	command: null,
 	unread: {
 		shared: [
@@ -247,6 +247,7 @@ describe('briefingText', () => {
 		const text = briefingText(
 			input('product-1', {
 				cards: {
+					thread: null,
 					waiting: [
 						message({
 							body: 'Details',
@@ -305,7 +306,7 @@ describe('briefingText', () => {
 					cards: [sketches, asked],
 				},
 				cards: {
-					where: 'your own room and its threads',
+					thread: null,
 					waiting: [sketches],
 					answered: [],
 				},
@@ -318,6 +319,14 @@ describe('briefingText', () => {
 			'Your cards in the shared rooms still waiting for an answer:\n- 2026-10-28 09:15 UTC: Hide it?'
 		)
 		expect(text).not.toContain('UTC: Onboarding')
+		const inThread = briefingText(
+			input('product-2', {
+				cards: { thread: 'mhw1-root', waiting: [sketches], answered: [] },
+			})
+		)
+		expect(inThread).toContain(
+			'## Cards in this thread\n\nWaiting on the admin:\n- [sketches, from Keiko] Onboarding\n'
+		)
 	})
 
 	it('gives the weekly cycle to the agent briefed with it only', () => {

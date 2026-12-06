@@ -59,16 +59,21 @@ export const dmThreadFrom = (
 		select * from dm_thread where agent = ${agent} and source = ${source}`[0] ??
 	null
 
-// An agent's threads: every open one, and those closed since `closedSince`,
-// newest first.
+// An agent's threads: every open one, those closed since `closedSince`, and
+// the closed ones in `keep` (by root), newest first.
 export const dmThreadRows = (
 	sql: Sql,
 	agent: CrewKey,
-	closedSince: string
+	closedSince: string,
+	keep: Array<string> = []
 ): Array<DmThreadRow> =>
 	sql<DmThreadRow>`
 		select * from dm_thread
-		where agent = ${agent} and (closed_at is null or closed_at >= ${closedSince})
+		where agent = ${agent}
+			and (
+				closed_at is null or closed_at >= ${closedSince}
+				or root in (select value from json_each(${JSON.stringify(keep)}))
+			)
 		order by at desc`
 
 // True when this call closed it.

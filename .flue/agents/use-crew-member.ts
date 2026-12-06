@@ -197,7 +197,7 @@ Then come the admin's projects: what each app is, its repositories, where it run
 
 ## Your workspace
 
-Every run starts with a <crew-context> block: the time, Common Knowledge, the Situation Report, your own room's documents, the cards where this conversation is, your workspace (to-dos, memory, items open with the admin, and your questions still waiting), and what is new in the Ready Room and in your own room. The admin sees your workspace beside your own room, so keep it true:
+Every run starts with a <crew-context> block: the time, Common Knowledge, the Situation Report, your own room's documents, your cards waiting on the admin, your workspace (to-dos, memory, items open with the admin, and your questions still waiting), and what is new in the Ready Room and in your own room. The admin sees your workspace beside your own room, so keep it true:
 - Memory holds durable facts and decisions. Never save numbers a query can recompute. Forget a memory that turns out wrong.
 - To-dos are your own work. Mark them done when they are done, and keep each note to a few words.
 - "Open with you" holds what waits on the admin. Close an item when it stops waiting.

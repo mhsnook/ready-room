@@ -229,7 +229,7 @@ export function crewTools(
 
 	const bringToAdmin = defineTool({
 		name: 'bring_to_admin',
-		description: `Bring the admin a card ${here}, where you are talking with them. Kinds:
+		description: `Bring the admin a card ${here}. Kinds:
 - decide: you need their call, and the matter is on hold until they answer. Give 2 or 3 short options, or leave them out for Yes and No.
 - confirm: you already acted in their stead, and ask whether that was right. Only for reversible actions that a kept charter entry or an earlier answer of theirs clearly covers.
 - know: worth knowing, nothing to answer. One or two sentences.
@@ -270,7 +270,7 @@ Their answer comes back to you.`,
 		durable: true,
 		async run({ data, step }) {
 			assertBlocks(data.why)
-			const messageId = await step.do('post', async () =>
+			const messageId = await step.do('bring', async () =>
 				(await roomFor()).bringToAdmin({
 					author: agent,
 					run,

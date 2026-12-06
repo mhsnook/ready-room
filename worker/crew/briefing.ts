@@ -124,8 +124,9 @@ export type BriefingInput = {
 	// threads for `memory`, or one thread for a run in it. Null in a shared
 	// room, whose cards the workspace lists.
 	cards: {
-		// What the cards cover, in words: "your own room and its threads".
-		where?: string
+		// The thread the conversation is in, whose cards these are; null for
+		// the agent's own room with its threads.
+		thread: string | null
 		waiting: Array<CrewMessageType>
 		answered: Array<CrewMessageType>
 	} | null
@@ -434,12 +435,9 @@ function commonKnowledgeText(entries: Array<CommonKnowledgeType>) {
 	].join('\n\n')
 }
 
-// A card in a thread says which, for the `memory` conversation, which
-// lists the threads' cards with its room's.
-const inThread = (message: CrewMessageType) =>
-	message.parent ? ` (in thread ${message.parent})` : ''
-
 function cardsText(room: string, cards: NonNullable<BriefingInput['cards']>) {
+	const inThread = (message: CrewMessageType) =>
+		cards.thread || !message.parent ? '' : ` (in thread ${message.parent})`
 	const waiting = cards.waiting
 		.map(
 			(message) =>
@@ -453,7 +451,7 @@ function cardsText(room: string, cards: NonNullable<BriefingInput['cards']>) {
 		)
 		.join('\n')
 	return [
-		`## Cards in ${cards.where ?? room}`,
+		`## Cards in ${cards.thread ? 'this thread' : `${room} and its threads`}`,
 		`Waiting on the admin:\n${waiting || '(none)'}`,
 		`Recently answered:\n${answered || '(none)'}`,
 	].join('\n\n')
