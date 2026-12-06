@@ -56,6 +56,12 @@ describe('the scripted crew model', () => {
 		])
 	})
 
+	it('fails with the directive it cannot read', () => {
+		expect(() =>
+			fauxReply([user('faux remember {"text":"x"} then {ship}')])
+		).toThrow(/cannot read "faux remember \{"text":"x"\} then \{ship\}"/)
+	})
+
 	it('ends its turn once the tools have answered', () => {
 		expect(fauxReply([user('faux remember {"text":"x"}'), toolResult])).toBe(
 			'Done.'

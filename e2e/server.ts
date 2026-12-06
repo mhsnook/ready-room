@@ -18,15 +18,15 @@ export default async function setup() {
 	for (let attempt = 1; attempt <= 3 && !server; attempt++) {
 		const started = start(state, log)
 		if (await ready(started)) server = started
-		else stop(started)
+		else await stop(started)
 	}
 	if (!server) {
 		throw new Error(
 			`The dev server did not start:\n${readFileSync(log, 'utf8').slice(-4000)}`
 		)
 	}
-	return () => {
-		stop(server)
+	return async () => {
+		await stop(server)
 		rmSync(state, { recursive: true, force: true })
 	}
 }
@@ -51,13 +51,16 @@ function start(state: string, log: string) {
 	})
 	child.stdout?.pipe(out)
 	child.stderr?.pipe(out)
+	child.once('error', (error) => {
+		out.write(`Could not start the dev server: ${String(error)}\n`)
+	})
 	return child
 }
 
 // Polled one at a time, since the server comes up in its own time.
 async function ready(child: ChildProcess) {
 	const until = Date.now() + 120_000
-	while (child.exitCode === null && Date.now() < until) {
+	while (isRunning(child) && Date.now() < until) {
 		if (await answers()) return true
 		await new Promise((resolve) => setTimeout(resolve, 1000))
 	}
@@ -71,13 +74,22 @@ const answers = () =>
 		)
 		.catch(() => false)
 
-// pnpm, vite and workerd are one process group.
-function stop(child: ChildProcess) {
-	if (child.pid && child.exitCode === null) {
-		try {
-			process.kill(-child.pid, 'SIGTERM')
-		} catch {
-			// Already gone.
-		}
+// A child that could not be spawned has no pid and never exits.
+const isRunning = (child: ChildProcess) =>
+	child.pid !== undefined && child.exitCode === null && !child.signalCode
+
+// pnpm, vite and workerd are one process group. Waits for it to exit, so
+// workerd is done writing before its state is removed.
+async function stop(child: ChildProcess) {
+	if (!child.pid || !isRunning(child)) return
+	const exited = new Promise((resolve) => child.once('exit', resolve))
+	try {
+		process.kill(-child.pid, 'SIGTERM')
+	} catch {
+		return
 	}
+	await Promise.race([
+		exited,
+		new Promise((resolve) => setTimeout(resolve, 10_000)),
+	])
 }

@@ -40,6 +40,19 @@ const textOf = (message: Message) =>
 				.flatMap((part) => (part.type === 'text' ? [part.text] : []))
 				.join('\n')
 
+// A directive that does not parse fails the run with itself in the error,
+// which the run log keeps and the e2e helpers print.
+function argumentsOf(name: string, args: string) {
+	try {
+		return JSON.parse(args) as JsonObject
+	} catch (error) {
+		throw new Error(
+			`The scripted model cannot read "faux ${name} ${args}": ${String(error)}`,
+			{ cause: error }
+		)
+	}
+}
+
 // The inputs since the model last spoke. The briefing quotes earlier
 // messages, directives included, so it never counts as input.
 export function fauxReply(
@@ -55,7 +68,7 @@ export function fauxReply(
 		.filter((text) => !text.trimStart().startsWith('<crew-context'))
 		.join('\n')
 	const calls = [...input.matchAll(DIRECTIVE)].map(([, name, args]) =>
-		fauxToolCall(name, JSON.parse(args) as JsonObject)
+		fauxToolCall(name, argumentsOf(name, args))
 	)
 	if (calls.length) return calls
 	const answer = ANSWER.exec(input)?.[1].trim()

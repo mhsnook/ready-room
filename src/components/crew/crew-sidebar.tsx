@@ -22,6 +22,7 @@ import {
 	adminAuthor,
 	crew,
 	isSharedPlace,
+	placeOf,
 	projectOfPlace,
 	projectPlace,
 	READY_ROOM,
@@ -261,6 +262,7 @@ function SharedRoomItem({
 	onNavigate?: () => void
 }) {
 	const { data: room } = useQuery(roomQuery(place))
+	const { data: crewRoom } = useQuery(roomQuery())
 	const messages = room?.messages ?? []
 	const last = messages.at(-1)
 	return (
@@ -273,6 +275,7 @@ function SharedRoomItem({
 			unread={here ? 0 : unreadCount(messages, room?.seenAt ?? null, myAuthor)}
 			note={parked ? 'parked' : undefined}
 			parked={parked}
+			cards={crewRoom?.openCards?.[place] ?? 0}
 			target={place}
 			onNavigate={onNavigate}
 		/>
@@ -321,7 +324,7 @@ function AgentRoomItem({
 							0
 						)
 			}
-			cards={crewRoom?.openCards?.[agent] ?? 0}
+			cards={crewRoom?.openCards?.[placeOf(agent)] ?? 0}
 			dim={!active}
 			target={agent}
 			onNavigate={onNavigate}

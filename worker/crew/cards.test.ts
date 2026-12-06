@@ -23,6 +23,8 @@ const ROOT = 'mhw1-root'
 
 const ids = (rows: Array<{ id: string }>) => rows.map((row) => row.id)
 
+const counts = (sql: Sql) => openCardCounts(sql, ['ready', 'project:sunlo'])
+
 // The room's own DDL for a table, read from room.ts so a test never runs
 // against a copy that drifted.
 const table = (source: string, name: string) =>
@@ -91,8 +93,8 @@ describe('a card brought from a thread', () => {
 			'in-thread',
 		])
 		expect(ids(cardsWaiting(sql, { thread: ROOT }))).toEqual(['in-thread'])
-		expect(openCardCounts(sql)['product-2']).toBe(2)
-		expect(openCardCounts(sql)['product-1']).toBe(0)
+		expect(counts(sql)['room:product-2']).toBe(2)
+		expect(counts(sql)['room:product-1']).toBe(0)
 	})
 
 	it("sends what becomes of it to the thread's conversation", () => {
@@ -110,7 +112,7 @@ describe('a card brought from a thread', () => {
 		expect(
 			conversationOf(sql, { id: 'sketches', place: `thread:${ROOT}` })
 		).toBe(MAIN_RUN)
-		expect(openCardCounts(sql)['product-2']).toBe(1)
+		expect(counts(sql)['room:product-2']).toBe(1)
 	})
 
 	it('lists the answered ones with the room and in the thread', () => {
@@ -134,7 +136,7 @@ describe('a card a helper brings from a side-thread', () => {
 		const [row] = sql<{ place: string }>`
 			select place from message where id = 'helped'`
 		expect(row.place).toBe('room:product-2')
-		expect(openCardCounts(sql)['product-2']).toBe(1)
+		expect(counts(sql)['room:product-2']).toBe(1)
 		expect(conversationOf(sql, { id: 'helped', place: 'room:product-2' })).toBe(
 			threadRun('favour')
 		)
@@ -147,13 +149,17 @@ describe('a card a helper brings from a side-thread', () => {
 })
 
 describe('a card brought from a shared room', () => {
-	it("waits in that room, in no agent room's count", () => {
+	it("waits and counts in that room, not in the agent's", () => {
 		const { sql, card } = cardsRoom()
 		card('shared', sharedRun('project:sunlo'))
 		const [row] = sql<{ place: string }>`
 			select place from message where id = 'shared'`
 		expect(row.place).toBe('project:sunlo')
-		expect(openCardCounts(sql)['product-2']).toBe(0)
+		expect(counts(sql)).toMatchObject({
+			'project:sunlo': 1,
+			ready: 0,
+			'room:product-2': 0,
+		})
 		expect(conversationOf(sql, { id: 'shared', place: 'project:sunlo' })).toBe(
 			sharedRun('project:sunlo')
 		)

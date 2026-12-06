@@ -65,6 +65,7 @@ export const sharedRoom = (place: SharedPlaceType) =>
 export const runs = () => api<Array<RunType>>('/crew/runs')
 
 // An agent's run settles in its own time, so a test waits for what it made.
+// When it waits in vain, the runs that failed are the likely reason.
 export async function eventually<T>(
 	read: () =>
 		| T
@@ -78,7 +79,16 @@ export async function eventually<T>(
 	for (;;) {
 		const value = await read()
 		if (value) return value
-		if (Date.now() > until) throw new Error('Timed out waiting')
+		if (Date.now() > until) {
+			const failed = (await runs())
+				.filter((run) => run.error)
+				.map((run) => `${run.agent} in ${run.conversation}: ${run.error}`)
+			throw new Error(
+				failed.length
+					? `Timed out waiting. Runs that failed:\n${failed.join('\n')}`
+					: 'Timed out waiting, and no run failed'
+			)
+		}
 		await new Promise((resolve) => setTimeout(resolve, 250))
 	}
 }

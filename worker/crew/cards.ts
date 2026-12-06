@@ -4,22 +4,29 @@ import {
 	threadPlace,
 	type MessagePlaceType,
 	type RoomKey,
+	type SharedPlaceType,
 } from '../../shared/crew'
 import { dmThreadRow } from './dm-threads'
 import type { Sql } from './paintings'
 import { dmOfRun, MAIN_RUN, runOfPlace, threadOfRun, type RunKey } from './runs'
 
-// Where cards wait: an agent's room together with the threads in it, or
-// one thread. A card lands where the run that brought it was talking
-// (placeForRun), so a room's cards are its own timeline's and its threads'.
-export type CardsIn = { room: RoomKey } | { thread: string }
+// Where cards wait: an agent's room together with the threads in it, one
+// thread, or a shared room. A card lands where the run that brought it was
+// talking (placeForRun), so a room's cards are its own timeline's and its
+// threads'.
+export type CardsIn =
+	| { room: RoomKey }
+	| { thread: string }
+	| { shared: SharedPlaceType }
 
-// The room's place, and the agent whose threads count with it. A thread
-// alone has no agent, so `agent` is null and only `place` matches.
+// The place, and the agent whose threads count with it. A thread or a
+// shared room has no agent, so `agent` is null and only `place` matches.
 const scope = (where: CardsIn) =>
 	'room' in where
 		? { place: placeOf(where.room), agent: where.room as string | null }
-		: { place: threadPlace(where.thread), agent: null }
+		: 'thread' in where
+			? { place: threadPlace(where.thread), agent: null }
+			: { place: where.shared, agent: null }
 
 // Cards that wait on the admin's answer: one with actions, or a flow with a
 // step not yet approved. A card with no actions (know, brief) asks nothing.
@@ -66,13 +73,20 @@ export function cardsAnswered<T>(
 		limit ${limit}`
 }
 
-// Each agent's room's count of cards waiting, its threads' included, for
-// the sidebar. A card in a shared room counts in no agent's room: the admin
-// meets it where it was asked.
-export const openCardCounts = (sql: Sql) =>
-	Object.fromEntries(
-		roomKeys.map((room) => [room, cardsWaiting(sql, { room }).length])
-	) as Record<RoomKey, number>
+// The count of cards waiting in each room, by its place, for the sidebar:
+// each agent's room with its threads, and each of `shared`.
+export const openCardCounts = (
+	sql: Sql,
+	shared: Array<SharedPlaceType>
+): Record<string, number> =>
+	Object.fromEntries([
+		...roomKeys.map(
+			(room) => [placeOf(room), cardsWaiting(sql, { room }).length] as const
+		),
+		...shared.map(
+			(place) => [place, cardsWaiting(sql, { shared: place }).length] as const
+		),
+	])
 
 // The conversation that posted a message, which hears what becomes of it,
 // else the one of its place. A closed thread's conversation is left alone,

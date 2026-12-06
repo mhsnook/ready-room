@@ -2,7 +2,6 @@ import { Agent, type Connection } from 'agents'
 import {
 	adminAuthor,
 	AnswerPickSchema,
-	isRoomKey,
 	isSharedPlace,
 	projectOfPlace,
 	mergeTicksOf,
@@ -551,12 +550,6 @@ const OLD_ROOM_OF: Record<string, string> = {
 const SUNLO_DESCRIPTION =
 	'A language-learning app: spaced-repetition flashcards (FSRS) in decks, one per language; a community phrase library with translations; phrase requests, where learners ask for phrases and others answer; playlists; and friend chat.'
 
-const noOpenCards = () =>
-	Object.fromEntries(roomKeys.map((room) => [room, 0])) as Record<
-		RoomKey,
-		number
-	>
-
 const toMessage = (row: MessageRow): CrewMessageType => ({
 	id: row.id,
 	at: row.at,
@@ -645,7 +638,7 @@ export class CrewRoom extends Agent<Env, RoomStateType> {
 			meetingAt: null,
 			timezone: 'America/New_York',
 		},
-		openCards: noOpenCards(),
+		openCards: {},
 	}
 
 	private exec: Exec = <T>(
@@ -1339,14 +1332,14 @@ export class CrewRoom extends Agent<Env, RoomStateType> {
 
 	// State saved before the open-card counts existed lacks them, state saved
 	// before the seat keys holds statuses under the old keys, and state saved
-	// before the agents' own rooms counts cards under the old rooms.
+	// before the counts were by place counts cards under room keys.
 	onStart() {
 		const saved: Partial<RoomStateType> = this.state
 		const stale = Object.keys(this.state.statuses).some(
 			(key) => !isCrewKey(key)
 		)
 		const oldRooms = Object.keys(saved.openCards ?? {}).some(
-			(room) => !isRoomKey(room)
+			(place) => !isSharedPlace(place) && !roomOfPlace(place)
 		)
 		for (const turn of this.sql<{
 			submission: string
@@ -1881,7 +1874,7 @@ export class CrewRoom extends Agent<Env, RoomStateType> {
 		const placeRoom = roomOfPlace(input.place)
 		if (input.card) {
 			this.push({ type: 'workspace', agent: input.agent })
-			if (placeRoom) this.openCardsChanged()
+			this.openCardsChanged()
 		}
 		const reachable = mentionedCrew(input.body).filter(
 			(agent) =>
@@ -4928,6 +4921,7 @@ export class CrewRoom extends Agent<Env, RoomStateType> {
 		setProjectRepos(sql, project.key, project.repos)
 		if (pruneAdoption(sql)) this.push({ type: 'standards' })
 		this.push({ type: 'github' })
+		if (isNew) this.openCardsChanged()
 		return { ok: true }
 	}
 
@@ -4999,6 +4993,7 @@ export class CrewRoom extends Agent<Env, RoomStateType> {
 			this.push({ type: 'charter', room: projectPlace(key) })
 			this.sql`delete from focus where project = ${key}`
 			this.push({ type: 'focus' })
+			this.openCardsChanged()
 			// The room's conversations will not run again, so their notes go
 			// to each agent's own room.
 			this.sql`
@@ -6554,7 +6549,10 @@ export class CrewRoom extends Agent<Env, RoomStateType> {
 	}
 
 	private countOpenCards() {
-		return openCardCounts(this.sql.bind(this))
+		return openCardCounts(this.sql.bind(this), [
+			READY_ROOM,
+			...this.projects().map((project) => projectPlace(project.key)),
+		])
 	}
 
 	private openCardsChanged() {

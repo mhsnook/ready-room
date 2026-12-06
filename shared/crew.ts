@@ -933,8 +933,10 @@ export const meetingDue = (weekly: WeeklyType) =>
 export const RoomStateSchema = z.object({
 	statuses: z.record(z.string(), AgentStatusSchema),
 	weekly: WeeklySchema,
-	// Cards in each subject's room waiting on the admin, for the sidebar.
-	openCards: z.record(z.enum(roomKeys), z.number()),
+	// Cards waiting on the admin in each room, by its place (`room:<key>`,
+	// `ready`, `project:<key>`), for the sidebar. An agent's room counts its
+	// threads' too.
+	openCards: z.record(z.string(), z.number()),
 })
 export type RoomStateType = z.infer<typeof RoomStateSchema>
 
