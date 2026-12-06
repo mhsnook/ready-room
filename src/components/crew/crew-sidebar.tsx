@@ -141,7 +141,16 @@ export function CrewSidebar({ onNavigate }: { onNavigate?: () => void }) {
 						/>
 					))}
 				</SidebarSection>
-				<SidebarSection title="Crew">
+				<SidebarSection
+					title="Crew"
+					action={
+						threads.open > 0 && (
+							<span className="text-chrome-muted text-[11px]">
+								{threads.open} open {threads.open === 1 ? 'thread' : 'threads'}
+							</span>
+						)
+					}
+				>
 					{roomKeys.map((room) => (
 						<AgentRoomItem
 							key={room}
