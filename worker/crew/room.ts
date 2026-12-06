@@ -1260,8 +1260,12 @@ export class CrewRoom extends Agent<Env, RoomStateType> {
 		)
 	}
 
+	// One transaction, so a failure leaves both thread models as they were
+	// for the next start to try again.
 	private foldThreads() {
-		foldThreads(this.sql.bind(this), (table) => this.tableColumns(table))
+		this.ctx.storage.transactionSync(() =>
+			foldThreads(this.sql.bind(this), (table) => this.tableColumns(table))
+		)
 	}
 
 	private addTurnConversations() {
