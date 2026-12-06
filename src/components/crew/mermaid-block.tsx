@@ -10,15 +10,29 @@ import { Button } from '@/components/ui/button'
 import { useTheme } from '@/components/theme-provider'
 import { sketchImageQuery } from '@/lib/crew'
 import { asDataUrl, encode } from '@/lib/images'
+import {
+	withMinimumScale,
+	failureReason,
+	sketchNodes,
+	sketchScreens,
+	withPictures,
+} from '@/lib/mermaid-sketches'
 import { SketchViewer, type ViewerScreen } from './sketch-viewer'
 
 type Mode = 'light' | 'dark'
 
 let mermaidLoad: Promise<typeof import('mermaid').default> | null = null
 
-// Mermaid is large, so it loads with the first diagram on the page.
+// Mermaid is large, so it loads with the first diagram on the page. A load
+// that failed is dropped, so the next diagram tries again.
 const loadMermaid = () =>
-	(mermaidLoad ??= import('mermaid').then(({ default: mermaid }) => mermaid))
+	(mermaidLoad ??= import('mermaid').then(
+		({ default: mermaid }) => mermaid,
+		(error: unknown) => {
+			mermaidLoad = null
+			throw error
+		}
+	))
 
 let drawings = 0
 
@@ -29,6 +43,9 @@ async function drawMermaid(source: string, mode: Mode) {
 	mermaid.initialize({
 		startOnLoad: false,
 		securityLevel: 'strict',
+		// Otherwise a failed render leaves Mermaid's own error drawing in
+		// <body>, once for each redraw on focus.
+		suppressErrorRendering: true,
 		theme: mode === 'dark' ? 'dark' : 'neutral',
 		// A gantt chart is laid out at this width, then scaled to fit, and
 		// mermaid's own default of 1200 shrinks its text to half size in a
@@ -44,25 +61,10 @@ async function drawMermaid(source: string, mode: Mode) {
 // A node drawn with `img: "sketch:41"` shows that sketch's picture. Mermaid
 // measures an image by loading it, and the sketch's URL needs the admin's
 // token, so each picture goes into the source as a small data URI.
-const SKETCH_NODE = /([\w-]+)@\{[^}]*?img:\s*"sketch:(\d+)"[^}]*\}/g
-const NODE_LABEL = /label:\s*"([^"]*)"/
-
-// The sketches a diagram shows, in the order its source names them, and
-// the sketch behind each node id.
-function sketchNodes(source: string) {
-	const screens = new Map<number, ViewerScreen>()
-	const sketchByNode = new Map<string, number>()
-	for (const match of source.matchAll(SKETCH_NODE)) {
-		const id = Number(match[2])
-		sketchByNode.set(match[1], id)
-		const label = NODE_LABEL.exec(match[0])?.[1]
-		if (!screens.has(id))
-			screens.set(id, { id, title: label || `Sketch ${id}` })
-	}
-	return { screens: [...screens.values()], sketchByNode }
-}
-
 const THUMBNAIL_WIDTH = 240
+// A flow of sketches shrinks to fit no further than this, so its pictures
+// and labels stay readable; past it, the diagram scrolls.
+const MINIMUM_SCALE = 0.6
 
 // A thumbnail is the same in either theme, so it is cached by sketch.
 const thumbnailQuery = (id: number, queryClient: QueryClient) =>
@@ -90,40 +92,26 @@ const thumbnailQuery = (id: number, queryClient: QueryClient) =>
 		retry: false,
 	})
 
-// A grey picture for a sketch that did not load, so the rest still draws.
-const MISSING_PICTURE =
-	'data:image/svg+xml,' +
-	encodeURIComponent(
-		'<svg xmlns="http://www.w3.org/2000/svg" width="12" height="26"><rect width="12" height="26" fill="#d4d4d4"/></svg>'
-	)
-
+// A sketch that does not load draws grey, so the rest still draws.
 async function withSketches(
 	source: string,
 	screens: Array<ViewerScreen>,
 	queryClient: QueryClient
 ) {
-	let missing = false
-	const pictures = new Map(
-		await Promise.all(
-			screens.map(
-				async ({ id }) =>
-					[
-						id,
-						await queryClient
-							.fetchQuery(thumbnailQuery(id, queryClient))
-							.catch(() => {
-								missing = true
-								return MISSING_PICTURE
-							}),
-					] as const
-			)
-		)
+	const loaded = await Promise.all(
+		screens.map(async ({ id }) => {
+			const picture = await queryClient
+				.fetchQuery(thumbnailQuery(id, queryClient))
+				.catch(() => null)
+			return [id, picture] as const
+		})
 	)
-	const drawn = source.replace(/"sketch:(\d+)"/g, (whole, id: string) => {
-		const picture = pictures.get(Number(id))
-		return picture ? `"${picture}"` : whole
-	})
-	return { drawn, missing }
+	const pictures = new Map<number, string>()
+	for (const [id, picture] of loaded) if (picture) pictures.set(id, picture)
+	return {
+		drawn: withPictures(source, pictures),
+		missing: pictures.size < screens.length,
+	}
 }
 
 const useMode = (): Mode => {
@@ -139,22 +127,30 @@ const useMode = (): Mode => {
 export function MermaidBlock({ source }: { source: string }) {
 	const mode = useMode()
 	const queryClient = useQueryClient()
-	const { screens, sketchByNode } = sketchNodes(source)
+	const nodes = sketchNodes(source)
+	const screens = sketchScreens(nodes)
 	const [viewing, setViewing] = useState<number | null>(null)
 	const diagram = useQuery({
 		queryKey: ['mermaid', mode, source],
 		queryFn: async () => {
-			void loadMermaid()
+			void loadMermaid().catch(() => {})
 			const { drawn, missing } = await withSketches(
 				source,
 				screens,
 				queryClient
 			)
-			return { ...(await drawMermaid(drawn, mode)), missing }
+			const { svg, renderId } = await drawMermaid(drawn, mode)
+			return {
+				svg: screens.length ? withMinimumScale(svg, MINIMUM_SCALE) : svg,
+				renderId,
+				missing,
+			}
 		},
 		// A diagram drawn with a missing picture draws again on the next mount
 		// or focus, so a brief failure does not stick.
 		staleTime: (query) => (query.state.data?.missing ? 0 : Infinity),
+		// The app turns focus refetches off for every query.
+		refetchOnWindowFocus: true,
 		retry: false,
 	})
 	const openSketch = (event: MouseEvent) => {
@@ -165,7 +161,7 @@ export function MermaidBlock({ source }: { source: string }) {
 		const prefix = `${diagram.data?.renderId}-flowchart-`
 		if (!group?.id.startsWith(prefix)) return
 		const node = group.id.slice(prefix.length).replace(/-\d+$/, '')
-		const id = sketchByNode.get(node)
+		const id = nodes.find((sketch) => sketch.node === node)?.sketch
 		const index = screens.findIndex((screen) => screen.id === id)
 		if (index !== -1) setViewing(index)
 	}
@@ -173,9 +169,14 @@ export function MermaidBlock({ source }: { source: string }) {
 	if (diagram.isError) {
 		return (
 			<figure className="my-3 space-y-1" data-testid="crew-diagram-error">
-				<figcaption className="text-warning-800 flex items-center gap-1.5 text-xs font-medium">
-					<TriangleAlert className="size-3.5" /> This diagram could not be
-					drawn, so here is its source.
+				<figcaption className="text-warning-800 flex items-start gap-1.5 text-xs font-medium">
+					<TriangleAlert className="mt-px size-3.5 shrink-0" />
+					<span>
+						This diagram could not be drawn, so here is its source.{' '}
+						<span data-testid="crew-diagram-reason">
+							{failureReason(diagram.error)}
+						</span>
+					</span>
 				</figcaption>
 				<pre className="bg-muted overflow-x-auto rounded p-2 text-xs">
 					{source}
