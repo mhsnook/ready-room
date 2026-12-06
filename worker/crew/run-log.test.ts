@@ -127,7 +127,7 @@ describe('RunLog', () => {
 	it("attaches a thread's run to its reply in the thread, not to a card in the room", () => {
 		const key: RunLogKey = {
 			agent: 'command-2',
-			conversation: 'dm:root-9',
+			conversation: 'thread:root-9',
 			submission: 'd',
 		}
 		log.start(key, tick())
@@ -136,7 +136,7 @@ describe('RunLog', () => {
 		post('card', 'room:command-2')
 		log.settle(key, 'done', null)
 		expect(run(key)?.messageId).toBe('reply')
-		expect(run(key)?.thread).toBeNull()
+		expect(run(key)?.thread).toBe('root-9')
 	})
 
 	it('attaches a main run to its own message, not one from before it began', () => {

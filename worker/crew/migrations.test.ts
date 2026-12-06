@@ -36,6 +36,10 @@ describe("CrewRoom's migrations", () => {
 
 	it('records the conversation of each streamed turn 21st', () => {
 		expect(migrations().indexOf('addTurnConversations')).toBe(20)
-		expect(migrations()).toHaveLength(21)
+	})
+
+	it('folds both kinds of thread into one table 22nd', () => {
+		expect(migrations().indexOf('foldThreads')).toBe(21)
+		expect(migrations()).toHaveLength(22)
 	})
 })

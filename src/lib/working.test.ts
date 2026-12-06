@@ -46,11 +46,17 @@ describe('isWorkingIn', () => {
 	})
 
 	it("shows a thread's run in that thread, and on the agent's own room's entry, not in its timeline", () => {
-		const status = working('dm:root-1')
+		const status = working('thread:root-1')
 		expect(isWorkingIn(status, threadConversation('root-1'))).toBe(true)
 		expect(isWorkingIn(status, threadConversation('root-2'))).toBe(false)
-		expect(isWorkingIn(status, ownRoom)).toBe(false)
+		expect(isWorkingIn(status, conversationShownIn(null, ['root-1']))).toBe(
+			false
+		)
 		expect(isWorkingIn(status, inOwnRoom)).toBe(true)
 		expect(isWorkingIn(working('shared:ready'), inOwnRoom)).toBe(false)
+	})
+
+	it('shows a favour the agent was asked in its own room, which lists no such thread', () => {
+		expect(isWorkingIn(working('thread:favour-1'), ownRoom)).toBe(true)
 	})
 })

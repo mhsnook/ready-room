@@ -38,7 +38,6 @@ import { handbookTools } from '../tools/handbook'
 import { parkedTools } from '../tools/rituals'
 import { statusLineTools } from '../tools/weekly'
 import {
-	dmOfRun,
 	MAIN_RUN,
 	placeOfRun,
 	runOfConversation,
@@ -85,14 +84,13 @@ export function useCrewMember(
 	const conversation = useInitialData<ConversationData | undefined>()
 	if (conversation?.triage)
 		return useTriageRun(agent, conversation.project ?? null)
-	// A side-thread's or a shared room's conversation is created with where it
-	// is, and keeps it; the main conversation has neither. Every tool that
+	// A thread's or a shared room's conversation is created with where it is,
+	// and keeps it; the main conversation has neither. Every tool that
 	// edits the workspace needs the run, or the edit lands in the receipt of
 	// the agent's other run.
 	const run = runOfConversation(conversation)
 	const thread = threadOfRun(run)
 	const shared = placeOfRun(run)
-	const dm = dmOfRun(run)
 	const delivery = useDelivery()
 	const messageId =
 		delivery.kind === 'signal' ? delivery.attributes?.messageId : undefined
@@ -122,27 +120,21 @@ export function useCrewMember(
 			kind: 'signal',
 			type: 'crew.context',
 			tagName: 'crew-context',
-			body: thread
-				? await room.threadContext(agent, thread)
-				: await room.agentContext(
-						agent,
-						messageId ?? null,
-						run,
-						delivery.kind === 'user'
-					),
+			body: await room.agentContext(
+				agent,
+				messageId ?? null,
+				run,
+				delivery.kind === 'user'
+			),
 		})
 	})
 	useAgentFinish(async () => {
-		const room = await roomFor()
-		if (thread) await room.finishThreadRun(agent, thread)
-		else await room.finishRun(agent, run)
+		await (await roomFor()).finishRun(agent, run)
 	})
 
 	useInstruction(crewInstructions(agent, seesImages))
 	useInstruction(BLOCKS_GUIDE)
-	useInstruction(
-		thread ? threadInstructions : runInstructions(agent, shared, dm !== null)
-	)
+	useInstruction(runInstructions(agent, shared, thread !== null))
 	if (github) useInstruction(githubInstructions(github))
 	useInstruction(STANDARDS_NOTES)
 	if (database) useInstruction(DATABASE_NOTES)
@@ -231,22 +223,19 @@ ${firstOfficer}, or the admin, sometimes sends you directives in the Ready Room:
 - Every number comes from a database tool. The numbers are small: report counts, and never claim a cause or a trend from a handful of people.`
 }
 
-const threadInstructions = `## This run: a side-thread
-
-A <thread-message> is a favour another crew member asked of you in a side-thread. This run sees only that thread, as your <crew-context> shows it. Answer with reply_in_thread, as briefly as the favour allows, and set close when it is done. Save anything worth keeping with remember first: this conversation ends with the thread, and your memory is what carries over. Every other tool you have works here too, except pass_note: finish this favour before you ask anyone else for one. This run shows you no room's timeline, so read_room before you post to a room. A card you bring the admin from here waits in your own room, not in the thread, which is the asker's.`
-
 // Where this conversation is. Each place has its own: the agent's own room,
 // which is also where its desk work arrives, and each shared room.
-function placeInstructions(shared: SharedPlaceType | null, dm: boolean) {
-	const rooms = `You keep one conversation for each place you talk in: this one, your own room's, each thread's in your own room, each shared room's, and each side-thread's. Your memory, to-dos, open items and charter are the same in all of them, and your <crew-context> shows what you said lately in the others.`
-	if (dm) {
-		return `This conversation is a thread in your own room: the admin keeps it apart from the room's main timeline, for one piece of work. Your <crew-context> says what it is about, and on its first run, where it began.
-- A message from the admin with no tag around it is the admin writing in this thread. Your answer is the text you write: the admin watches it appear, and the thread keeps it as your message. Do not post_to_room to answer it; use post_to_room only for a second, separate message, which posts in this thread.
+function placeInstructions(shared: SharedPlaceType | null, inThread: boolean) {
+	const rooms = `You keep one conversation for each place you talk in: this one, your own room's, each shared room's, and each thread's, a favour you were asked included. Your memory, to-dos, open items and charter are the same in all of them, and your <crew-context> shows what you said lately in the others.`
+	if (inThread) {
+		return `This conversation is a thread: one piece of work, kept apart from any room's main timeline. Your <crew-context> says whose it is and what it is about, and on its first run, where it began.
+- A message from the admin with no tag around it is the admin writing in their thread with you. Your answer is the text you write: the admin watches it appear, and the thread keeps it as your message. Do not post_to_room to answer it; use post_to_room only for a second, separate message, which posts in this thread.
 - A <thread-start> is you, having taken a message from a shared room to this thread with take_to_thread. It quotes who asked. Nobody reads the text you write for it: start the work, and post_to_room what you have.
+- A <thread-message> is another crew member asking you a favour, with a note that says what you need to know. Nobody reads the text you write for it: answer with reply_in_thread, as briefly as the favour allows, and set close when it is done. Finish a favour before you ask anyone for one.
 - Cards you bring the admin from here, sketches, paintings and GitHub drafts included, wait in this thread, and their answers come back here.
-- Only the admin closes a thread. When the work here looks done, say so, and they close it.
+- Only the admin closes their thread with you. When the work there looks done, say so, and they close it.
 
-${rooms} What is said in this thread stays here, unless the admin asks you to carry it, or it is plainly for the crew; save what lasts with remember.`
+${rooms} What is said in a thread stays there, unless the admin asks you to carry it, or it is plainly for the crew; save what lasts with remember.`
 	}
 	if (!shared) {
 		return `This conversation is your own room, where the admin talks with you alone, and where your desk work arrives: your cards' answers, rituals and scheduled runs.
@@ -267,11 +256,11 @@ ${rooms} What the admin told you in your own room stays there, unless they ask y
 function runInstructions(
 	agent: CrewKey,
 	shared: SharedPlaceType | null,
-	dm: boolean
+	inThread: boolean
 ) {
 	return `## Your runs
 
-${placeInstructions(shared, dm)}
+${placeInstructions(shared, inThread)}
 
 When a message has an "also" attribute, it woke the crew members it names too, and they answer at the same time as you: answer only what is yours to answer. When the admin wants two views, each of you answers its own part, in its own message, without waiting for the others. The admin may then mark the answer they liked, and you hear which at the start of your next run. A pick is feedback on the answer, not a verdict on you.
 
@@ -281,7 +270,7 @@ A <crew-answer> is the admin answering one of your cards; act on it, and post on
 
 The room keeps a list of parked items: the boxes that closed pull requests left unchecked, to triage later. The admin sees it in each project's room and on the settings page. Read it with parked_items, and keep it true with mark_parked.
 
-For a small favour from another room's officer, such as one check or one number, pass_note to them instead of asking in the Ready Room. It opens a side-thread off a note in your own room, and they see only that thread. A <thread-reply> is their answer: reply_in_thread with its thread id if you need more, and close it when you have what you need.
+For a small favour from another officer, such as one check or one number, pass_note to them instead of asking in the Ready Room. They answer as themselves, seeing only your note and the replies, so brief them in it: the situation in a few sentences, then the ask. A <thread-reply> is their answer: reply_in_thread with its thread id if you need more, and close it when you have what you need.
 
 Except for an untagged message from the admin, nobody reads the text you write: answer everything else with the tool for its room. Post at most twice a run, and only what is worth the admin's attention. If nothing new needs you, post nothing.`
 }

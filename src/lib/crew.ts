@@ -222,7 +222,10 @@ export const imageQuery = (id: number) =>
 // Each cached picture owns its object URL, which `revokePictureUrls`
 // revokes when the cache drops the entry. Two entries never share a URL,
 // even for the same blob.
-const cachedPicture = (blob: Blob) => ({ blob, url: URL.createObjectURL(blob) })
+const cachedPicture = (blob: Blob) => ({
+	blob,
+	url: URL.createObjectURL(blob),
+})
 
 const isPictureKey = (key: ReadonlyArray<unknown>) =>
 	key[0] === 'crew' &&
@@ -636,7 +639,7 @@ function updateTimeline(
 	}
 }
 
-// Side-thread replies arrive as "reply" events instead.
+// Replies in a thread arrive as "reply" events instead.
 const upsertMessage = (queryClient: QueryClient, message: CrewMessageType) => {
 	if (isThreadPlace(message.place)) return
 	updateTimeline(queryClient, message.place, (timeline) => ({
@@ -666,7 +669,7 @@ function updateReplies(
 	)
 }
 
-// A side-thread reply joins its thread in the cached room it is in.
+// A reply in a thread joins it in the cached room it is in.
 function upsertReply(
 	queryClient: QueryClient,
 	place: PlaceType,
@@ -1249,16 +1252,19 @@ export const isWorking = (status: { state: string } | undefined) =>
 	status?.state === 'working'
 
 // Which of an agent's Flue conversations a room's timeline shows: a shared
-// room its own, and an agent's own room every other one except its
-// threads', which each thread shows.
+// room its own, and an agent's own room every other one except those of the
+// threads in it (`threads`, by root), which each thread shows. A favour the
+// agent was asked lives in the asker's room, so its run shows here.
 export const conversationShownIn =
-	(place: SharedPlaceType | null) => (conversation: string) =>
+	(place: SharedPlaceType | null, threads: ReadonlyArray<string> = []) =>
+	(conversation: string) =>
 		place
 			? conversation === `shared:${place}`
-			: !conversation.startsWith('shared:') && !conversation.startsWith('dm:')
+			: !conversation.startsWith('shared:') &&
+				!threads.some((root) => conversation === `thread:${root}`)
 
 export const threadConversation = (root: string) => (conversation: string) =>
-	conversation === `dm:${root}`
+	conversation === `thread:${root}`
 
 // The agent's own room with its threads, for its entry under Direct
 // messages and its profile.

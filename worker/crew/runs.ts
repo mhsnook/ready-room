@@ -1,6 +1,5 @@
 import {
 	isSharedPlace,
-	isThreadPlace,
 	placeOf,
 	roomOf,
 	threadPlace,
@@ -12,24 +11,17 @@ import {
 
 // A run is keyed by the Flue conversation it runs in, so one agent can run
 // in several conversations at once: `memory`, for its own room and the work
-// at its desk; `shared:<place>`, one for each shared room; the conversation
-// of each side-thread it helps in, `thread:<first message id>`; one for each
-// thread in its own room, `dm:<first message id>`; and one for each triage
-// of a project's feedback, `triage:<project>:<time>`.
+// at its desk; `shared:<place>`, one for each shared room; one for each
+// thread it owns, `thread:<first message id>`, a favour it was asked
+// included; and one for each triage of a project's feedback,
+// `triage:<project>:<time>`.
 export type RunKey = string
 
 export const MAIN_RUN: RunKey = 'memory'
 export const threadRun = (root: string): RunKey => `thread:${root}`
-// The side-thread a run is in, or null for a run outside side-threads.
+// The thread a run is in, or null for a run outside threads.
 export const threadOfRun = (run: RunKey) =>
 	run.startsWith('thread:') ? run.slice('thread:'.length) : null
-
-// `thread:` is taken by side-threads, whose runs differ: a helper answers a
-// favour there, while a thread in an agent's own room is the admin's.
-export const dmRun = (root: string): RunKey => `dm:${root}`
-// The thread in the agent's own room a run is in, or null.
-export const dmOfRun = (run: RunKey) =>
-	run.startsWith('dm:') ? run.slice('dm:'.length) : null
 
 export const sharedRun = (place: SharedPlaceType): RunKey => `shared:${place}`
 // The shared room a run is in, or null for a run outside shared rooms.
@@ -44,16 +36,14 @@ export const runOfPlace = (place: MessagePlaceType): RunKey =>
 	isSharedPlace(place) ? sharedRun(place) : MAIN_RUN
 
 // Where a run's posts land: the place of the conversation it runs in, so a
-// thread's cards, sketches, drafts and receipt stay in the thread. A
-// side-thread's run is a favour in the asker's room: its replies go through
-// reply_in_thread and its receipt to the thread (finishThreadRun), and what
-// it brings the admin lands in the helper's own room. A run with no place
-// of its own, such as a triage, falls back to the agent's own room.
+// thread's replies, cards, sketches, drafts and receipt stay in the thread.
+// A run with no place of its own, such as a triage, falls back to the
+// agent's own room.
 export type RunPlace = { place: MessagePlaceType; parent: string | null }
 
 export function placeForRun(agent: CrewKey, run: RunKey): RunPlace {
-	const dm = dmOfRun(run)
-	if (dm) return { place: threadPlace(dm), parent: dm }
+	const thread = threadOfRun(run)
+	if (thread) return { place: threadPlace(thread), parent: thread }
 	const shared = placeOfRun(run)
 	if (shared) return { place: shared, parent: null }
 	return { place: placeOf(roomOf(agent)), parent: null }
@@ -62,8 +52,6 @@ export function placeForRun(agent: CrewKey, run: RunKey): RunPlace {
 // What a conversation is created with, so the agent knows where it is.
 export type ConversationData = {
 	thread?: string
-	// A thread in the agent's own room, by its first message.
-	dm?: string
 	place?: SharedPlaceType
 	triage?: true
 	project?: string
@@ -72,8 +60,6 @@ export type ConversationData = {
 export function conversationData(run: RunKey): ConversationData | undefined {
 	const thread = threadOfRun(run)
 	if (thread) return { thread }
-	const dm = dmOfRun(run)
-	if (dm) return { dm }
 	const place = placeOfRun(run)
 	return place ? { place } : undefined
 }
@@ -81,7 +67,6 @@ export function conversationData(run: RunKey): ConversationData | undefined {
 // The run a conversation's creation data names.
 export function runOfConversation(data: ConversationData | undefined): RunKey {
 	if (data?.thread) return threadRun(data.thread)
-	if (data?.dm) return dmRun(data.dm)
 	if (data?.place) return sharedRun(data.place)
 	return MAIN_RUN
 }
@@ -107,31 +92,14 @@ export function settledStatus(
 	return status?.state === 'idle' ? null : { state: 'idle', since: at }
 }
 
-// A message the agent wrote, and for a side-thread reply, who asked in that
-// thread.
-export type PostRow = { place: MessagePlaceType; threadAsker: string | null }
-
-// Whether the agent's main run posted any of these messages. A reply in a
-// side-thread the agent was asked in came from that thread's own run; a
-// reply in a side-thread it asked in came from its main run, which is where
-// the helper's replies reach it.
-export function mainRunPosted(agent: CrewKey, posts: Array<PostRow>) {
-	return posts.some(
-		(post) => !isThreadPlace(post.place) || post.threadAsker === agent
-	)
-}
-
-// The conversation a woken agent hears a message in: a thread's own in the
-// agent's room, a side-thread's own for its helper, the conversation that
-// asked for its asker, and otherwise the conversation of the place the
-// message was written in.
+// The conversation a woken agent hears a message in: a thread's own for
+// the agent that owns it, the conversation that asked for a favour's asker,
+// and otherwise the conversation of the place the message was written in.
 export function wakeRun(wake: {
 	place: MessagePlaceType
-	thread?: { root: string; to: 'helper' | 'asker'; run?: RunKey }
-	dm?: string
+	thread?: { root: string; to: 'owner' | 'asker'; run?: RunKey }
 }): RunKey {
-	if (wake.dm) return dmRun(wake.dm)
-	if (wake.thread?.to === 'helper') return threadRun(wake.thread.root)
+	if (wake.thread?.to === 'owner') return threadRun(wake.thread.root)
 	if (wake.thread) return wake.thread.run ?? MAIN_RUN
 	return runOfPlace(wake.place)
 }

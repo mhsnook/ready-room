@@ -1,8 +1,9 @@
-import { Fragment, type ReactNode } from 'react'
+import { Fragment, useState, type ReactNode } from 'react'
 import { Link } from '@tanstack/react-router'
 import { ChevronDown } from 'lucide-react'
 import { cn } from '@/lib/utils'
 import { Bubble } from '@/components/ui/bubble'
+import { Button } from '@/components/ui/button'
 import { toastError } from '@/components/ui/sonner'
 import {
 	Message,
@@ -35,8 +36,7 @@ import {
 } from './crew-parts'
 import { dayLabel, timeLabel, timeOrDay } from '@/lib/format'
 import { GithubLines } from './github-log'
-import { MessageRunParts } from './run-steps'
-import { SideThread } from './side-thread'
+import { MessageRunParts, useRunParts } from './run-steps'
 import { RoutingMenu, routingNote } from './routing-menu'
 import { SpeakableBubble } from './voice-controls'
 import { MessageImages } from './images'
@@ -46,6 +46,7 @@ import {
 	isNewFor,
 	isPendingMessage,
 	messageElementId,
+	threadConversation,
 	useCorrectRouting,
 } from '@/lib/crew'
 import type { RunParts } from '@/lib/run-parts'
@@ -53,8 +54,8 @@ import type { RunParts } from '@/lib/run-parts'
 type Group = { author: string; messages: Array<CrewMessageType> }
 
 // Consecutive messages from one author within ten minutes read as one turn.
-// A side-thread ends its turn, so what follows it reads as a new message, not
-// as part of the thread.
+// A favour's note ends its turn, so what follows it reads as a new message,
+// not as part of the favour.
 function groupMessages(messages: Array<CrewMessageType>) {
 	const groups: Array<Group> = []
 	for (const message of messages) {
@@ -83,9 +84,10 @@ export function RoomTimeline({
 	newSince,
 	runs,
 	messageExtra,
+	className,
 }: {
 	messages: Array<CrewMessageType>
-	// Side-thread replies, by the id of each thread's first message. They
+	// Favour replies, by the id of each favour's note. They
 	// fold under that message and are not in `messages`.
 	replies?: Record<string, Array<CrewMessageType>>
 	// "admin:<uid>" for the admin reading the room.
@@ -95,6 +97,7 @@ export function RoomTimeline({
 	runs: RunParts
 	// Drawn at the foot of each message, such as a thread's link.
 	messageExtra?: (message: CrewMessageType) => ReactNode
+	className?: string
 }) {
 	useReadOnArrival(
 		messages.flatMap((message) => {
@@ -121,7 +124,12 @@ export function RoomTimeline({
 	) : null
 
 	return (
-		<div className="@container mx-auto flex w-full max-w-3xl flex-col gap-4 px-4 py-5 md:px-7">
+		<div
+			className={cn(
+				'@container mx-auto flex w-full max-w-3xl flex-col gap-4 px-4 py-5 md:px-7',
+				className
+			)}
+		>
 			{groups.map((group, index) => {
 				const day = dayLabel(group.messages[0].at)
 				const previous = groups[index - 1]?.messages.at(-1)
@@ -184,7 +192,7 @@ function AuthorGroup({
 }: {
 	messages: Array<CrewMessageType>
 	myAuthor: string
-	// Side-thread replies, by the id of the thread's first message.
+	// Favour replies, by the id of the favour's note.
 	threads: Map<string, Array<CrewMessageType>>
 	// Cards, by the id of the note the admin wrote when answering each.
 	cardsByNote: Map<string, CrewMessageType>
@@ -293,6 +301,7 @@ function AuthorGroup({
 									root={message}
 									thread={message.thread}
 									replies={threads.get(message.id) ?? []}
+									myAuthor={myAuthor}
 								/>
 							)}
 							{!isPendingMessage(message) && messageExtra?.(message)}
@@ -346,5 +355,56 @@ function RoutingCorrection({ message }: { message: CrewMessageType }) {
 				: note}
 			<ChevronDown className="size-3" />
 		</RoutingMenu>
+	)
+}
+
+// A favour, folded under the note that asked it: what one crew member asked
+// of another. Its replies, and any card its helper brought, read as a
+// timeline of their own.
+function SideThread({
+	root,
+	thread,
+	replies,
+	myAuthor,
+}: {
+	root: CrewMessageType
+	thread: NonNullable<CrewMessageType['thread']>
+	replies: Array<CrewMessageType>
+	myAuthor: string
+}) {
+	const [open, setOpen] = useState(false)
+	const runs = useRunParts(replies, [thread.with], threadConversation(root.id))
+	const count = replies.filter((reply) => !reply.receipt).length
+	return (
+		<div className="space-y-2" data-testid="crew-thread" data-key={root.id}>
+			<Button
+				variant="ghost"
+				size="sm"
+				className="text-muted-foreground h-7 px-2 shadow-none"
+				aria-expanded={open}
+				data-testid="crew-thread-toggle"
+				onClick={() => setOpen((on) => !on)}
+			>
+				<ChevronDown className={open ? 'rotate-180' : undefined} />
+				Favour from {displayName(thread.with)} ·{' '}
+				{count === 1 ? '1 reply' : `${count} replies`}
+				{thread.closedAt ? ' · closed' : ''}
+			</Button>
+			{open && (
+				<div className="border-s-2 ps-3" data-testid="crew-thread-replies">
+					{replies.length ? (
+						<RoomTimeline
+							messages={replies}
+							myAuthor={myAuthor}
+							newSince={null}
+							runs={runs}
+							className="max-w-none px-0 py-1 md:px-0"
+						/>
+					) : (
+						<p className="text-muted-foreground text-sm">No reply yet.</p>
+					)}
+				</div>
+			)}
+		</div>
 	)
 }

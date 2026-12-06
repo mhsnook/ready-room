@@ -17,7 +17,6 @@ import {
 	rulesText,
 	sitrepText,
 	planText,
-	threadBriefingText,
 	timelineText,
 	type BriefingInput,
 	triageBriefingText,
@@ -735,93 +734,6 @@ describe('rulesText', () => {
 		expect(lines).toHaveLength(4)
 		expect(lines.join('\n').length).toBeLessThanOrEqual(PROJECT_RULES_MAX)
 		expect(text).toContain('(4 more did not fit here.')
-	})
-})
-
-describe('threadBriefingText', () => {
-	const root = message({
-		body: 'How far along is the November milestone?',
-		place: 'room:command-1',
-		author: 'command-1',
-		authorName: 'First officer',
-		thread: { with: 'product-1', closedAt: null },
-	})
-	const text = threadBriefingText({
-		now: '2026-10-29T10:00:00Z',
-		agent: 'product-1',
-		commonKnowledge: [{ id: 1, text: 'Call the admin Sam.', at: '' }],
-		projects: [],
-		focus: [],
-		sitrep: null,
-		plan: null,
-		handbook: { documents: [], required: [] },
-		charter: [],
-		adminChanges: [{ what: 'deleted your memory: "Old plan"', at: '' }],
-		workspace: {
-			agent: 'product-1',
-			character: { text: 'You plan the product.', original: '', editedAt: '' },
-			todos: [
-				{
-					id: 4,
-					text: 'Finish the start flow',
-					note: null,
-					done: false,
-					at: '',
-					doneAt: null,
-				},
-			],
-			memory: [
-				{
-					id: 7,
-					kind: 'fact',
-					domain: null,
-					text: 'Milestones are named by month.',
-					at: '',
-				},
-			],
-			openItems: [],
-			cards: [],
-		},
-		thread: {
-			root,
-			replies: [
-				message({
-					body: 'About half done.',
-					place: 'room:command-1',
-					author: 'product-1',
-					authorName: 'Product officer',
-					parent: root.id,
-				}),
-			],
-		},
-	})
-
-	it('starts with who the agent is, and tells it what the admin changed', () => {
-		expect(text.startsWith('## Who you are\n\nYou plan the product.')).toBe(
-			true
-		)
-		expect(text).toContain('The admin deleted your memory: "Old plan".')
-	})
-
-	it('brings the agent its memory, to-dos and charter', () => {
-		expect(text).toContain('- [7] Milestones are named by month.')
-		expect(text).toContain('- [4] Finish the start flow')
-		expect(text).toContain(
-			'## The charter of your own room: what the admin has told you about themselves'
-		)
-		expect(text).toContain('- Call the admin Sam.')
-	})
-
-	it('shows the thread, and none of a room timeline', () => {
-		expect(text).toContain(
-			"asked you for a favour in a side-thread in Cmdr Riker's room"
-		)
-		expect(text).toContain(
-			`First officer (a side-thread with ${displayName('product-1')}): How far along is the November milestone?`
-		)
-		expect(text).toContain('Product officer: About half done.')
-		expect(text).not.toContain('since your last run')
-		expect(text).not.toContain('latest messages')
 	})
 })
 

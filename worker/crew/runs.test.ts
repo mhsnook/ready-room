@@ -1,48 +1,19 @@
 import { describe, expect, it } from 'vitest'
 import {
 	conversationData,
-	dmOfRun,
-	dmRun,
 	MAIN_RUN,
-	mainRunPosted,
 	placeForRun,
 	placeOfRun,
 	runOfConversation,
 	runOfPlace,
 	settledStatus,
 	sharedRun,
+	threadOfRun,
 	threadRun,
 	wakeRun,
 } from './runs'
 
 const THREAD = 'mhw1-abcd1234'
-
-describe('mainRunPosted', () => {
-	it('counts a post in a room', () => {
-		expect(
-			mainRunPosted('product-1', [
-				{ place: 'room:product-1', threadAsker: null },
-			])
-		).toBe(true)
-	})
-
-	it('does not count a reply in a side-thread the agent was asked in', () => {
-		expect(
-			mainRunPosted('product-1', [
-				{ place: `thread:${THREAD}`, threadAsker: 'command-1' },
-			])
-		).toBe(false)
-		expect(mainRunPosted('product-1', [])).toBe(false)
-	})
-
-	it('counts a reply in a side-thread the agent asked in', () => {
-		expect(
-			mainRunPosted('product-1', [
-				{ place: `thread:${THREAD}`, threadAsker: 'product-1' },
-			])
-		).toBe(true)
-	})
-})
 
 describe('settledStatus', () => {
 	const T1 = '2026-10-30T10:01:00.000Z'
@@ -108,7 +79,7 @@ describe('conversations', () => {
 		expect(
 			wakeRun({
 				place: 'room:product-1',
-				thread: { root: THREAD, to: 'helper' },
+				thread: { root: THREAD, to: 'owner' },
 			})
 		).toBe(threadRun(THREAD))
 		expect(
@@ -148,25 +119,18 @@ describe('settledStatus with conversations', () => {
 	})
 })
 
-describe("a thread in an agent's room", () => {
-	it('has a conversation of its own, apart from side-threads', () => {
-		expect(dmRun(THREAD)).toBe(`dm:${THREAD}`)
-		expect(dmOfRun(dmRun(THREAD))).toBe(THREAD)
-		expect(dmOfRun(threadRun(THREAD))).toBeNull()
-		expect(conversationData(dmRun(THREAD))).toEqual({ dm: THREAD })
-		expect(runOfConversation(conversationData(dmRun(THREAD)))).toBe(
-			dmRun(THREAD)
-		)
-	})
-
-	it("wakes the agent in the thread's conversation", () => {
-		expect(wakeRun({ place: 'room:product-1', dm: THREAD })).toBe(dmRun(THREAD))
+describe('a thread', () => {
+	it('has a conversation of its own, whatever kind it is', () => {
+		expect(threadOfRun(threadRun(THREAD))).toBe(THREAD)
+		expect(threadOfRun(MAIN_RUN)).toBeNull()
+		expect(threadOfRun(sharedRun('ready'))).toBeNull()
+		expect(conversationData(threadRun(THREAD))).toEqual({ thread: THREAD })
 	})
 })
 
 describe('placeForRun', () => {
 	it("puts a thread's run's posts in the thread, under its first message", () => {
-		expect(placeForRun('product-2', dmRun(THREAD))).toEqual({
+		expect(placeForRun('product-2', threadRun(THREAD))).toEqual({
 			place: `thread:${THREAD}`,
 			parent: THREAD,
 		})
@@ -190,10 +154,10 @@ describe('placeForRun', () => {
 		})
 	})
 
-	it("keeps a favour's cards out of the asker's side-thread", () => {
+	it("puts a favour's posts in the favour, its helper's cards too", () => {
 		expect(placeForRun('command-2', threadRun(THREAD))).toEqual({
-			place: 'room:command-2',
-			parent: null,
+			place: `thread:${THREAD}`,
+			parent: THREAD,
 		})
 	})
 

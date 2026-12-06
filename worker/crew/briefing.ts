@@ -8,7 +8,6 @@ import {
 	isFlow,
 	isSharedPlace,
 	meetingDue,
-	roomOfPlace,
 	type AdminChangeType,
 	type CharacterType,
 	type CharterEntryType,
@@ -65,7 +64,7 @@ export function timelineText(messages: Array<CrewMessageType>) {
 							? ` (to everyone; woke ${crewNames(message.routing.agents)})`
 							: ''
 			const side = message.thread
-				? ` (a side-thread with ${displayName(message.thread.with)}${message.thread.closedAt ? ', closed' : ''})`
+				? ` (a favour asked of ${displayName(message.thread.with)}${message.thread.closedAt ? ', closed' : ''})`
 				: ''
 			const card = message.card
 				? message.answer
@@ -198,45 +197,6 @@ export function briefingText(input: BriefingInput) {
 		...(input.threads ? [input.threads] : [])
 	)
 	return sections.join('\n\n')
-}
-
-export type ThreadBriefingInput = Pick<
-	BriefingInput,
-	| 'now'
-	| 'agent'
-	| 'adminChanges'
-	| 'commonKnowledge'
-	| 'projects'
-	| 'focus'
-	| 'sitrep'
-	| 'plan'
-	| 'handbook'
-	| 'charter'
-	| 'workspace'
-> & {
-	thread: { root: CrewMessageType; replies: Array<CrewMessageType> }
-}
-
-// The <crew-context> for a run in a side-thread: who the agent is and what
-// it has learned, and the thread, but none of its room's timeline.
-export function threadBriefingText(input: ThreadBriefingInput) {
-	const { root, replies } = input.thread
-	const room = roomOfPlace(root.place)
-	return [
-		characterText(input.workspace.character),
-		`It is now ${stamp(input.now)}.`,
-		...adminChangesText(input.adminChanges),
-		`## You are in a side-thread\n\n${root.authorName} asked you for a favour in a side-thread in ${room ? `${displayName(room)}'s room` : 'a shared room'}. You see only this thread, not the rest of any room's timeline.`,
-		commonKnowledgeText(input.commonKnowledge),
-		focusText(input.focus),
-		projectsText(input.projects),
-		sitrepText(input.sitrep),
-		...planText(input.plan),
-		handbookText(input.handbook),
-		charterText('your own room', input.charter),
-		workspaceText(input.workspace),
-		`## The side-thread\n\n${timelineText([root, ...replies])}`,
-	].join('\n\n')
 }
 
 // The <crew-context> for a feedback triage run. It carries only what the
