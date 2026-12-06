@@ -604,6 +604,7 @@ Locally, Browser Rendering runs the checks in the Chrome miniflare downloads (`C
 pnpm dev           # the app and the Worker, one Vite server at http://localhost:5174
 pnpm check         # typecheck the app, and the Worker with .flue/
 pnpm test          # unit tests
+pnpm test:e2e      # end-to-end tests: the dev server with a scripted model, on port 5199
 pnpm lint          # oxlint, then eslint
 pnpm format        # oxfmt
 pnpm build         # production build: dist/client (the app) and dist/ready_room (the Worker)
@@ -618,6 +619,8 @@ The Worker reads `.dev.vars`, copied from `.dev.vars.example`. The dev server ha
 The database connection is the Hyperdrive binding's `localConnectionString` in `wrangler.jsonc`, which points at a local Sunlo Supabase as `admin_reader`. To point it elsewhere without editing the file, set `CLOUDFLARE_HYPERDRIVE_LOCAL_CONNECTION_STRING_HYPERDRIVE` when you start `pnpm dev`. Without that database the crew room and the workspaces work, and the Activity page and `run_sql` fail.
 
 The `AI` binding always runs remotely, so the dev server needs `wrangler login` (or `CLOUDFLARE_API_TOKEN`), and agent runs and CLEF bill to that account. Without a login, start it with `ADMIN_REMOTE_BINDINGS=false pnpm dev`. The room and the workspaces work. CLEF leaves every message in the room, and agent runs fail at the model call. Agent behaviour is tested on a branch's preview instead ("Deploying", below).
+
+`pnpm test:e2e` starts the dev server on port 5199 with a crew room of its own and a scripted model in place of Workers AI (`worker/faux-model.ts`), and drives it through `/api` and the room's WebSocket (`e2e/`). The scripted model calls the tools named in the message that woke the run, one `faux <tool> <json>` each, and answers a card's answer with `post_to_room`, so a test sees where a run posts and which conversation heard what. The dev server turns it on only when `CREW_FAUX_MODEL=on` is set for `vite dev`; a build never carries it. CLEF, voice and the painter call the `AI` binding directly and stay off.
 
 Browser Rendering starts a Chrome that miniflare downloads. As root, as in a container, Chrome needs `--no-sandbox`, which miniflare adds when `CI` is set: `CI=1 pnpm dev`.
 

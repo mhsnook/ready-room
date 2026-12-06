@@ -63,13 +63,23 @@ import {
 import { imageInfo, verifyImageLink } from '../worker/images'
 import { SVG_POLICY } from '../worker/svg'
 import { crewProvider } from '../worker/models'
+import { fauxCrewProvider } from '../worker/faux-model'
 import { deliver, roomFor, startTriage, wake } from './crew'
 import { requestBrief } from './weekly'
 import { pullRequestClosed, ritualRoutes } from './rituals'
 import { handbookRoutes } from './handbook'
 import { OpenWorkCapInputSchema } from '../shared/weekly-plan'
 
-setProvider(crewProvider(env.AI, env.AI_GATEWAY_ID))
+setProvider(
+	env.CREW_FAUX_MODEL === 'on'
+		? fauxCrewProvider([
+				env.CREW_MODEL,
+				env.MODEL_COMMAND_2,
+				env.MODEL_PRODUCT_1,
+				env.MODEL_PRODUCT_2,
+			])
+		: crewProvider(env.AI, env.AI_GATEWAY_ID)
+)
 
 // worker/api.ts checks the admin on every /api route. These routes add the
 // crew room and the agents to that app.

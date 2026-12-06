@@ -14,6 +14,13 @@ import { flue, flueWorkerConfig } from '@flue/vite'
 function withPreviewBindings(flueConfig: (config: WorkerConfig) => void) {
 	return (config: WorkerConfig) => {
 		flueConfig(config)
+		if (faux) {
+			config.vars = {
+				DEV_ADMIN_EMAIL: 'admin@example.test',
+				...config.vars,
+				CREW_FAUX_MODEL: 'on',
+			}
+		}
 		if (!config.previews) return
 		const own = config.previews.durable_objects?.bindings ?? []
 		const names = new Set(own.map((binding) => binding.name))
@@ -28,6 +35,11 @@ function withPreviewBindings(flueConfig: (config: WorkerConfig) => void) {
 		}
 	}
 }
+
+// The end-to-end tests (e2e/) run the dev server with a scripted model in
+// place of Workers AI (worker/faux-model.ts), and state of their own.
+const faux =
+	process.env.CREW_FAUX_MODEL === 'on' && !process.argv.includes('build')
 
 // The crew room reads this file to see which commit is live (worker/crew/
 // github-log.ts, liveCommit). Workers Builds sets WORKERS_CI_COMMIT_SHA.
@@ -61,6 +73,9 @@ export default defineConfig({
 						// login`. ADMIN_REMOTE_BINDINGS=false starts without it: the
 						// crew room works, but CLEF and every agent run fail.
 						remoteBindings: process.env.ADMIN_REMOTE_BINDINGS !== 'false',
+						...(faux && process.env.CREW_STATE_DIR
+							? { persistState: { path: process.env.CREW_STATE_DIR } }
+							: {}),
 					}),
 				]),
 		tailwindcss(),
