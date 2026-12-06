@@ -1255,13 +1255,16 @@ export const isWorking = (status: { state: string } | undefined) =>
 // room its own, and an agent's own room every other one except those of the
 // threads in it (`threads`, by root), which each thread shows. A favour the
 // agent was asked lives in the asker's room, so its run shows here.
-export const conversationShownIn =
-	(place: SharedPlaceType | null, threads: ReadonlyArray<string> = []) =>
-	(conversation: string) =>
+export const conversationShownIn = (
+	place: SharedPlaceType | null,
+	threads: ReadonlyArray<string> = []
+) => {
+	const elsewhere = new Set(threads.map((root) => `thread:${root}`))
+	return (conversation: string) =>
 		place
 			? conversation === `shared:${place}`
-			: !conversation.startsWith('shared:') &&
-				!threads.some((root) => conversation === `thread:${root}`)
+			: !conversation.startsWith('shared:') && !elsewhere.has(conversation)
+}
 
 export const threadConversation = (root: string) => (conversation: string) =>
 	conversation === `thread:${root}`
