@@ -521,17 +521,17 @@ Their answer comes back to you.`,
 	const replyInThread = defineTool({
 		name: 'reply_in_thread',
 		description: thread
-			? 'Reply in this thread. In a favour you were asked, set close when it is done.'
+			? 'Reply in this thread, or in a favour you asked, by its thread id (the thread a <thread-reply> names). Set close when a favour is done.'
 			: 'Reply to a favour you asked, by its thread id (the thread a <thread-reply> names). Set close when you have what you need.',
 		input: v.object({
-			// Ignored in a thread's own run, which replies to its thread.
+			// Defaults to the thread this run is in.
 			thread: v.optional(v.pipe(Text, v.maxLength(40))),
 			body: v.pipe(Text, v.maxLength(4000)),
 			close: v.optional(v.boolean(), false),
 		}),
 		durable: true,
 		async run({ data, step }) {
-			const root = thread ?? data.thread
+			const root = data.thread ?? thread
 			if (!root) throw new Error('Name the thread to reply in.')
 			const { closed } = await writeAndWake<Written & { closed: boolean }>(
 				step,

@@ -8,6 +8,7 @@ import {
 	faux,
 	listen,
 	postInShared,
+	request,
 	runs,
 	sharedRoom,
 	startThread,
@@ -207,6 +208,14 @@ describe('a favour', () => {
 		expect(await heardIn('Lend a hand?')).toBe(`thread:${note.id}`)
 	})
 
+	it('is no message to start the admin’s thread from', async () => {
+		const note = await noteTo('product-2')
+		const started = await request('/crew/rooms/command-1/threads', {
+			body: { start: { from: 'message', messageId: note.id } },
+		})
+		expect(started.status).toBe(409)
+	})
+
 	it('runs its helper in the favour’s conversation, and the asker hears the reply where it asked', async () => {
 		const asking = await startThread(
 			'command-1',
@@ -247,5 +256,20 @@ describe('a favour', () => {
 		})
 		const closed = await noteTo('product-1')
 		expect(closed.thread?.closedAt).not.toBeNull()
+	})
+})
+
+describe('a project', () => {
+	it('can be removed once its threads are in the thread table', async () => {
+		const project = {
+			key: 'e2e-gone',
+			name: 'Gone',
+			repos: [],
+			url: null,
+			description: '',
+		}
+		expect((await request('/projects', { body: project })).status).toBe(200)
+		const removed = await request('/projects/e2e-gone', { method: 'DELETE' })
+		expect(removed).toMatchObject({ status: 200 })
 	})
 })

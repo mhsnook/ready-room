@@ -125,7 +125,9 @@ export function foldThreads(sql: Sql, columns: (table: string) => Set<string>) {
 			update dm_turn set conversation = 'thread:' || substr(conversation, 4)
 			where conversation like 'dm:%'`
 		sql`
-			update run set conversation = 'thread:' || substr(conversation, 4)
+			update run
+			set thread = substr(conversation, 4),
+				conversation = 'thread:' || substr(conversation, 4)
 			where conversation like 'dm:%'`
 		sql`drop table dm_thread`
 	}

@@ -317,6 +317,7 @@ describe('foldThreads', () => {
 		] as const) {
 			expect(columnValues(sql, table, column), table).toEqual(['thread:open'])
 		}
+		expect(sql`select thread from run`).toEqual([{ thread: 'open' }])
 	})
 
 	it("starts an open thread's new conversation from the thread's latest messages", () => {
