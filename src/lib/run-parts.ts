@@ -4,6 +4,8 @@ import {
 	type CrewMessageType,
 	type RunStepType,
 	type RunType,
+	isThreadPlace,
+	threadPlace,
 } from '../../shared/crew'
 
 // Where a timeline draws each run. A run that speaks in the timeline is cut
@@ -38,14 +40,12 @@ function push(map: Map<string, Array<RunType>>, id: string, part: RunType) {
 function postsOf(run: RunType, messages: Array<CrewMessageType>) {
 	const start = time(run.startedAt)
 	const end = run.endedAt ? time(run.endedAt) : Infinity
-	const place = run.thread ? `thread:${run.thread}` : null
+	const place = run.thread ? threadPlace(run.thread) : null
 	return messages
 		.filter(
 			(message) =>
 				speakerOf(message) === run.agent &&
-				(place
-					? message.place === place
-					: !message.place.startsWith('thread:')) &&
+				(place ? message.place === place : !isThreadPlace(message.place)) &&
 				time(message.at) >= start &&
 				time(message.at) <= end
 		)

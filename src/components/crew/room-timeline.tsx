@@ -24,6 +24,7 @@ import {
 	isCrewKey,
 	roomOf,
 	speakerOf,
+	type CrewKey,
 	type CrewMessageType,
 } from '../../../shared/crew'
 import {
@@ -46,6 +47,7 @@ import {
 	isNewFor,
 	isPendingMessage,
 	messageElementId,
+	replyCount,
 	threadConversation,
 	useCorrectRouting,
 } from '@/lib/crew'
@@ -377,8 +379,6 @@ function SideThread({
 	myAuthor: string
 }) {
 	const [open, setOpen] = useState(false)
-	const runs = useRunParts(replies, [thread.with], threadConversation(root.id))
-	const count = replies.filter((reply) => !reply.receipt).length
 	return (
 		<div className="space-y-2" data-testid="crew-thread" data-key={root.id}>
 			<Button
@@ -390,20 +390,17 @@ function SideThread({
 				onClick={() => setOpen((on) => !on)}
 			>
 				<ChevronDown className={open ? 'rotate-180' : undefined} />
-				Favour asked of {displayName(thread.with)} ·{' '}
-				{count === 1 ? '1 reply' : `${count} replies`}
+				Favour asked of {displayName(thread.with)} · {replyCount(replies)}
 				{thread.closedAt ? ' · closed' : ''}
 			</Button>
 			{open && (
 				<div className="border-s-2 ps-3" data-testid="crew-thread-replies">
 					{replies.length ? (
-						<RoomTimeline
-							messages={replies}
+						<FavourReplies
+							root={root.id}
+							helper={thread.with}
+							replies={replies}
 							myAuthor={myAuthor}
-							newSince={null}
-							runs={runs}
-							className="max-w-none px-0 py-1 md:px-0"
-							readAloud={false}
 						/>
 					) : (
 						<p className="text-muted-foreground text-sm">No reply yet.</p>
@@ -411,5 +408,30 @@ function SideThread({
 				</div>
 			)}
 		</div>
+	)
+}
+
+// Mounted only while the favour is open, so a folded one follows no runs.
+function FavourReplies({
+	root,
+	helper,
+	replies,
+	myAuthor,
+}: {
+	root: string
+	helper: CrewKey
+	replies: Array<CrewMessageType>
+	myAuthor: string
+}) {
+	const runs = useRunParts(replies, [helper], threadConversation(root))
+	return (
+		<RoomTimeline
+			messages={replies}
+			myAuthor={myAuthor}
+			newSince={null}
+			runs={runs}
+			className="max-w-none px-0 py-1 md:px-0"
+			readAloud={false}
+		/>
 	)
 }

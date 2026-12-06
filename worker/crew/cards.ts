@@ -8,13 +8,11 @@ import type { Sql } from './paintings'
 import { MAIN_RUN, runOfPlace, threadOfRun, type RunKey } from './runs'
 import { threadRow } from './threads'
 
-// Cards wait in a room together with the threads in it, or in one thread
-// (`thread:<root>`), since a card lands where the run that brought it was
-// talking (placeForRun). A thread's place is never a thread's, so for one
-// thread the second clause matches nothing.
-
 // Cards that wait on the admin's answer: one with actions, or a flow with a
 // step not yet approved. A card with no actions (know, brief) asks nothing.
+// They wait in `place` and in the threads that live there, since a card
+// lands where the run that brought it was talking (placeForRun). A thread
+// never lives in a thread, so for `thread:<root>` only `place` matches.
 export function cardsWaiting<T>(sql: Sql, place: MessagePlaceType): Array<T> {
 	return sql<T>`
 		select * from message

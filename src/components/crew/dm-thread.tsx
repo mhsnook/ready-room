@@ -40,6 +40,7 @@ import {
 	useCloseThread,
 	usePostInThread,
 	useStartThread,
+	replyCount,
 } from '@/lib/crew'
 import { shortWhen } from '@/lib/format'
 import { WorkingMarker } from './crew-parts'
@@ -51,11 +52,6 @@ import { AttachImageButton, DraftImageStrip, useDraftImages } from './images'
 
 export const threadTitle = (thread: DmThreadType) =>
 	openingLines(thread.root.body, 80) || 'Images'
-
-const replyCount = (replies: Array<CrewMessageType>) => {
-	const count = replies.filter((reply) => !reply.receipt).length
-	return count === 1 ? '1 reply' : `${count} replies`
-}
 
 const cardsWaitingText = (count: number) =>
 	count === 1 ? '1 card waiting' : `${count} cards waiting`
