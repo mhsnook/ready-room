@@ -118,3 +118,6 @@ export async function listen() {
 		close: () => socket.close(),
 	}
 }
+
+export const markSeen = (place: string) =>
+	api<{ ok: true }>('/crew/seen', { place })
