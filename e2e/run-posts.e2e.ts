@@ -143,7 +143,7 @@ describe('a charter proposal from a thread', () => {
 
 		await answer(card.id, 'keep')
 
-		await eventually(async () =>
+		await eventually(() =>
 			live?.events.some((event) => event.type === 'charter' && 'room' in event)
 		)
 		expect(live.events).toContainEqual({ type: 'charter', room: 'product-1' })

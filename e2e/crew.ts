@@ -66,7 +66,12 @@ export const runs = () => api<Array<RunType>>('/crew/runs')
 
 // An agent's run settles in its own time, so a test waits for what it made.
 export async function eventually<T>(
-	read: () => Promise<T | null | undefined | false>,
+	read: () =>
+		| T
+		| null
+		| undefined
+		| false
+		| Promise<T | null | undefined | false>,
 	timeout = 20_000
 ): Promise<T> {
 	const until = Date.now() + timeout
