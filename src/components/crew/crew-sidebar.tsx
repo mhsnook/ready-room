@@ -360,7 +360,6 @@ function AgentRoomItem({
 			}
 			cards={crewRoom?.openCards?.[placeOf(agent)] ?? 0}
 			open={open}
-			cards={crewRoom?.openCards[agent] ?? 0}
 			dim={!active}
 			target={agent}
 			onNavigate={onNavigate}
