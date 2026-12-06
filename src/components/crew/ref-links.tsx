@@ -1,32 +1,42 @@
 import { Children, createContext, useContext, type ReactNode } from 'react'
 import { Link, useParams } from '@tanstack/react-router'
-import { useQuery, useQueryClient } from '@tanstack/react-query'
+import { useQuery } from '@tanstack/react-query'
+import { FileText } from 'lucide-react'
 import {
 	documentRoomName,
 	githubIssueUrl,
-	isRoomKey,
 	projectOfPlace,
 	type SharedPlaceType,
 } from '../../../shared/crew'
-import { documentQuery, documentsQuery } from '@/lib/crew'
-import { CREW, documentLinkOptions, documentStatus } from '@/lib/documents'
+import { documentsQuery } from '@/lib/crew'
+import { documentStatus } from '@/lib/documents'
+import { dayLabel } from '@/lib/format'
 import { projectsQuery } from '@/lib/projects'
 import { resolveGithubRef, type RefTarget } from '@/lib/refs'
+import { DocumentLink } from './document-link'
 import { GithubItemCard } from './github-log'
 import { RefCard } from './ref-card'
 
 const refLinkClass = 'text-primary-700 underline'
 
+// `block` is a link alone in its paragraph (remarkCrew), which a document draws
+// as a chip.
 export function RefLink({
 	target,
+	block = false,
 	children,
 }: {
 	target: RefTarget
+	block?: boolean
 	children: ReactNode
 }) {
 	switch (target.kind) {
 		case 'doc':
-			return <DocumentLink id={target.id}>{children}</DocumentLink>
+			return (
+				<DocumentRef id={target.id} block={block}>
+					{children}
+				</DocumentRef>
+			)
 		case 'github':
 			return <GithubLink target={target}>{children}</GithubLink>
 		case 'thread':
@@ -49,35 +59,57 @@ export function RefLink({
 	}
 }
 
-// Empty link text, as in `[](doc:3)`, shows the document's current name.
-function DocumentLink({ id, children }: { id: number; children: ReactNode }) {
-	const queryClient = useQueryClient()
+// A document alone in its paragraph (`block`) is a chip with its current
+// name, room and date. One in a sentence stays a link, with the author's
+// text, or the current name for empty text as in `[](doc:3)`, and a card on
+// hover.
+function DocumentRef({
+	id,
+	block,
+	children,
+}: {
+	id: number
+	block: boolean
+	children: ReactNode
+}) {
 	const { data: document } = useQuery({
 		...documentsQuery(),
 		select: (documents) => documents.find((item) => item.id === id),
 	})
-	const { room } = useParams({ strict: false })
 	if (!document) return <>{children}</>
+	if (block) {
+		return (
+			<DocumentLink
+				doc={id}
+				className="bg-card text-meta hover:bg-primary-50 my-0.5 inline-flex max-w-full items-center gap-2 rounded-lg border px-2.5 py-1.5"
+				data-testid="crew-document-chip"
+				data-key={document.name}
+			>
+				<FileText className="text-primary-700 size-3.5 shrink-0" />
+				<span className="text-primary-700 min-w-0 truncate font-semibold">
+					{document.name}
+				</span>
+				<span className="text-muted-foreground min-w-0 shrink-[4] truncate">
+					{documentRoomName(document.room)} ·{' '}
+					{document.at ? dayLabel(document.at) : 'not written yet'}
+				</span>
+			</DocumentLink>
+		)
+	}
 	return (
 		<RefCard
 			testId="crew-document-card"
 			testKey={document.name}
-			onOpen={() => void queryClient.prefetchQuery(documentQuery(id))}
 			trigger={
-				// Hovering opens the card; preloading the route on that hover
-				// would fetch another room's whole log.
-				<Link
-					preload={false}
-					{...documentLinkOptions(
-						room && isRoomKey(room) ? room : CREW,
-						document
-					)}
+				<DocumentLink
+					doc={id}
 					className={refLinkClass}
 					data-testid="crew-document-link"
 					data-key={document.name}
 				>
+					<FileText className="me-0.5 inline size-[0.95em] align-[-0.1em]" />
 					{Children.count(children) ? children : document.name}
-				</Link>
+				</DocumentLink>
 			}
 		>
 			<p className="font-medium">{document.name}</p>

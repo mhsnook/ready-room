@@ -1,12 +1,28 @@
-import { useState } from 'react'
+import { useState, type ReactNode } from 'react'
 import { useQuery, useSuspenseQuery } from '@tanstack/react-query'
+import { useBlocker } from '@tanstack/react-router'
 import { History, Pencil, TriangleAlert } from 'lucide-react'
+import {
+	AlertDialog,
+	AlertDialogAction,
+	AlertDialogCancel,
+	AlertDialogContent,
+	AlertDialogDescription,
+	AlertDialogFooter,
+	AlertDialogHeader,
+	AlertDialogTitle,
+} from '@/components/ui/alert-dialog'
 import { Button } from '@/components/ui/button'
+import { DialogDescription, DialogTitle } from '@/components/ui/dialog'
 import { Input } from '@/components/ui/input'
 import { Textarea } from '@/components/ui/textarea'
 import { toastError } from '@/components/ui/sonner'
 import { cn } from '@/lib/utils'
-import { documentMax, type DocumentType } from '../../../shared/crew'
+import {
+	documentMax,
+	documentRoomName,
+	type DocumentType,
+} from '../../../shared/crew'
 import { documentQuery, revisionQuery, useSaveDocument } from '@/lib/crew'
 import { dayLabel } from '@/lib/format'
 import { documentStatus } from '@/lib/documents'
@@ -16,20 +32,27 @@ import { Empty } from './workspace-parts'
 
 type Mode =
 	| { kind: 'read' }
-	| { kind: 'edit'; base: number; draft: string; summary: string }
+	| {
+			kind: 'edit'
+			base: number
+			// The text the edit started from, to tell whether the draft changed.
+			start: string
+			draft: string
+			summary: string
+	  }
 	| { kind: 'revision'; revision: number }
 
 const fail = (error: Error) => toastError(error.message)
 
-// One room document: its current text, an editor, and its revisions, any of
-// which the admin can view and restore. `showName` is false where the panel
-// title already names it.
+// One document, in the dialog: its current text, an editor, and its
+// revisions, any of which the admin can view and restore. `children` follow
+// the text, such as a handbook document's suggestions.
 export function DocumentView({
 	id,
-	showName = true,
+	children,
 }: {
 	id: number
-	showName?: boolean
+	children?: ReactNode
 }) {
 	const { data: document } = useSuspenseQuery(documentQuery(id))
 	const [mode, setMode] = useState<Mode>({ kind: 'read' })
@@ -38,22 +61,25 @@ export function DocumentView({
 		setMode({
 			kind: 'edit',
 			base: document.revision,
+			start: document.text,
 			draft: document.text,
 			summary: '',
 		})
 
 	return (
 		<article
-			className="space-y-4"
+			className="flex min-h-0 flex-1 flex-col"
 			data-testid="document"
 			data-key={document.name}
 		>
-			<header className="flex items-start gap-2">
-				<div className="me-auto min-w-0">
-					{showName && <h3 className="font-semibold">{document.name}</h3>}
-					<p className="text-muted-foreground text-xs">
-						{documentStatus(document)}
-					</p>
+			<header className="flex items-start gap-1 border-b py-3 ps-6 pe-12">
+				<div className="me-auto min-w-0 py-1">
+					<DialogTitle className="text-base leading-snug">
+						{document.name}
+					</DialogTitle>
+					<DialogDescription className="text-meta mt-0.5">
+						{documentRoomName(document.room)} · {documentStatus(document)}
+					</DialogDescription>
 				</div>
 				{mode.kind !== 'edit' && (
 					<Button
@@ -79,42 +105,45 @@ export function DocumentView({
 					</Button>
 				)}
 			</header>
-			{historyOpen && (
-				<RevisionList
-					document={document}
-					viewing={mode.kind === 'revision' ? mode.revision : null}
-					onView={(revision) =>
-						setMode(
-							revision === document.revision
-								? { kind: 'read' }
-								: { kind: 'revision', revision }
-						)
-					}
-				/>
-			)}
-			{mode.kind === 'edit' ? (
-				<DocumentEditor
-					document={document}
-					mode={mode}
-					onChange={setMode}
-					onDone={() => setMode({ kind: 'read' })}
-					onStartAgain={startEditing}
-				/>
-			) : mode.kind === 'revision' ? (
-				<RevisionView
-					document={document}
-					revision={mode.revision}
-					onBack={() => setMode({ kind: 'read' })}
-				/>
-			) : document.text ? (
-				<div className="text-sm" data-testid="document-text">
-					<RefScope value={null}>
-						<CrewText text={document.text} />
-					</RefScope>
-				</div>
-			) : (
-				<Empty>Nobody has written {document.name} yet.</Empty>
-			)}
+			<div className="min-h-0 flex-1 space-y-4 overflow-y-auto px-6 py-5">
+				{historyOpen && (
+					<RevisionList
+						document={document}
+						viewing={mode.kind === 'revision' ? mode.revision : null}
+						onView={(revision) =>
+							setMode(
+								revision === document.revision
+									? { kind: 'read' }
+									: { kind: 'revision', revision }
+							)
+						}
+					/>
+				)}
+				{mode.kind === 'edit' ? (
+					<DocumentEditor
+						document={document}
+						mode={mode}
+						onChange={setMode}
+						onDone={() => setMode({ kind: 'read' })}
+						onStartAgain={startEditing}
+					/>
+				) : mode.kind === 'revision' ? (
+					<RevisionView
+						document={document}
+						revision={mode.revision}
+						onBack={() => setMode({ kind: 'read' })}
+					/>
+				) : document.text ? (
+					<div data-testid="document-text">
+						<RefScope value={null}>
+							<CrewText text={document.text} />
+						</RefScope>
+					</div>
+				) : (
+					<Empty>Nobody has written {document.name} yet.</Empty>
+				)}
+				{children}
+			</div>
 		</article>
 	)
 }
@@ -141,8 +170,48 @@ function DocumentEditor({
 	const stale =
 		document.revision !== mode.base && !save.isPending && !save.isSuccess
 	const max = documentMax(document.name, document.room)
+	const unsaved =
+		(mode.draft !== mode.start || mode.summary.trim() !== '') &&
+		!save.isPending &&
+		!save.isSuccess
+	// Closing the dialog, by its button, Escape, a click outside or the back
+	// button, is a navigation that drops `?doc=`, so the blocker catches all
+	// of them.
+	const leaving = useBlocker({
+		shouldBlockFn: () => unsaved,
+		enableBeforeUnload: () => unsaved,
+		withResolver: true,
+	})
 	return (
 		<div className="space-y-2">
+			<AlertDialog
+				open={leaving.status === 'blocked'}
+				onOpenChange={(open) => {
+					if (!open && leaving.status === 'blocked') leaving.reset()
+				}}
+			>
+				<AlertDialogContent data-testid="document-unsaved-dialog">
+					<AlertDialogHeader>
+						<AlertDialogTitle>Discard your changes?</AlertDialogTitle>
+						<AlertDialogDescription>
+							Your edits to {document.name} are not saved.
+						</AlertDialogDescription>
+					</AlertDialogHeader>
+					<AlertDialogFooter>
+						<AlertDialogCancel data-testid="document-keep-editing">
+							Keep editing
+						</AlertDialogCancel>
+						<AlertDialogAction
+							data-testid="document-discard"
+							onClick={() => {
+								if (leaving.status === 'blocked') leaving.proceed()
+							}}
+						>
+							Discard
+						</AlertDialogAction>
+					</AlertDialogFooter>
+				</AlertDialogContent>
+			</AlertDialog>
 			{stale && (
 				<p
 					className="bg-warning-50 border-warning-200 text-warning-900 flex gap-2 rounded border p-2 text-xs"
@@ -285,7 +354,7 @@ function RevisionView({
 				</Button>
 			</div>
 			{old.data ? (
-				<div className="text-sm">
+				<div>
 					<RefScope value={null}>
 						<CrewText text={old.data.text} />
 					</RefScope>

@@ -3,12 +3,13 @@ import { meQuery } from '@/lib/session'
 import { documentsQuery, useCrewLive } from '@/lib/crew'
 import { CrewSidebar } from '@/components/crew/crew-sidebar'
 import { MeetingBanner } from '@/components/crew/meeting-banner'
+import { DocumentDialog } from '@/components/crew/document-dialog'
 
-// `doc` is the id of the document the details panel shows.
-type DetailsSearch = { doc?: number }
+// `doc` is the id of the document open in the dialog, over any page.
+type DocumentSearch = { doc?: number }
 
 export const Route = createFileRoute('/_admin')({
-	validateSearch: (search: Record<string, unknown>): DetailsSearch =>
+	validateSearch: (search: Record<string, unknown>): DocumentSearch =>
 		Number.isInteger(search.doc) ? { doc: search.doc as number } : {},
 	beforeLoad: async ({ context }) => ({
 		me: await context.queryClient.ensureQueryData(meQuery()),
@@ -29,6 +30,7 @@ function CrewLayout() {
 				<MeetingBanner />
 				<Outlet />
 			</main>
+			<DocumentDialog />
 		</div>
 	)
 }

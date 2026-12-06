@@ -1,12 +1,7 @@
 import { Suspense, type ReactNode } from 'react'
-import { Link, useNavigate, useSearch } from '@tanstack/react-router'
-import {
-	useQuery,
-	useQueryClient,
-	useSuspenseQuery,
-} from '@tanstack/react-query'
-import { ArrowLeft, CheckCheck, ExternalLink, FileText } from 'lucide-react'
-import { Button } from '@/components/ui/button'
+import { Link } from '@tanstack/react-router'
+import { useQuery, useSuspenseQuery } from '@tanstack/react-query'
+import { CheckCheck, ExternalLink, FileText } from 'lucide-react'
 import { Loader } from '@/components/ui/loader'
 import {
 	Accordion,
@@ -22,11 +17,9 @@ import {
 	type DocumentSummaryType,
 	type OpenItemType,
 	projectPlace,
-	READY_ROOM,
 	type ProjectType,
 } from '../../../shared/crew'
 import {
-	documentQuery,
 	documentsQuery,
 	inOwnRoom,
 	isWorkingIn,
@@ -35,13 +28,7 @@ import {
 	useEditOpenItem,
 	workspaceQuery,
 } from '@/lib/crew'
-import {
-	CREW,
-	documentLinkOptions,
-	roomDocuments,
-	showsDocument,
-	type DetailsRoom,
-} from '@/lib/documents'
+import { CREW, roomDocuments, type DetailsRoom } from '@/lib/documents'
 import { dayLabel } from '@/lib/format'
 import { CharacterEditor } from './character-editor'
 import {
@@ -51,9 +38,9 @@ import {
 	WeeklySettings,
 } from './charter-panel'
 import { CrewCharterSection } from './common-knowledge-panel'
-import { DocumentView } from './document-view'
+import { DocumentLink } from './document-link'
 import { FocusPanel, ProjectFocusPanel } from './focus-panel'
-import { HandbookPanel, HandbookSuggestions } from './handbook-panel'
+import { HandbookPanel } from './handbook-panel'
 import { ProjectStandardsPanel, StandardsPanel } from './standards-panel'
 import { AgentAvatar, ChangeCard, RoomCard } from './crew-parts'
 import { EditableEntry } from './editable-entry'
@@ -79,7 +66,7 @@ const roomTitle = (room: DetailsRoom, project: ProjectType | null) =>
 // memory, then the room's own settings. The Ready Room: the Situation
 // Report, the handbook, the focus, the crew's charter and the standards. A project's room: the project, its charter, and
 // its activity when the activity queries fit its database. On a phone the
-// sections fold, with the first open. A document opens in the panel itself.
+// sections fold, with the first open. A document opens in the dialog.
 export function DetailsPanel({
 	room,
 	project = null,
@@ -92,50 +79,14 @@ export function DetailsPanel({
 }) {
 	const { data: all } = useSuspenseQuery(documentsQuery())
 	const documents = roomDocuments(room, all)
-	const { doc } = useSearch({ from: '/_admin' })
-	const open = all.find((item) => item.id === doc && showsDocument(room, item))
-	const closeDocument = useCloseDocument()
 	const testKey = project ? projectPlace(project.key) : room
 	const { data: readers } = useQuery(dataReadersQuery())
-
-	if (open) {
-		return (
-			<SidePanel
-				title={open.name}
-				label={`${open.name}, in ${roomTitle(room, project)}'s details`}
-				testId="details-panel"
-				testKey={testKey}
-				onClose={onClose}
-				wide
-				actions={
-					<Button
-						variant="ghost"
-						size="icon"
-						aria-label="Back to the details"
-						data-testid="document-back"
-						onClick={closeDocument}
-					>
-						<ArrowLeft />
-					</Button>
-				}
-			>
-				<Suspense fallback={<Loader className="mx-auto mt-10 opacity-50" />}>
-					<div className="space-y-8">
-						<DocumentView id={open.id} showName={false} />
-						{open.room === READY_ROOM && (
-							<HandbookSuggestions document={open.id} />
-						)}
-					</div>
-				</Suspense>
-			</SidePanel>
-		)
-	}
 
 	const loading = <Loader className="mx-auto my-6 opacity-50" />
 	const documentsSection = {
 		key: 'documents',
 		title: 'Documents',
-		content: <DocumentList room={room} documents={documents} />,
+		content: <DocumentList documents={documents} />,
 	}
 	const sections: Array<Section> = project
 		? [
@@ -362,56 +313,30 @@ function DetailsSections({ sections }: { sections: Array<Section> }) {
 }
 
 // Whether the details panel shows beside a room, and how to open and close
-// it. A `doc` in the URL opens the panel on that document, so closing the
-// panel drops it as well.
+// it.
 export function useDetailsPanel() {
-	const { doc } = useSearch({ from: '/_admin' })
-	const closeDocument = useCloseDocument()
 	const [panel, setPanel] = useSidePanel('details')
-	const open = panel !== null || !!doc
-	const close = () => {
-		setPanel(null)
-		if (doc) closeDocument()
-	}
-	return { open, close, toggle: () => (open ? close() : setPanel('details')) }
-}
-
-// Closing the document the URL names, which leaves the panel on its
-// sections.
-function useCloseDocument() {
-	const navigate = useNavigate()
-	return () =>
-		void navigate({
-			to: '.',
-			search: (prev: Record<string, unknown>) => {
-				const { doc: _, ...rest } = prev
-				return rest
-			},
-		})
+	const open = panel !== null
+	const close = () => setPanel(null)
+	return { open, close, toggle: () => setPanel(open ? null : 'details') }
 }
 
 function DocumentList({
-	room,
 	documents,
 }: {
-	room: DetailsRoom
 	documents: Array<DocumentSummaryType>
 }) {
-	const queryClient = useQueryClient()
 	return (
 		<Section title="Documents">
 			{documents.length ? (
 				<ul className="bg-card divide-y rounded border">
 					{documents.map((doc) => (
 						<li key={doc.id}>
-							<Link
-								{...documentLinkOptions(room, doc)}
+							<DocumentLink
+								doc={doc.id}
 								className="hover:bg-muted flex w-full items-center gap-3 px-4 py-2.5 text-start text-sm"
 								data-testid="room-document"
 								data-key={doc.name}
-								onPointerEnter={() =>
-									void queryClient.prefetchQuery(documentQuery(doc.id))
-								}
 							>
 								<FileText className="text-muted-foreground size-4 shrink-0" />
 								<span className="me-auto">{doc.name}</span>
@@ -420,7 +345,7 @@ function DocumentList({
 										? `Revision ${doc.revision}, ${dayLabel(doc.at)}`
 										: 'Not written yet'}
 								</span>
-							</Link>
+							</DocumentLink>
 						</li>
 					))}
 				</ul>

@@ -29,7 +29,7 @@ import {
 	type KeptType,
 } from '../../../shared/kept'
 import { documentsQuery, workspaceQuery } from '@/lib/crew'
-import { detailsOf, documentLinkOptions, documentStatus } from '@/lib/documents'
+import { documentStatus } from '@/lib/documents'
 import { keptQuery } from '@/lib/kept'
 import { projectsQuery } from '@/lib/projects'
 import { standardsQuery } from '@/lib/standards'
@@ -38,6 +38,7 @@ import { AgentAvatar } from '@/components/crew/crew-parts'
 import { CharacterEditor } from '@/components/crew/character-editor'
 import { StandardsPanel } from '@/components/crew/standards-panel'
 import { HandbookPanel } from '@/components/crew/handbook-panel'
+import { DocumentLink } from '@/components/crew/document-link'
 import { handbookQuery } from '@/lib/handbook'
 import { parkedQuery, ritualsQuery } from '@/lib/rituals'
 import { ParkedList } from '@/components/crew/parked-list'
@@ -404,8 +405,6 @@ function filtered(rows: Array<KeptRow>, search: SettingsSearch) {
 	)
 }
 
-// Documents are edited, and their revisions read and restored, in the
-// details beside the room that keeps them.
 function DocumentList({ owner, q }: { owner?: string; q?: string }) {
 	const { data: documents } = useSuspenseQuery(documentsQuery())
 	const shown = documents.filter(
@@ -424,8 +423,8 @@ function DocumentList({ owner, q }: { owner?: string; q?: string }) {
 		<ul className="space-y-2" data-testid="settings-documents">
 			{shown.map((doc) => (
 				<li key={doc.id}>
-					<Link
-						{...documentLinkOptions(detailsOf(doc.room), doc)}
+					<DocumentLink
+						doc={doc.id}
 						className="bg-card flex items-start gap-3 rounded border p-3 hover:bg-neutral-50"
 						data-testid="settings-document"
 						data-key={doc.id}
@@ -437,7 +436,7 @@ function DocumentList({ owner, q }: { owner?: string; q?: string }) {
 								{documentRoomName(doc.room)} · {documentStatus(doc)}
 							</span>
 						</span>
-					</Link>
+					</DocumentLink>
 				</li>
 			))}
 		</ul>

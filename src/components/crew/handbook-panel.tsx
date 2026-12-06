@@ -1,5 +1,4 @@
 import { type FormEvent, useState } from 'react'
-import { Link, useNavigate } from '@tanstack/react-router'
 import { useSuspenseQuery } from '@tanstack/react-query'
 import { ArrowDown, ArrowUp, FileText } from 'lucide-react'
 import { Button } from '@/components/ui/button'
@@ -7,7 +6,7 @@ import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
 import { toastError } from '@/components/ui/sonner'
 import { cn } from '@/lib/utils'
-import { CREW, documentLinkOptions, documentStatus } from '@/lib/documents'
+import { documentStatus } from '@/lib/documents'
 import {
 	handbookQuery,
 	useAddHandbookDocument,
@@ -30,6 +29,7 @@ import {
 	type HandbookDocumentType,
 	type HandbookSuggestionType,
 } from '../../../shared/handbook'
+import { DocumentLink, useOpenDocument } from './document-link'
 import { CrewText } from './crew-parts'
 import { Empty, Section } from './workspace-parts'
 
@@ -189,14 +189,14 @@ function HandbookCard({
 			data-key={document.name}
 		>
 			<div className="flex items-center gap-1">
-				<Link
-					{...documentLinkOptions(CREW, document)}
+				<DocumentLink
+					doc={document.id}
 					className="me-auto flex min-w-0 items-center gap-2 font-semibold underline-offset-2 hover:underline"
 					data-testid="handbook-open"
 				>
 					<FileText className="text-muted-foreground size-4 shrink-0" />
 					<span className="truncate">{document.name}</span>
-				</Link>
+				</DocumentLink>
 				{onUp !== undefined || onDown !== undefined ? (
 					<>
 						<Button
@@ -302,7 +302,7 @@ function HandbookCard({
 
 function NewDocumentForm({ onDone }: { onDone: () => void }) {
 	const add = useAddHandbookDocument()
-	const navigate = useNavigate()
+	const openDocument = useOpenDocument()
 	const [name, setName] = useState('')
 	const [description, setDescription] = useState('')
 	const submit = (event: FormEvent) => {
@@ -312,7 +312,7 @@ function NewDocumentForm({ onDone }: { onDone: () => void }) {
 			{
 				onSuccess: ({ id }) => {
 					onDone()
-					void navigate({ to: '/', search: { doc: id } })
+					openDocument(id)
 				},
 				onError: fail,
 			}

@@ -4,7 +4,7 @@ import {
 	WEEKLY_PLAN,
 	type DocumentSummaryType,
 } from '../../shared/crew'
-import { CREW, documentLinkOptions, roomDocuments } from './documents'
+import { CREW, roomDocuments } from './documents'
 
 const doc = (
 	room: DocumentSummaryType['room'],
@@ -58,41 +58,6 @@ describe('roomDocuments', () => {
 	})
 })
 
-describe('documentLinkOptions', () => {
-	it('opens a document in the room the admin is reading', () => {
-		expect(documentLinkOptions('product-1', roadmap)).toEqual({
-			to: '/room/$room',
-			params: { room: 'product-1' },
-			search: { doc: roadmap.id },
-		})
-	})
-
-	it('goes to the room that keeps a document from anywhere else', () => {
-		expect(documentLinkOptions('library-1', roadmap)).toEqual({
-			to: '/room/$room',
-			params: { room: 'product-1' },
-			search: { doc: roadmap.id },
-		})
-		expect(documentLinkOptions(CREW, plan)).toEqual({
-			to: '/room/$room',
-			params: { room: 'command-1' },
-			search: { doc: plan.id },
-		})
-	})
-
-	it('keeps the Situation Report where the admin already is', () => {
-		expect(documentLinkOptions(CREW, sitrep)).toEqual({
-			to: '/',
-			search: { doc: sitrep.id },
-		})
-		expect(documentLinkOptions('product-1', sitrep)).toEqual({
-			to: '/room/$room',
-			params: { room: 'product-1' },
-			search: { doc: sitrep.id },
-		})
-	})
-})
-
 describe("the handbook's documents", () => {
 	const branches = doc('ready', 'How we name branches')
 
@@ -102,16 +67,5 @@ describe("the handbook's documents", () => {
 			sitrep,
 			roadmap,
 		])
-	})
-
-	it('opens one in a shared room where the admin is, and in the Ready Room from an agent’s room', () => {
-		expect(documentLinkOptions(CREW, branches)).toEqual({
-			to: '/',
-			search: { doc: branches.id },
-		})
-		expect(documentLinkOptions('product-1', branches)).toEqual({
-			to: '/',
-			search: { doc: branches.id },
-		})
 	})
 })

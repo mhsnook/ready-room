@@ -26,9 +26,10 @@ const issueRef = /(^|[^\w&#/.-])((?:(?:[\w.-]+\/)?[\w.-]+)?#\d+)(?![\w-])/g
 
 // A fenced block in a component's language, or in mermaid, becomes a
 // <figure> that CrewText draws as that component, an @mention in prose
-// renders bold, and "#854" or "sunlo#854" becomes a link to that issue or
-// pull request. `projects` are the projects' keys, and `repos` the
-// repositories they list.
+// renders bold, "#854" or "sunlo#854" becomes a link to that issue or
+// pull request, and a `doc:` link alone in its paragraph or list item is
+// marked a block, for CrewText to draw as a chip. `projects` are the
+// projects' keys, and `repos` the repositories they list.
 // Code is never touched, so JSON in a block keeps its "@name".
 export function remarkCrew(
 	options: {
@@ -50,6 +51,20 @@ export function remarkCrew(
 					hProperties: { dataBlock: lang, dataSource: node.value },
 				},
 			}
+		})
+		visit(tree, 'paragraph', (node) => {
+			const content = node.children.filter(
+				(child) => child.type !== 'text' || child.value.trim()
+			)
+			const only = content[0]
+			if (content.length !== 1 || only.type !== 'link') return
+			if (!/^doc:/i.test(only.url)) return
+			// mdast-util-to-hast reads `hProperties`; its types are not a
+			// dependency here.
+			const data = (only.data ??= {}) as {
+				hProperties?: Record<string, unknown>
+			}
+			data.hProperties = { ...data.hProperties, dataChip: 'block' }
 		})
 		splitText(tree, mention, (name) => ({
 			type: 'strong',

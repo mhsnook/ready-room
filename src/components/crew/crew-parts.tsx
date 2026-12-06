@@ -147,8 +147,9 @@ const keepRefLinks = (url: string) =>
 	parseRef(url) ? url : defaultUrlTransform(url)
 
 // Agents write markdown, with GitHub's checklists and tables. @mentions
-// render bold, as in the design, a `doc:` link or a "#854" shows a card on
-// hover, and a fenced block in a component's language (```chart, ```stats,
+// render bold, as in the design, a `doc:` link alone in its paragraph is a chip, a
+// `doc:` link in a sentence or a "#854" shows a card on hover, and a fenced
+// block in a component's language (```chart, ```stats,
 // ```table, ```mermaid) renders as that component.
 export function CrewText({ text }: { text: string }) {
 	const { data: listed } = useQuery({
@@ -209,10 +210,15 @@ export function CrewText({ text }: { text: string }) {
 				td: ({ children }) => (
 					<td className="border-t px-3 py-1.5">{children}</td>
 				),
-				a: ({ children, href }) => {
+				a: ({ children, href, node }) => {
 					const target = href ? parseRef(href) : null
 					return target ? (
-						<RefLink target={target}>{children}</RefLink>
+						<RefLink
+							target={target}
+							block={node?.properties.dataChip === 'block'}
+						>
+							{children}
+						</RefLink>
 					) : (
 						<a
 							href={href}

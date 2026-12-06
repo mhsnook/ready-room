@@ -44,19 +44,6 @@ export const roomDocuments = (
 		.filter((doc) => doc.room !== READY_ROOM && showsDocument(room, doc))
 		.toSorted((a, b) => pinOrder(a) - pinOrder(b))
 
-// Where a link to a document goes: the room the admin is reading, when its
-// details open that document, and otherwise the room that keeps it.
-export function documentLinkOptions(
-	from: DetailsRoom,
-	document: DocumentSummaryType
-) {
-	const room = showsDocument(from, document) ? from : detailsOf(document.room)
-	const search = { doc: document.id }
-	return room === CREW
-		? ({ to: '/', search } as const)
-		: ({ to: '/room/$room', params: { room }, search } as const)
-}
-
 export const documentStatus = (document: DocumentSummaryType) =>
 	document.at
 		? `Revision ${document.revision} · ${document.byName}, ${dayLabel(document.at)}`
