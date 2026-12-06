@@ -124,6 +124,32 @@ describe('a thread in an agent room', () => {
 	})
 })
 
+describe('a charter proposal from a thread', () => {
+	it('refreshes its agent’s charter once kept', async () => {
+		const thread = await startThread(
+			'product-1',
+			faux('propose_charter', {
+				kind: 'lesson',
+				text: 'They cut scope before they cut quality.',
+				why: 'Twice this week.',
+			})
+		)
+		const card = await eventually(async () =>
+			(await repliesIn('product-1', thread.root.id)).find(
+				(reply) => reply.card?.kind === 'charter'
+			)
+		)
+		live = await listen()
+
+		await answer(card.id, 'keep')
+
+		await eventually(async () =>
+			live?.events.some((event) => event.type === 'charter' && 'room' in event)
+		)
+		expect(live.events).toContainEqual({ type: 'charter', room: 'product-1' })
+	})
+})
+
 describe('a shared room', () => {
 	it('keeps the card its run brings, which counts in no agent room, and hears the answer', async () => {
 		live = await listen()
