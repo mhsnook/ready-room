@@ -148,7 +148,7 @@ describe('threadRows', () => {
 		const counts = threadCounts(rows)
 		expect(counts.open).toBe(2)
 		expect(counts.unread).toBe(1)
-		expect([...counts.byRoom]).toEqual([['product-1', 2]])
+		expect([...counts.byRoom]).toEqual([['product-1', 1]])
 	})
 
 	it('does not list a thread twice when its first message was a side-thread', () => {

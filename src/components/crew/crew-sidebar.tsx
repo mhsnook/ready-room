@@ -358,6 +358,7 @@ function AgentRoomItem({
 			}
 			cards={crewRoom?.openCards?.[placeOf(agent)] ?? 0}
 			open={open}
+			cards={crewRoom?.openCards[agent] ?? 0}
 			dim={!active}
 			target={agent}
 			onNavigate={onNavigate}
@@ -373,6 +374,7 @@ function SidebarItem({
 	working = false,
 	unread,
 	open = 0,
+	cards = 0,
 	dim = false,
 	parked = false,
 	target,
@@ -388,6 +390,8 @@ function SidebarItem({
 	unread: number
 	// Open threads in the room.
 	open?: number
+	// Cards that wait on the admin in the room and its threads.
+	cards?: number
 	dim?: boolean
 	// A project's room whose project the admin has parked.
 	parked?: boolean
@@ -417,6 +421,13 @@ function SidebarItem({
 					>
 						{note}
 					</span>
+				)}
+				{cards > 0 && (
+					<span
+						className="size-2 shrink-0 rounded-full bg-amber-200"
+						title={`${plural(cards, 'card waits', 'cards wait')} on you`}
+						data-testid="crew-sidebar-cards"
+					/>
 				)}
 				<CountPills unread={unread} open={open} />
 			</Link>

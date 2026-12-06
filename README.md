@@ -114,7 +114,7 @@ This section says how each part of the crew works and how to set it up. The mode
 
 ### Rooms
 
-Each agent has **a room of its own**, at `/room/<key>`, where you talk with it alone and what needs you from it arrives as a card. The sidebar lists them under Crew, each with a count of unread messages and a count of the room's open threads.
+Each agent has **a room of its own**, at `/room/<key>`, where you talk with it alone and what needs you from it arrives as a card. The sidebar lists them under Crew, each with a count of unread messages, a count of the room's open threads, and an amber dot while a card waits on you in the room or its threads.
 
 | Room           | Agent                    | Job              | Status                                                 |
 | -------------- | ------------------------ | ---------------- | ------------------------------------------------------ |
@@ -170,7 +170,7 @@ Open threads (`/threads`, under the Ready Room in the sidebar) lists every threa
 
 The selected thread opens beside the list, at `/threads?thread=<id>`, and reads and answers as it does in its room, with an icon that opens it there. Opening it marks it read. A side-thread opens read-only, since only its two agents write in it, and shows nothing as new: the room's snapshot does not carry when you last read one.
 
-The list is built in the browser from every agent room's snapshot (`GET /api/crew/rooms/:room`), the same cached data the rooms use, so the socket events that keep the rooms current keep it current too. A side-thread shows only while its first message is among the room's latest messages. In the sidebar, the entry's blue count is the threads with something new, and its grey count the open threads; each agent's grey count is the open threads in its room, and the footer gives both totals.
+The list is built in the browser from every agent room's snapshot (`GET /api/crew/rooms/:room`), the same cached data the rooms use, so the socket events that keep the rooms current keep it current too. A side-thread shows only while its first message is among the room's latest messages. In the sidebar, the entry's blue count is the threads with something new, and its grey count the open threads; each agent's grey count is the open threads in its room, an amber dot beside it says cards wait on you there, and the footer gives both totals.
 
 ### Streamed replies
 

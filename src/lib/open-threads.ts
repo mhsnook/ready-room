@@ -166,11 +166,16 @@ export function useThreadRows(myAuthor: string) {
 	})
 }
 
-// For the sidebar: threads with something new, and open threads by room.
+// For the sidebar: threads with something new, and open threads. A room
+// counts its own threads, as its Threads button does, without side-threads.
 export function threadCounts(rows: Array<ThreadRow>) {
 	const open = rows.filter((row) => !row.closedAt)
 	const byRoom = new Map<RoomKey, number>()
-	for (const row of open) byRoom.set(row.room, (byRoom.get(row.room) ?? 0) + 1)
+	for (const row of open) {
+		if (row.kind === 'thread') {
+			byRoom.set(row.room, (byRoom.get(row.room) ?? 0) + 1)
+		}
+	}
 	return {
 		open: open.length,
 		unread: open.filter((row) => row.unread > 0).length,

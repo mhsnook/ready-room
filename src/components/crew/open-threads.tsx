@@ -68,7 +68,12 @@ export function OpenThreadsList({
 	search: OpenThreadsSearch
 }) {
 	const open = rows.filter((row) => !row.closedAt)
-	const rooms = [...new Set(open.map((row) => row.room))]
+	const rooms = [
+		...new Set([
+			...open.map((row) => row.room),
+			...(search.room ? [search.room] : []),
+		]),
+	]
 	const picked = rows.filter((row) => !search.room || row.room === search.room)
 	const inRoom = picked.filter((row) => !row.closedAt)
 	const shown = inRoom.filter((row) => matchesFilter(row, search.show, now))

@@ -1,4 +1,4 @@
-import { useState } from 'react'
+import { useEffect, useState } from 'react'
 import { createFileRoute } from '@tanstack/react-router'
 import { MessagesSquare } from 'lucide-react'
 import { adminAuthor, isRoomKey, roomKeys } from '../../../shared/crew'
@@ -40,7 +40,7 @@ function OpenThreadsPage() {
 	const search = Route.useSearch()
 	const myAuthor = adminAuthor(me.uid)
 	const rows = useThreadRows(myAuthor)
-	const [now] = useState(Date.now)
+	const now = useMinuteClock()
 	const selected = rows.find((row) => row.root.id === search.thread)
 	return (
 		<div className="flex h-full min-h-0">
@@ -72,4 +72,14 @@ function OpenThreadsPage() {
 			</section>
 		</div>
 	)
+}
+
+// Quiet days and the week's start move with the clock, not with the data.
+function useMinuteClock() {
+	const [now, setNow] = useState(Date.now)
+	useEffect(() => {
+		const tick = setInterval(() => setNow(Date.now()), 60_000)
+		return () => clearInterval(tick)
+	}, [])
+	return now
 }
