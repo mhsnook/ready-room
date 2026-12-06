@@ -90,6 +90,9 @@ export function addTurnConversations(
 //   goes, so the first run there reads the thread's latest messages.
 // - A turn not yet streamed was sent to the old conversation, which nothing
 //   reads after this, so it counts as done.
+// - A side-thread's conversation was already `thread:<root>` and goes on,
+//   but its briefing kept no cursor, so an open favour's owner gets one at
+//   the favour's latest reply and does not read the replies again.
 // - The side-thread columns stay on `message`, for the app's sake until it
 //   reads the thread table.
 // Safe to run again: the dm part runs while dm_thread exists, and the
@@ -132,6 +135,13 @@ export function foldThreads(sql: Sql, columns: (table: string) => Set<string>) {
 		sql`drop table dm_thread`
 	}
 	if (columns('message').has('thread_with')) {
+		sql`
+			insert or ignore into cursor (agent, place, at)
+			select note.thread_with, 'thread:' || note.id, max(reply.at)
+			from message as note
+			join message as reply on reply.parent = note.id
+			where note.thread_with is not null and note.thread_closed_at is null
+			group by note.id`
 		sql`
 			insert or ignore into thread
 				(root, place, agent, kind, project, source, started_by, at, seeded, closed_at, closed_by)

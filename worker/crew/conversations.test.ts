@@ -224,6 +224,9 @@ function roomWithTwoThreadModels() {
 	sql`
 		insert into message (id, at, author, place, parent, run)
 		values ('reply', 'T7', 'product-2', 'thread:open', 'open', 'dm:open')`
+	sql`
+		insert into message (id, at, author, place, parent, run)
+		values ('favour-reply', 'T5a', 'product-1', 'thread:note', 'note', 'thread:note')`
 	sql`insert into cursor (agent, place, at) values ('product-2', 'thread:open', 'T7')`
 	sql`insert into cursor (agent, place, at) values ('product-1', 'thread:shut', 'T3')`
 	sql`
@@ -320,11 +323,12 @@ describe('foldThreads', () => {
 		expect(sql`select thread from run`).toEqual([{ thread: 'open' }])
 	})
 
-	it("starts an open thread's new conversation from the thread's latest messages", () => {
+	it("starts an open thread's new conversation from its latest messages, and lets an open favour's go on", () => {
 		const sql = roomWithTwoThreadModels()
 		fold(sql)
-		expect(sql`select agent, place from cursor`).toEqual([
-			{ agent: 'product-1', place: 'thread:shut' },
+		expect(sql`select agent, place, at from cursor order by place`).toEqual([
+			{ agent: 'product-1', place: 'thread:note', at: 'T5a' },
+			{ agent: 'product-1', place: 'thread:shut', at: 'T3' },
 		])
 		expect(
 			sql`select done, claimed from dm_turn where message_id = 'asked'`
