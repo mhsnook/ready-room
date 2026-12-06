@@ -12,21 +12,28 @@ import type {
 export const PORT = Number(process.env.CREW_E2E_PORT ?? 5199)
 export const ORIGIN = `http://localhost:${PORT}`
 
-async function api<T>(path: string, body?: unknown): Promise<T> {
+// The response's status and body, for a request that may be refused.
+export async function request(
+	path: string,
+	init: { method?: string; body?: unknown } = {}
+) {
 	const response = await fetch(
 		`${ORIGIN}/api${path}`,
-		body === undefined
+		init.body === undefined && !init.method
 			? {}
 			: {
-					method: 'POST',
+					method: init.method ?? 'POST',
 					headers: { 'content-type': 'application/json' },
-					body: JSON.stringify(body),
+					body: init.body === undefined ? undefined : JSON.stringify(init.body),
 				}
 	)
-	if (!response.ok) {
-		throw new Error(`${path}: ${response.status} ${await response.text()}`)
-	}
-	return (await response.json()) as T
+	return { status: response.status, text: await response.text() }
+}
+
+async function api<T>(path: string, body?: unknown): Promise<T> {
+	const { status, text } = await request(path, { body })
+	if (status >= 400) throw new Error(`${path}: ${status} ${text}`)
+	return JSON.parse(text) as T
 }
 
 // A line the scripted model turns into a call to `tool` (worker/faux-model.ts).

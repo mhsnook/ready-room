@@ -85,6 +85,7 @@ export function RoomTimeline({
 	runs,
 	messageExtra,
 	className,
+	readAloud = true,
 }: {
 	messages: Array<CrewMessageType>
 	// Favour replies, by the id of each favour's note. They
@@ -98,9 +99,12 @@ export function RoomTimeline({
 	// Drawn at the foot of each message, such as a thread's link.
 	messageExtra?: (message: CrewMessageType) => ReactNode
 	className?: string
+	// A favour's replies are between two agents, so none is read aloud.
+	readAloud?: boolean
 }) {
 	useReadOnArrival(
 		messages.flatMap((message) => {
+			if (!readAloud) return []
 			const agent = speakerOf(message)
 			return agent ? [{ id: message.id, text: message.body, agent }] : []
 		})
@@ -386,7 +390,7 @@ function SideThread({
 				onClick={() => setOpen((on) => !on)}
 			>
 				<ChevronDown className={open ? 'rotate-180' : undefined} />
-				Favour from {displayName(thread.with)} ·{' '}
+				Favour asked of {displayName(thread.with)} ·{' '}
 				{count === 1 ? '1 reply' : `${count} replies`}
 				{thread.closedAt ? ' · closed' : ''}
 			</Button>
@@ -399,6 +403,7 @@ function SideThread({
 							newSince={null}
 							runs={runs}
 							className="max-w-none px-0 py-1 md:px-0"
+							readAloud={false}
 						/>
 					) : (
 						<p className="text-muted-foreground text-sm">No reply yet.</p>

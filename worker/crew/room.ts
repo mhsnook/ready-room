@@ -2322,17 +2322,17 @@ export class CrewRoom extends Agent<Env, RoomStateType> {
 			if (!found || found.place !== place) {
 				return { ok: false, status: 404, error: 'No such message here' }
 			}
-			const existing = threadRow(sql, found.id)
-			if (existing) {
-				const thread = this.toDmThread(existing, input.uid)
-				if (thread) return { ok: true, thread, wake: [] }
-			}
 			if (found.thread || found.receipt) {
 				return {
 					ok: false,
 					status: 409,
 					error: 'A favour or a receipt cannot start a thread',
 				}
+			}
+			const existing = threadRow(sql, found.id)
+			if (existing) {
+				const thread = this.toDmThread(existing, input.uid)
+				if (thread) return { ok: true, thread, wake: [] }
 			}
 			root = found
 			kind = 'message'
@@ -3683,8 +3683,14 @@ export class CrewRoom extends Agent<Env, RoomStateType> {
 
 	// `run` is the conversation that hears the note, `memory` by default.
 	// Callers pass conversationOf, so a closed thread's notes go to `memory`.
+	// So does a favour's: it wakes only for its asker, and may never run
+	// again once the asker has its answer.
 	private adminChanged(agent: CrewKey, what: string, run: RunKey = MAIN_RUN) {
-		const conversation = run === MAIN_RUN ? null : run
+		const inThread = threadOfRun(run)
+		const favour =
+			inThread !== null &&
+			threadRow(this.sql.bind(this), inThread)?.kind === 'favour'
+		const conversation = run === MAIN_RUN || favour ? null : run
 		this.sql`
 			insert into admin_change (agent, what, at, conversation)
 			values (${agent}, ${what}, ${now()}, ${conversation})`
@@ -4770,8 +4776,9 @@ export class CrewRoom extends Agent<Env, RoomStateType> {
 		const sql = this.sql.bind(this)
 		const { timezone, briefAt } = this.state.weekly
 		const dm = threadOfRun(run)
+		const favour = dm !== null && threadRow(sql, dm)?.kind === 'favour'
 		const session =
-			briefAt && !placeOfRun(run) && !threadOfRun(run)
+			briefAt && !placeOfRun(run) && !favour
 				? sessionIn(sql, briefAt, dm)
 				: null
 		if (!session) {
@@ -4989,7 +4996,7 @@ export class CrewRoom extends Agent<Env, RoomStateType> {
 			this.sql`
 				update admin_change set conversation = null
 				where conversation = ${sharedRun(projectPlace(key))}`
-			this.sql`update dm_thread set project = null where project = ${key}`
+			this.sql`update thread set project = null where project = ${key}`
 			forgetProjectRituals(this.sql.bind(this), key)
 			this.push({ type: 'rituals' })
 			forgetProjectChecks(this.sql.bind(this), key)
@@ -6348,7 +6355,7 @@ export class CrewRoom extends Agent<Env, RoomStateType> {
 			this.sql`
 				select 1 from message
 				where author = ${agent} and receipt = 0 and at >= ${since}
-					and run = ${run}
+					and (run = ${run} or (run is null and ${run} = ${MAIN_RUN}))
 				limit 1`.length > 0
 		const decisions = this.sql<{
 			message_id: string

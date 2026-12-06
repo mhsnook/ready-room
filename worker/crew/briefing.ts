@@ -144,8 +144,8 @@ export type BriefingInput = {
 	}
 	// What the agent said lately in its other conversations (elsewhereText).
 	elsewhere: string | null
-	// For a run in a thread in the agent's room, that thread; for `memory`,
-	// the open threads, a line each (worker/crew/dm-threads.ts).
+	// For a run in a thread, that thread; for `memory`, the open threads, a
+	// line each (worker/crew/threads.ts).
 	threads?: string | null
 }
 
