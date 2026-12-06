@@ -47,13 +47,14 @@ import { plural } from '../../../shared/standards'
 import { focusQuery } from '@/lib/focus'
 import { AdminAvatar, AgentAvatar, ProjectAvatar } from './crew-parts'
 
-// Zero until the admin first opens the timeline: a room they have never
-// read shows no count, however much is in it.
-const unreadCount = (
+// A blue count is of things with something new: a room's own timeline is
+// one, and each open thread in it another. A timeline the admin has never
+// opened has nothing new, however much is in it.
+const timelineIsNew = (
 	messages: Array<CrewMessageType>,
 	seenAt: string | null,
 	myAuthor: string
-) => messages.filter((m) => isNewFor(m, seenAt, myAuthor)).length
+) => messages.some((m) => isNewFor(m, seenAt, myAuthor))
 
 const previewOf = (message: CrewMessageType, myAuthor: string) =>
 	`${message.author === myAuthor ? 'You' : message.authorName}: ${message.card?.title ?? (message.body || imagesNote(message.images.length))}`
@@ -304,7 +305,9 @@ function SharedRoomItem({
 			preview={
 				last ? previewOf(last, myAuthor) : 'Nobody has said anything yet'
 			}
-			unread={here ? 0 : unreadCount(messages, room?.seenAt ?? null, myAuthor)}
+			unread={
+				!here && timelineIsNew(messages, room?.seenAt ?? null, myAuthor) ? 1 : 0
+			}
 			note={parked ? 'parked' : undefined}
 			parked={parked}
 			cards={crewRoom?.openCards?.[place] ?? 0}
@@ -350,11 +353,10 @@ function AgentRoomItem({
 			unread={
 				here || !thread
 					? 0
-					: unreadCount(thread.messages, thread.seenAt, myAuthor) +
-						threadsInRoom(agent, thread, myAuthor).reduce(
-							(sum, row) => sum + row.unread,
-							0
-						)
+					: Number(timelineIsNew(thread.messages, thread.seenAt, myAuthor)) +
+						threadsInRoom(agent, thread, myAuthor).filter(
+							(row) => !row.closedAt && row.unread > 0
+						).length
 			}
 			cards={crewRoom?.openCards?.[placeOf(agent)] ?? 0}
 			open={open}
@@ -441,7 +443,11 @@ function CountPills({ unread, open }: { unread: number; open: number }) {
 			{unread > 0 && (
 				<span
 					className={cn(countPill, 'bg-chrome-accent text-chrome')}
-					title={`${unread} unread`}
+					title={plural(
+						unread,
+						'thing with something new',
+						'things with something new'
+					)}
 					data-testid="crew-sidebar-unread"
 				>
 					{unread}
