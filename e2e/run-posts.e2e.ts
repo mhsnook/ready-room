@@ -7,6 +7,7 @@ import {
 	eventually,
 	faux,
 	listen,
+	postInRoom,
 	postInShared,
 	request,
 	runs,
@@ -175,11 +176,14 @@ describe('a shared room', () => {
 	})
 })
 
+// The note of the latest favour asked of `helper`, wherever it was asked.
 const noteTo = (helper: RoomKey) =>
-	eventually(async () => {
-		const room = await agentRoom('command-1')
-		return room.messages.find((message) => message.thread?.with === helper)
-	})
+	eventually(
+		async () =>
+			(await threads()).threads.find(
+				(thread) => thread.kind === 'favour' && thread.agent === helper
+			)?.root
+	)
 
 describe('a favour', () => {
 	it('keeps its helper’s card in the favour, counts it in the asker’s room, and sends the answer back to the favour', async () => {
@@ -206,9 +210,21 @@ describe('a favour', () => {
 	})
 
 	it('is no message to start the admin’s thread from', async () => {
-		const note = await noteTo('product-2')
-		const started = await request('/crew/rooms/command-1/threads', {
-			body: { start: { from: 'message', messageId: note.id } },
+		await postInRoom(
+			'command-1',
+			faux('pass_note', {
+				to: handleOf('command-2'),
+				body: 'One number, please.',
+			})
+		)
+		const note = await noteTo('command-2')
+		expect(note.place).toBe('room:command-1')
+		const started = await request('/crew/threads', {
+			body: {
+				place: 'room:command-1',
+				agent: 'command-1',
+				start: { from: 'message', messageId: note.id },
+			},
 		})
 		expect(started.status).toBe(409)
 	})

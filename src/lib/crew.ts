@@ -997,16 +997,17 @@ export function useStartThread() {
 	const queryClient = useQueryClient()
 	return useMutation({
 		mutationFn: (input: {
-			room: RoomKey
+			place: PlaceType
+			agent: CrewKey
 			start: ThreadStartType
 			body: string
 			images: Array<DraftImage>
 		}) =>
 			sendWithImages(queryClient, input.images, async (images) =>
 				ThreadSchema.parse(
-					await adminFetch(`crew/rooms/${input.room}/threads`, {
+					await adminFetch('crew/threads', {
 						method: 'POST',
-						json: { start: input.start, body: input.body, images },
+						json: { ...input, images },
 					})
 				)
 			),

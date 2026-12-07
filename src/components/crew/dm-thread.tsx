@@ -18,7 +18,9 @@ import {
 	displayName,
 	projectOfPlace,
 	READY_ROOM,
+	placeOf,
 	threadPlace,
+	type SharedPlaceType,
 	type CrewKey,
 	type CrewMessageType,
 	type ThreadType,
@@ -118,7 +120,8 @@ export function StartThreadButton({
 				// which unmounts it before a mutate callback would run.
 				void start
 					.mutateAsync({
-						room,
+						place: placeOf(room),
+						agent: room,
 						start: { from: 'message', messageId: message.id },
 						body: '',
 						images: [],
@@ -134,21 +137,29 @@ export function StartThreadButton({
 	)
 }
 
-// "Take to a thread" on a message in a shared room: a thread in the chosen
-// agent's room, linked back to the message.
-export function TakeToThreadMenu({ message }: { message: CrewMessageType }) {
+// "Take to a thread" on a message in a shared room: a thread with the chosen
+// agent, which hangs off the message in that room.
+export function TakeToThreadMenu({
+	place,
+	message,
+}: {
+	place: SharedPlaceType
+	message: CrewMessageType
+}) {
 	const start = useStartThread()
-	const open = useOpenThread()
-	const take = (room: CrewKey) =>
+	const navigate = useNavigate()
+	const take = (agent: CrewKey) =>
 		void start
 			.mutateAsync({
-				room,
-				start: { from: 'project', messageId: message.id },
+				place,
+				agent,
+				start: { from: 'message', messageId: message.id },
 				body: '',
 				images: [],
 			})
 			.then(
-				(thread) => open(thread.agent, thread.root.id),
+				(thread) =>
+					void navigate({ to: '/threads', search: { thread: thread.root.id } }),
 				(error: Error) => toastError(error.message)
 			)
 	return (
@@ -162,7 +173,7 @@ export function TakeToThreadMenu({ message }: { message: CrewMessageType }) {
 				<MessageSquare className="size-3" /> Take to a thread
 			</DropdownMenuTrigger>
 			<DropdownMenuContent align="start">
-				<DropdownMenuLabel>A thread in whose room?</DropdownMenuLabel>
+				<DropdownMenuLabel>A thread with whom?</DropdownMenuLabel>
 				{activeCrew.map((key) => (
 					<DropdownMenuItem
 						key={key}

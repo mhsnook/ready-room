@@ -42,8 +42,7 @@ export function RefLink({
 		case 'thread':
 			return (
 				<Link
-					to="/room/$room"
-					params={{ room: target.room }}
+					to="/threads"
 					search={{ thread: target.root }}
 					className={refLinkClass}
 					data-testid="crew-thread-link"

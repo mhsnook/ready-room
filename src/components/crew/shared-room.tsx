@@ -77,7 +77,7 @@ export function SharedRoom({
 								runs={runs}
 								messageExtra={(message) =>
 									message.receipt ? null : (
-										<TakeToThreadMenu message={message} />
+										<TakeToThreadMenu place={place} message={message} />
 									)
 								}
 							/>

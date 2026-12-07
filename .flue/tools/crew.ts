@@ -194,7 +194,7 @@ export function crewTools(
 	const takeToThread = defineTool({
 		name: 'take_to_thread',
 		description:
-			"Take a message in this shared room to a thread in your own room, linked back to it, and carry on there in the thread's own conversation. Use it when the admin asks you to, or when the request plainly needs a long back-and-forth of its own. `messageId` defaults to the message that woke you; `body` is the thread's first message, a line on what the work is. The room gets a short line saying where the work went, so post nothing more about it here.",
+			"Take a message in this shared room to a thread of your own, which hangs off the message in this room, and carry on there in the thread's own conversation. Use it when the admin asks you to, or when the request plainly needs a long back-and-forth of its own. `messageId` defaults to the message that woke you; `body` is your first message in the thread, a line on what the work is. The room shows the thread under the message, so post nothing more about it here.",
 		input: v.object({
 			messageId: v.optional(v.pipe(Text, v.maxLength(40))),
 			body: v.pipe(Text, v.maxLength(2000)),
@@ -203,15 +203,18 @@ export function crewTools(
 		async run({ data, step }) {
 			const source = data.messageId ?? messageId
 			if (!source) throw new Error('Give the messageId to take.')
-			const { message } = await writeAndWake(step, data.body, async () =>
-				(await roomFor()).takeToThread({
-					agent,
-					messageId: source,
-					body: data.body,
-					run,
-				})
+			const { root } = await writeAndWake<Written & { root: string }>(
+				step,
+				data.body,
+				async () =>
+					(await roomFor()).takeToThread({
+						agent,
+						messageId: source,
+						body: data.body,
+						run,
+					})
 			)
-			return { output: { thread: message.id } }
+			return { output: { thread: root } }
 		},
 	})
 
@@ -497,7 +500,7 @@ Their answer comes back to you.`,
 	const passNote = defineTool({
 		name: 'pass_note',
 		description:
-			'Ask another officer for a small favour, such as one check or one number, with a note in your own room. Write their handle in `to`. They run as themselves and see only your note and the replies, not where you asked it or anything you have been told, so the note must stand alone: the situation in a few sentences, then the ask. Their reply reaches you as a <thread-reply>.',
+			'Ask another officer for a small favour, such as one check or one number, with a note where you are talking: this room or this thread. Write their handle in `to`. They run as themselves and see only your note and the replies, not where you asked it or anything you have been told, so the note must stand alone: the situation in a few sentences, then the ask. Their reply reaches you as a <thread-reply>.',
 		input: v.object({
 			to: v.picklist(crewKeys.map(handleOf)),
 			body: v.pipe(Text, v.maxLength(2000)),

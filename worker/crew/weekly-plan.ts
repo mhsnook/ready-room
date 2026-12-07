@@ -7,12 +7,11 @@ import {
 } from '../../shared/weekly-plan'
 import {
 	displayName,
-	dmThreadHref,
+	threadHref,
 	documentHref,
 	githubPrefix,
 	githubRef,
 	handleOf,
-	roomOf,
 	type DocumentType,
 	type GithubItemType,
 } from '../../shared/crew'
@@ -513,4 +512,4 @@ export const meetingLine = (input: {
 	plan: number
 	thread: string | null
 }) =>
-	`Weekly meeting with ${displayName(COACH)}: ${input.summary.trim()} [The weekly plan](${documentHref(input.plan)})${input.thread ? ` · [the meeting](${dmThreadHref(roomOf(COACH), input.thread)})` : ''}`
+	`Weekly meeting with ${displayName(COACH)}: ${input.summary.trim()} [The weekly plan](${documentHref(input.plan)})${input.thread ? ` · [the meeting](${threadHref(input.thread)})` : ''}`

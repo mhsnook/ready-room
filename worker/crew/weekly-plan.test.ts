@@ -498,7 +498,7 @@ describe("the meeting's section", () => {
 		expect(
 			meetingLine({ summary: ' Sunlo first. ', plan: 9, thread: 'root' })
 		).toBe(
-			'Weekly meeting with Cmdr Riker: Sunlo first. [The weekly plan](doc:9) · [the meeting](thread:command-1/root)'
+			'Weekly meeting with Cmdr Riker: Sunlo first. [The weekly plan](doc:9) · [the meeting](thread:root)'
 		)
 		expect(meetingLine({ summary: 'Short.', plan: 9, thread: null })).toBe(
 			'Weekly meeting with Cmdr Riker: Short. [The weekly plan](doc:9)'

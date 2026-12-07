@@ -11,7 +11,6 @@ import {
 	planPost,
 	takeSeed,
 	THREAD_REPLIES,
-	threadFrom,
 	threadRow,
 	shownThreadRows,
 	threadText,
@@ -112,7 +111,7 @@ describe('the thread store', () => {
 		expect(roots(openThreadRows(sql, 'product-2'))).toEqual(['b'])
 	})
 
-	it('closes a thread once, and finds the thread a message went to', () => {
+	it('closes a thread once', () => {
 		const sql = room()
 		insertThread(sql, thread('a', '2026-12-01T10:00:00Z'))
 		expect(closeThreadRow(sql, 'a', 'admin:u', '2026-12-02T10:00:00Z')).toBe(
@@ -122,8 +121,6 @@ describe('the thread store', () => {
 			false
 		)
 		expect(threadRow(sql, 'a')?.closed_at).toBe('2026-12-02T10:00:00Z')
-		expect(threadFrom(sql, 'product-2', 'src-a')?.root).toBe('a')
-		expect(threadFrom(sql, 'product-1', 'src-a')).toBeNull()
 	})
 
 	it('gives where the thread began to its first run only, and never to a favour', () => {
@@ -243,13 +240,14 @@ describe("a thread's briefing", () => {
 		const text = threadText({
 			thread: row,
 			root: message('a', 'Designs for the streak screen'),
+			room: 'your own room',
 			sourceRoom: 'the Sunlo room',
 			seed: [message('s', 'We need designs', { place: 'project:sunlo' })],
 			unread: { since: false, messages: [] },
 		})
 		expect(text).toContain('from a message in the Sunlo room')
 		expect(text).toContain('about the project `sunlo`')
-		expect(text).toContain('[this thread](thread:product-2/a)')
+		expect(text).toContain('[this thread](thread:a)')
 		expect(text).toContain('## Where you were')
 		expect(text).toContain('Ada: We need designs')
 		expect(text).toContain('## This thread, latest messages\n\n(nothing new)')
@@ -259,6 +257,7 @@ describe("a thread's briefing", () => {
 		const text = threadText({
 			thread: { ...row, kind: 'compose', project: null },
 			root: message('a', 'Plan the epic'),
+			room: 'the Ready Room',
 			sourceRoom: null,
 			seed: null,
 			unread: { since: true, messages: [message('r', 'And the second?')] },
@@ -281,6 +280,7 @@ describe("a thread's briefing", () => {
 					place: 'room:command-1',
 				}
 			),
+			room: 'your own room',
 			sourceRoom: null,
 			seed: null,
 			unread: { since: false, messages: [] },
@@ -300,8 +300,8 @@ describe("a thread's briefing", () => {
 		).toBe(
 			[
 				'## Your threads',
-				'The admin keeps these threads open with you in your own room. Each is a conversation of its own, and what is said there stays there.',
-				'- [Designs for the streak screen more](thread:product-2/a), since 2026-12-01 10:00 UTC, about `sunlo`',
+				'The admin keeps these threads open with you, each in the room it lives in. Each is a conversation of its own, and what is said there stays there.',
+				'- [Designs for the streak screen more](thread:a), since 2026-12-01 10:00 UTC, about `sunlo`',
 			].join('\n\n')
 		)
 		expect(openThreadsText([])).toBeNull()

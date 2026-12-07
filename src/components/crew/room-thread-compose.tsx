@@ -4,7 +4,7 @@ import { cn } from '@/lib/utils'
 import { Button } from '@/components/ui/button'
 import { ComposeBar } from '@/components/ui/compose-bar'
 import { toastError } from '@/components/ui/sonner'
-import { displayName, type RoomKey } from '../../../shared/crew'
+import { displayName, placeOf, type RoomKey } from '../../../shared/crew'
 import { COACH } from '../../../shared/weekly-plan'
 import { StartMeeting } from './meeting-banner'
 import { usePostToThread, useStartThread } from '@/lib/crew'
@@ -40,7 +40,13 @@ export function RoomThreadCompose({
 		}
 		if (threadMode) {
 			startThread.mutate(
-				{ room, start: { from: 'compose' }, body, images },
+				{
+					place: placeOf(room),
+					agent: room,
+					start: { from: 'compose' },
+					body,
+					images,
+				},
 				{
 					onSuccess: (thread) => {
 						setThreadMode(false)

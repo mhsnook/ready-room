@@ -1,11 +1,10 @@
 import { openingLines } from '../../shared/blocks'
 import {
-	dmThreadHref,
+	threadHref,
 	displayName,
 	isAdminAuthor,
 	isCrewKey,
 	isSharedPlace,
-	roomOf,
 	type CrewKey,
 	type CrewMessageType,
 	type PlaceType,
@@ -78,16 +77,6 @@ export const replyCount = (sql: Sql, root: string) =>
 
 export const closedSince = () =>
 	new Date(Date.now() - CLOSED_SHOWN_DAYS * 86_400_000).toISOString()
-
-// The thread a shared room's message was already taken to by this agent.
-export const threadFrom = (
-	sql: Sql,
-	agent: CrewKey,
-	source: string
-): ThreadRow | null =>
-	sql<ThreadRow>`
-		select * from thread where agent = ${agent} and source = ${source}`[0] ??
-	null
 
 // Every thread the app shows: every open one, those closed since
 // `closedSince`, and the closed ones in `keep` (by root), newest first.
@@ -182,7 +171,11 @@ export function planPost(input: {
 export function threadText(input: {
 	thread: ThreadRow
 	root: CrewMessageType
-	// The shared room's name, for a thread started from one.
+	// The room the thread lives in, in words: "your own room", or a shared
+	// room's name.
+	room: string
+	// The shared room's name, for a thread from before threads lived in
+	// shared rooms, which quoted a message there.
 	sourceRoom: string | null
 	// Only on the thread's first run: the messages up to where it began.
 	seed: Array<CrewMessageType> | null
@@ -209,16 +202,16 @@ export function threadText(input: {
 		thread.kind === 'project'
 			? ` from a message in ${input.sourceRoom ?? 'a shared room'}`
 			: thread.kind === 'message'
-				? ' from a message in your own room'
+				? ' from a message there'
 				: thread.kind === 'meeting'
 					? ' for the weekly meeting'
 					: ''
+	const opener = thread.started_by === thread.agent ? 'you' : 'the admin'
 	const about = thread.project
 		? ` It is about the project \`${thread.project}\`; the GitHub and database tools default to it.`
 		: ''
-	const room = roomOf(thread.agent)
 	const sections = [
-		`## This thread\n\nThis conversation is a thread in your own room, which the admin opened${origin} on ${stamp(thread.at)}.${about} It is a conversation of its own: you see only this thread here, with your memory, to-dos and charter, and not your room's timeline. Its link is [this thread](${dmThreadHref(room, thread.root)}).\n\nIts first message:\n${timelineText([root])}`,
+		`## This thread\n\nThis conversation is a thread in ${input.room}, which ${opener} opened${origin} on ${stamp(thread.at)}.${about} It is a conversation of its own: you see only this thread here, with your memory, to-dos and charter, and not the room's timeline. Its link is [this thread](${threadHref(thread.root)}).\n\nIts first message:\n${timelineText([root])}`,
 	]
 	if (input.seed?.length) {
 		sections.push(
@@ -237,11 +230,11 @@ export function openThreadsText(
 	if (!threads.length) return null
 	return [
 		'## Your threads',
-		'The admin keeps these threads open with you in your own room. Each is a conversation of its own, and what is said there stays there.',
+		'The admin keeps these threads open with you, each in the room it lives in. Each is a conversation of its own, and what is said there stays there.',
 		threads
 			.map(
 				({ row, root }) =>
-					`- [${threadTitle(root)}](${dmThreadHref(roomOf(row.agent), row.root)}), since ${stamp(row.at)}${row.project ? `, about \`${row.project}\`` : ''}`
+					`- [${threadTitle(root)}](${threadHref(row.root)}), since ${stamp(row.at)}${row.project ? `, about \`${row.project}\`` : ''}`
 			)
 			.join('\n'),
 	].join('\n\n')
