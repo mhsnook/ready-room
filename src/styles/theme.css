@@ -24,34 +24,46 @@
 
 /* The shade curve, dark mode only. It maps a shade's OKLab lightness l to
    page + span * ((1 - l)^curve - 0.02^curve),  so l 0.98 (graphite-50)
-   lands on --dark-page and l 0.2 on --dark-ink; a curve below 1 spaces the
-   pale shades further apart once they are dark. Chroma, a and b together,
-   is scaled from --dark-chroma-deep (l 0) to --dark-chroma-pale (l 1) and
-   capped near black and white to stay inside sRGB. Tune the --dark-*
-   numbers; the rest follows from them. */
-.dark {
-	--dark-page: 0.3;
-	--dark-ink: 0.96;
-	--dark-curve: 0.6;
-	--dark-chroma-pale: 2.4;
-	--dark-chroma-deep: 0.8;
+   lands on --dark-page and l 0.2 (graphite-950) on --dark-ink; a curve
+   below 1 spaces the pale shades further apart once they are dark. Chroma,
+   a and b together, is scaled from --dark-chroma-deep (l 0) to
+   --dark-chroma-pale (l 1), capped near black and white and at 0.14 so it
+   leaves sRGB no further than Tailwind's light palettes do. Tune the
+   --dark-* numbers; the rest follows from them.
 
-	--dark-span: calc(
-		(var(--dark-ink) - var(--dark-page)) /
-			(pow(0.8, var(--dark-curve)) - pow(0.02, var(--dark-curve)))
-	);
-	--shade-l: calc(
-		var(--dark-page) + var(--dark-span) *
-			(pow(1 - l, var(--dark-curve)) - pow(0.02, var(--dark-curve)))
-	);
-	--shade-k: min(
-		var(--dark-chroma-deep) +
-			(var(--dark-chroma-pale) - var(--dark-chroma-deep)) * pow(l, 4),
-		var(--shade-l) * 0.35 / hypot(a, b),
-		(1 - var(--shade-l)) * 0.55 / hypot(a, b)
-	);
-	--shade-a: calc(a * var(--shade-k));
-	--shade-b: calc(b * var(--shade-k));
+   Everything dark mode computes sits inside @supports, so a browser
+   without relative colours shows light mode in both. */
+@supports (color: oklab(from red calc(pow(l, 1) / hypot(a, 1)) a b)) {
+	.dark {
+		--dark-page: 0.3;
+		--dark-ink: 0.96;
+		--dark-curve: 0.6;
+		--dark-chroma-pale: 2.4;
+		--dark-chroma-deep: 0.8;
+		--dark-paper-raise: 0.03;
+
+		--dark-span: calc(
+			(var(--dark-ink) - var(--dark-page)) /
+				(pow(0.8, var(--dark-curve)) - pow(0.02, var(--dark-curve)))
+		);
+		--shade-l: min(
+			1,
+			var(--dark-page) + var(--dark-span) *
+				(pow(1 - l, var(--dark-curve)) - pow(0.02, var(--dark-curve)))
+		);
+		--shade-k: max(
+			0,
+			min(
+				var(--dark-chroma-deep) +
+					(var(--dark-chroma-pale) - var(--dark-chroma-deep)) * pow(l, 4),
+				var(--shade-l) * 0.35 / hypot(a, b),
+				(1 - var(--shade-l)) * 0.55 / hypot(a, b),
+				0.14 / hypot(a, b)
+			)
+		);
+		--shade-a: calc(a * var(--shade-k));
+		--shade-b: calc(b * var(--shade-k));
+	}
 }
 
 @theme {
@@ -103,74 +115,76 @@
    A shade cannot be computed from its own variable, which in .dark would
    refer to itself, so the light value is written again here. The light
    mode never goes through the curve, so it renders exactly as written. */
-.dark {
-	--color-graphite-50: oklab(
-		from #f7f9fa var(--shade-l) var(--shade-a) var(--shade-b)
-	);
-	--color-graphite-100: oklab(
-		from #eef1f4 var(--shade-l) var(--shade-a) var(--shade-b)
-	);
-	--color-graphite-200: oklab(
-		from #d3dae1 var(--shade-l) var(--shade-a) var(--shade-b)
-	);
-	--color-graphite-300: oklab(
-		from #b6c0ca var(--shade-l) var(--shade-a) var(--shade-b)
-	);
-	--color-graphite-400: oklab(
-		from #97a2ae var(--shade-l) var(--shade-a) var(--shade-b)
-	);
-	--color-graphite-500: oklab(
-		from #7c8792 var(--shade-l) var(--shade-a) var(--shade-b)
-	);
-	--color-graphite-600: oklab(
-		from #5c6773 var(--shade-l) var(--shade-a) var(--shade-b)
-	);
-	--color-graphite-700: oklab(
-		from #3a424c var(--shade-l) var(--shade-a) var(--shade-b)
-	);
-	--color-graphite-800: oklab(
-		from #2b3139 var(--shade-l) var(--shade-a) var(--shade-b)
-	);
-	--color-graphite-900: oklab(
-		from #1b2129 var(--shade-l) var(--shade-a) var(--shade-b)
-	);
-	--color-graphite-950: oklab(
-		from #12161b var(--shade-l) var(--shade-a) var(--shade-b)
-	);
+@supports (color: oklab(from red calc(pow(l, 1) / hypot(a, 1)) a b)) {
+	.dark {
+		--color-graphite-50: oklab(
+			from #f7f9fa var(--shade-l) var(--shade-a) var(--shade-b)
+		);
+		--color-graphite-100: oklab(
+			from #eef1f4 var(--shade-l) var(--shade-a) var(--shade-b)
+		);
+		--color-graphite-200: oklab(
+			from #d3dae1 var(--shade-l) var(--shade-a) var(--shade-b)
+		);
+		--color-graphite-300: oklab(
+			from #b6c0ca var(--shade-l) var(--shade-a) var(--shade-b)
+		);
+		--color-graphite-400: oklab(
+			from #97a2ae var(--shade-l) var(--shade-a) var(--shade-b)
+		);
+		--color-graphite-500: oklab(
+			from #7c8792 var(--shade-l) var(--shade-a) var(--shade-b)
+		);
+		--color-graphite-600: oklab(
+			from #5c6773 var(--shade-l) var(--shade-a) var(--shade-b)
+		);
+		--color-graphite-700: oklab(
+			from #3a424c var(--shade-l) var(--shade-a) var(--shade-b)
+		);
+		--color-graphite-800: oklab(
+			from #2b3139 var(--shade-l) var(--shade-a) var(--shade-b)
+		);
+		--color-graphite-900: oklab(
+			from #1b2129 var(--shade-l) var(--shade-a) var(--shade-b)
+		);
+		--color-graphite-950: oklab(
+			from #12161b var(--shade-l) var(--shade-a) var(--shade-b)
+		);
 
-	--color-azure-50: oklab(
-		from #eef6fd var(--shade-l) var(--shade-a) var(--shade-b)
-	);
-	--color-azure-100: oklab(
-		from #dcecfb var(--shade-l) var(--shade-a) var(--shade-b)
-	);
-	--color-azure-200: oklab(
-		from #bcdcf8 var(--shade-l) var(--shade-a) var(--shade-b)
-	);
-	--color-azure-300: oklab(
-		from #8cc8ff var(--shade-l) var(--shade-a) var(--shade-b)
-	);
-	--color-azure-400: oklab(
-		from #5da9e9 var(--shade-l) var(--shade-a) var(--shade-b)
-	);
-	--color-azure-500: oklab(
-		from #3a8bd0 var(--shade-l) var(--shade-a) var(--shade-b)
-	);
-	--color-azure-600: oklab(
-		from #2a74b5 var(--shade-l) var(--shade-a) var(--shade-b)
-	);
-	--color-azure-700: oklab(
-		from #1f5f99 var(--shade-l) var(--shade-a) var(--shade-b)
-	);
-	--color-azure-800: oklab(
-		from #1d4f80 var(--shade-l) var(--shade-a) var(--shade-b)
-	);
-	--color-azure-900: oklab(
-		from #183e63 var(--shade-l) var(--shade-a) var(--shade-b)
-	);
-	--color-azure-950: oklab(
-		from #0f2742 var(--shade-l) var(--shade-a) var(--shade-b)
-	);
+		--color-azure-50: oklab(
+			from #eef6fd var(--shade-l) var(--shade-a) var(--shade-b)
+		);
+		--color-azure-100: oklab(
+			from #dcecfb var(--shade-l) var(--shade-a) var(--shade-b)
+		);
+		--color-azure-200: oklab(
+			from #bcdcf8 var(--shade-l) var(--shade-a) var(--shade-b)
+		);
+		--color-azure-300: oklab(
+			from #8cc8ff var(--shade-l) var(--shade-a) var(--shade-b)
+		);
+		--color-azure-400: oklab(
+			from #5da9e9 var(--shade-l) var(--shade-a) var(--shade-b)
+		);
+		--color-azure-500: oklab(
+			from #3a8bd0 var(--shade-l) var(--shade-a) var(--shade-b)
+		);
+		--color-azure-600: oklab(
+			from #2a74b5 var(--shade-l) var(--shade-a) var(--shade-b)
+		);
+		--color-azure-700: oklab(
+			from #1f5f99 var(--shade-l) var(--shade-a) var(--shade-b)
+		);
+		--color-azure-800: oklab(
+			from #1d4f80 var(--shade-l) var(--shade-a) var(--shade-b)
+		);
+		--color-azure-900: oklab(
+			from #183e63 var(--shade-l) var(--shade-a) var(--shade-b)
+		);
+		--color-azure-950: oklab(
+			from #0f2742 var(--shade-l) var(--shade-a) var(--shade-b)
+		);
+	}
 }
 
 :root {
@@ -187,16 +201,20 @@
 	--waiting-foreground: #6b4100;
 }
 
-.dark {
-	color-scheme: dark;
-	/* Paper sits above the page and its panels in both modes, so in dark it
-	   is lighter than graphite-100 where the curve would make white the
-	   darkest surface of all. */
-	--paper: oklab(from var(--color-graphite-100) calc(l + 0.02) a b);
-	--waiting: oklab(from #fbecd2 var(--shade-l) var(--shade-a) var(--shade-b));
-	--waiting-foreground: oklab(
-		from #6b4100 var(--shade-l) var(--shade-a) var(--shade-b)
-	);
+@supports (color: oklab(from red calc(pow(l, 1) / hypot(a, 1)) a b)) {
+	.dark {
+		color-scheme: dark;
+		/* Paper sits above the page and its panels in both modes, so in dark it
+		   is lighter than graphite-100 where the curve would make white the
+		   darkest surface of all. */
+		--paper: oklab(
+			from var(--color-graphite-100) calc(l + var(--dark-paper-raise)) a b
+		);
+		--waiting: oklab(from #fbecd2 var(--shade-l) var(--shade-a) var(--shade-b));
+		--waiting-foreground: oklab(
+			from #6b4100 var(--shade-l) var(--shade-a) var(--shade-b)
+		);
+	}
 }
 
 @theme inline {

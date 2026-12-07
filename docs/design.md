@@ -25,13 +25,14 @@ The Ready Room app's design language, as set on Dec 3, 2026, when the Captain mo
 
 Every colour above is a light-mode value, and dark mode computes its own from it (`src/styles/theme.css`). Each palette shade, the app's graphite and azure and every Tailwind palette, goes through one curve in OKLab: the light shades become dark surfaces and the dark shades become light text. Components write light-mode classes such as `bg-neutral-50` or `text-primary-700`, and `dark:` variants are for a dark mode that wants a different idea, not the other end of the scale.
 
-- Lightness: the General column (L 0.98 in light) lands at L 0.30 in dark, above the chrome's 0.24, and ink (L 0.2) lands at 0.96. The curve's exponent of 0.6 spaces the pale shades further apart once they are dark, since a step in lightness shows less near black. The General column, the page and its panels, borders and secondary text come out at about L 0.30, 0.35, 0.45 and 0.77.
-- Chroma: pale shades gain colour as they turn into dark fills, so a blue fill stays blue; deep shades lose some as they turn into light text, so it does not glare. Both are capped by what sRGB can show near black and near white.
-- The constants are `--dark-page`, `--dark-ink`, `--dark-curve`, `--dark-chroma-pale` and `--dark-chroma-deep`, together in `.dark` in `theme.css`. A lower curve lifts secondary text and darkens borders.
+- Lightness: the General column (L 0.98 in light) lands at L 0.30 in dark, above the chrome's 0.24, and graphite-950 (L 0.2) lands at 0.96, with ink (graphite-900) at 0.93. The curve's exponent of 0.6 spaces the pale shades further apart once they are dark, since a step in lightness shows less near black. The General column, the page and its panels, borders and secondary text come out at about L 0.30, 0.35, 0.45 and 0.77.
+- Chroma: pale shades gain colour as they turn into dark fills, so a blue fill stays blue; deep shades lose some as they turn into light text, so it does not glare. Chroma is capped near black and white and at 0.14, so dark mode leaves sRGB no further than Tailwind's light palettes already do; a P3 display shows the rest.
+- The constants are `--dark-page`, `--dark-ink`, `--dark-curve`, `--dark-chroma-pale`, `--dark-chroma-deep` and `--dark-paper-raise`, together in `.dark` in `theme.css`. A lower curve lifts secondary text and darkens borders.
 - Fixed in both modes: the chrome, the tints, and the dot for cards waiting on you on the chrome (`chrome-waiting`). Letters on a tint use `tint-foreground`.
-- `paper` (cards, the thread column, text on a filled button) is white in light and sits a step above the page and panels in dark, which the curve alone would put below them.
+- `paper` (cards, the thread column, text on a filled button) is white in light and sits `--dark-paper-raise` above the page and panels in dark, which the curve alone would put below them.
+- A shade's dark value starts from a copy of its light value, since a variable cannot refer to itself; `src/styles/theme.test.ts` fails when a copy no longer matches `@theme` or the installed Tailwind.
 - Amber stays the "Waiting on you" colour in both modes: a dark amber chip with light amber text in dark.
-- It needs relative colour syntax, `pow()` and `hypot()`: Chrome and Edge 125, Firefox 128, Safari 18. An older browser shows light mode as it is and gets no palette colours in dark mode.
+- It needs relative colour syntax, `pow()` and `hypot()`: Chrome and Edge 125, Firefox 128, Safari 18. Dark mode sits inside `@supports`, so an older browser shows light mode in both.
 
 ## Components
 
