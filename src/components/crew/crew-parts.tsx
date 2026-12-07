@@ -52,7 +52,7 @@ function LetterAvatar({
 		<span
 			aria-hidden
 			className={cn(
-				'text-graphite-900/75 grid shrink-0 place-items-center rounded font-semibold select-none',
+				'text-tint-foreground/75 grid shrink-0 place-items-center rounded font-semibold select-none',
 				size === 'xs' && 'size-3.5 rounded-[3px] text-[8px]',
 				size === 'sm' && 'size-5 text-[10px]',
 				size === 'md' && 'text-meta size-8',

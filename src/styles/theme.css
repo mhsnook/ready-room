@@ -1,56 +1,141 @@
 /* theme.css — the app's colours. The design is docs/design.md.
  *
- * Two palettes are the app's own, defined as ordinary Tailwind palettes:
- * `graphite`, the blue-grey of the page and its text, and `azure`, the blue.
- * The design's colours sit on their shades (page graphite-100, borders
- * graphite-200, secondary text graphite-600, ink graphite-900; fills
- * azure-100, links and the primary button azure-700, text on a fill
- * azure-800, the light blue on the chrome azure-300).
+ * Two palettes are the app's own: `graphite`, the blue-grey of the page and
+ * its text, and `azure`, the blue. The design's colours sit on their shades
+ * (page graphite-50, panels graphite-100, borders graphite-200, secondary
+ * text graphite-600, ink graphite-900; fills azure-100, links and the
+ * primary button azure-700, text on a fill azure-800). Tailwind's own
+ * palettes are in palettes.css.
+ *
+ * Every shade is written once, as its light-mode colour, and dark mode
+ * derives its dark colour with the shade curve below. Components write
+ * light-mode classes (`bg-graphite-50`, `text-azure-700`) and need no
+ * `dark:` variants.
  *
  * Each semantic palette is an alias for one palette: `neutral` is graphite,
  * `primary` is azure, `success`, `warning`, `danger` and `info` are
- * Tailwind's green, amber, red and blue. Components write the semantic
- * names, so `bg-primary-100` is `bg-azure-100`.
+ * Tailwind's green, amber, red and blue.
  *
- * In dark mode the semantic shade scale flips: 50 and 950 swap, 100 and
- * 900 swap, and so on down to 500, which mirrors itself. A shade number
- * therefore means "this much contrast against the page", so
- * `bg-primary-100` is a subtle surface and `text-primary-800` is strong
- * text in both modes, with no `dark:` variants. The palettes underneath
- * (`graphite-*`, `azure-*`, Tailwind's own) never flip.
- *
- * The chrome (the sidebar, and later the tab strip) is dark in both modes,
- * so its colours are fixed `chrome-*` tokens and not semantic shades. The
- * tints are the crew's avatars and the projects' favicons; they do not
- * flip either.
- *
- * `paper` and `ink` are the achromatic pair, defined below.
+ * The chrome (the sidebar and the tab strip) is dark in both modes, so its
+ * colours are fixed `chrome-*` tokens that skip the curve. So are the tints,
+ * the crew's avatars and the projects' favicons.
  */
 
-@theme {
-	--color-graphite-50: #f7f9fa;
-	--color-graphite-100: #eef1f4;
-	--color-graphite-200: #d3dae1;
-	--color-graphite-300: #b6c0ca;
-	--color-graphite-400: #97a2ae;
-	--color-graphite-500: #7c8792;
-	--color-graphite-600: #5c6773;
-	--color-graphite-700: #3a424c;
-	--color-graphite-800: #2b3139;
-	--color-graphite-900: #1b2129;
-	--color-graphite-950: #12161b;
+@import './palettes.css';
 
-	--color-azure-50: #eef6fd;
-	--color-azure-100: #dcecfb;
-	--color-azure-200: #bcdcf8;
-	--color-azure-300: #8cc8ff;
-	--color-azure-400: #5da9e9;
-	--color-azure-500: #3a8bd0;
-	--color-azure-600: #2a74b5;
-	--color-azure-700: #1f5f99;
-	--color-azure-800: #1d4f80;
-	--color-azure-900: #183e63;
-	--color-azure-950: #0f2742;
+/* The shade curve. In light mode it hands each colour back unchanged. In
+   dark mode it maps a shade's lightness l to
+     page + span * ((1 - l)^curve - 0.02^curve)
+   so a light-mode surface at l 0.98 lands on --dark-page and a light-mode
+   ink at l 0.2 lands on --dark-ink. A curve below 1 spreads the light end
+   of the scale further apart once it is dark, because a step in lightness
+   shows less near black than near white. Chroma grows for the pale shades,
+   which turn into dark fills and would go grey, and shrinks for the deep
+   ones, which turn into light text and would glare; both are capped by
+   how much colour sRGB holds near black and near white. Tune the dark-*
+   numbers; the rest follows. */
+:root {
+	--shade-l: l;
+	--shade-c: c;
+}
+
+.dark {
+	--dark-page: 0.3;
+	--dark-ink: 0.96;
+	--dark-curve: 0.6;
+	--dark-chroma-pale: 2.4;
+	--dark-chroma-deep: 0.8;
+
+	--dark-span: calc(
+		(var(--dark-ink) - var(--dark-page)) /
+			(pow(0.8, var(--dark-curve)) - pow(0.02, var(--dark-curve)))
+	);
+	--shade-l: calc(
+		var(--dark-page) + var(--dark-span) *
+			(pow(1 - l, var(--dark-curve)) - pow(0.02, var(--dark-curve)))
+	);
+	--shade-c: min(
+		c *
+			(
+				var(--dark-chroma-deep) +
+					(var(--dark-chroma-pale) - var(--dark-chroma-deep)) * pow(l, 4)
+			),
+		var(--shade-l) * 0.35,
+		(1 - var(--shade-l)) * 0.55
+	);
+}
+
+/* The origins are oklch, not hex: Chromium drops the hue of an sRGB origin
+   whose chroma is under about 0.02 and treats it as 0, so a hex graphite
+   comes out pink. Each line keeps its design hex beside it. */
+@theme {
+	--color-graphite-50: oklch(
+		from oklch(98.08831% 0.0025181 228.7836) var(--shade-l) var(--shade-c) h
+	); /* #f7f9fa */
+	--color-graphite-100: oklch(
+		from oklch(95.67174% 0.0051555 247.8779) var(--shade-l) var(--shade-c) h
+	); /* #eef1f4 */
+	--color-graphite-200: oklch(
+		from oklch(88.50565% 0.0122663 247.9656) var(--shade-l) var(--shade-c) h
+	); /* #d3dae1 */
+	--color-graphite-300: oklch(
+		from oklch(80.30755% 0.0179512 248.0517) var(--shade-l) var(--shade-c) h
+	); /* #b6c0ca */
+	--color-graphite-400: oklch(
+		from oklch(70.73241% 0.0215482 250.4619) var(--shade-l) var(--shade-c) h
+	); /* #97a2ae */
+	--color-graphite-500: oklch(
+		from oklch(61.80742% 0.0210704 248.1686) var(--shade-l) var(--shade-c) h
+	); /* #7c8792 */
+	--color-graphite-600: oklch(
+		from oklch(50.87496% 0.0233903 250.5850) var(--shade-l) var(--shade-c) h
+	); /* #5c6773 */
+	--color-graphite-700: oklch(
+		from oklch(37.57145% 0.0201820 254.0820) var(--shade-l) var(--shade-c) h
+	); /* #3a424c */
+	--color-graphite-800: oklch(
+		from oklch(31.07005% 0.0166489 255.6442) var(--shade-l) var(--shade-c) h
+	); /* #2b3139 */
+	--color-graphite-900: oklch(
+		from oklch(24.53756% 0.0176651 255.6901) var(--shade-l) var(--shade-c) h
+	); /* #1b2129 */
+	--color-graphite-950: oklch(
+		from oklch(19.82637% 0.0118396 254.1076) var(--shade-l) var(--shade-c) h
+	); /* #12161b */
+
+	--color-azure-50: oklch(
+		from oklch(96.91544% 0.0126808 244.2519) var(--shade-l) var(--shade-c) h
+	); /* #eef6fd */
+	--color-azure-100: oklch(
+		from oklch(93.56756% 0.0265762 246.3492) var(--shade-l) var(--shade-c) h
+	); /* #dcecfb */
+	--color-azure-200: oklch(
+		from oklch(88.02952% 0.0515882 244.8296) var(--shade-l) var(--shade-c) h
+	); /* #bcdcf8 */
+	--color-azure-300: oklch(
+		from oklch(81.23784% 0.0997170 246.9981) var(--shade-l) var(--shade-c) h
+	); /* #8cc8ff */
+	--color-azure-400: oklch(
+		from oklch(71.25817% 0.1207395 245.9935) var(--shade-l) var(--shade-c) h
+	); /* #5da9e9 */
+	--color-azure-500: oklch(
+		from oklch(61.90423% 0.1307193 247.6249) var(--shade-l) var(--shade-c) h
+	); /* #3a8bd0 */
+	--color-azure-600: oklch(
+		from oklch(54.54936% 0.1245473 248.8777) var(--shade-l) var(--shade-c) h
+	); /* #2a74b5 */
+	--color-azure-700: oklch(
+		from oklch(47.53871% 0.1133791 249.8324) var(--shade-l) var(--shade-c) h
+	); /* #1f5f99 */
+	--color-azure-800: oklch(
+		from oklch(41.98475% 0.0976070 250.9679) var(--shade-l) var(--shade-c) h
+	); /* #1d4f80 */
+	--color-azure-900: oklch(
+		from oklch(35.63312% 0.0775647 250.4125) var(--shade-l) var(--shade-c) h
+	); /* #183e63 */
+	--color-azure-950: oklch(
+		from oklch(26.90606% 0.0588270 253.1471) var(--shade-l) var(--shade-c) h
+	); /* #0f2742 */
 
 	--color-chrome: #1b1f24;
 	--color-chrome-active: #2b3139;
@@ -58,6 +143,7 @@
 	--color-chrome-foreground: #c4ccd5;
 	--color-chrome-muted: #7c8792;
 	--color-chrome-accent: #8cc8ff;
+	--color-chrome-waiting: oklch(92.4% 0.12 95.746);
 
 	--color-tint-gold: #f4b740;
 	--color-tint-wheat: #e0b878;
@@ -68,101 +154,33 @@
 	--color-tint-coral: #f2a58e;
 	--color-tint-moss: #bcd88f;
 	--color-tint-idle: #3a424c;
+	--color-tint-foreground: #1b2129;
 }
 
 :root {
 	color-scheme: light;
 
-	/* `paper` is a raised surface and `ink` a mark on it; both follow the
-	   mode, which `white` and `black` do not. Use `text-paper` on a filled
-	   surface: `bg-primary-700` flips to a light shade in dark mode, so
+	/* `paper` is a raised surface and `ink` a mark on it. Use `text-paper` on
+	   a filled surface: `bg-primary-700` is a light blue in dark mode, so
 	   `text-white` on it would be unreadable. */
 	--paper: var(--color-white);
 	--ink: var(--color-graphite-900);
 
 	/* "Waiting on you", and nothing else. */
-	--waiting: #fbecd2;
-	--waiting-foreground: #6b4100;
+	--waiting: oklch(
+		from oklch(94.82410% 0.0378595 81.5125) var(--shade-l) var(--shade-c) h
+	); /* #fbecd2 */
+	--waiting-foreground: oklch(
+		from oklch(41.52658% 0.0905654 68.9352) var(--shade-l) var(--shade-c) h
+	); /* #6b4100 */
 }
 
 .dark {
 	color-scheme: dark;
-	--paper: var(--color-graphite-800);
-	--ink: var(--color-white);
-	--waiting: #4a3410;
-	--waiting-foreground: #f6d9a8;
-
-	--color-neutral-50: var(--color-graphite-950);
-	--color-neutral-100: var(--color-graphite-900);
-	--color-neutral-200: var(--color-graphite-800);
-	--color-neutral-300: var(--color-graphite-700);
-	--color-neutral-400: var(--color-graphite-600);
-	--color-neutral-500: var(--color-graphite-500);
-	--color-neutral-600: var(--color-graphite-400);
-	--color-neutral-700: var(--color-graphite-300);
-	--color-neutral-800: var(--color-graphite-200);
-	--color-neutral-900: var(--color-graphite-100);
-	--color-neutral-950: var(--color-graphite-50);
-
-	--color-primary-50: var(--color-azure-950);
-	--color-primary-100: var(--color-azure-900);
-	--color-primary-200: var(--color-azure-800);
-	--color-primary-300: var(--color-azure-700);
-	--color-primary-400: var(--color-azure-600);
-	--color-primary-500: var(--color-azure-500);
-	--color-primary-600: var(--color-azure-400);
-	--color-primary-700: var(--color-azure-300);
-	--color-primary-800: var(--color-azure-200);
-	--color-primary-900: var(--color-azure-100);
-	--color-primary-950: var(--color-azure-50);
-
-	--color-success-50: var(--color-green-950);
-	--color-success-100: var(--color-green-900);
-	--color-success-200: var(--color-green-800);
-	--color-success-300: var(--color-green-700);
-	--color-success-400: var(--color-green-600);
-	--color-success-500: var(--color-green-500);
-	--color-success-600: var(--color-green-400);
-	--color-success-700: var(--color-green-300);
-	--color-success-800: var(--color-green-200);
-	--color-success-900: var(--color-green-100);
-	--color-success-950: var(--color-green-50);
-
-	--color-warning-50: var(--color-amber-950);
-	--color-warning-100: var(--color-amber-900);
-	--color-warning-200: var(--color-amber-800);
-	--color-warning-300: var(--color-amber-700);
-	--color-warning-400: var(--color-amber-600);
-	--color-warning-500: var(--color-amber-500);
-	--color-warning-600: var(--color-amber-400);
-	--color-warning-700: var(--color-amber-300);
-	--color-warning-800: var(--color-amber-200);
-	--color-warning-900: var(--color-amber-100);
-	--color-warning-950: var(--color-amber-50);
-
-	--color-danger-50: var(--color-red-950);
-	--color-danger-100: var(--color-red-900);
-	--color-danger-200: var(--color-red-800);
-	--color-danger-300: var(--color-red-700);
-	--color-danger-400: var(--color-red-600);
-	--color-danger-500: var(--color-red-500);
-	--color-danger-600: var(--color-red-400);
-	--color-danger-700: var(--color-red-300);
-	--color-danger-800: var(--color-red-200);
-	--color-danger-900: var(--color-red-100);
-	--color-danger-950: var(--color-red-50);
-
-	--color-info-50: var(--color-blue-950);
-	--color-info-100: var(--color-blue-900);
-	--color-info-200: var(--color-blue-800);
-	--color-info-300: var(--color-blue-700);
-	--color-info-400: var(--color-blue-600);
-	--color-info-500: var(--color-blue-500);
-	--color-info-600: var(--color-blue-400);
-	--color-info-700: var(--color-blue-300);
-	--color-info-800: var(--color-blue-200);
-	--color-info-900: var(--color-blue-100);
-	--color-info-950: var(--color-blue-50);
+	/* Paper sits above the page and its panels in both modes, so in dark it
+	   is lighter than graphite-100 where the curve would make white the
+	   darkest surface of all. */
+	--paper: oklch(from var(--color-graphite-100) calc(l + 0.02) c h);
 }
 
 @theme inline {
@@ -172,7 +190,7 @@
 	--color-waiting-foreground: var(--waiting-foreground);
 }
 
-/* The semantic palettes. Plain aliases, flipped in `.dark` above. */
+/* The semantic palettes: plain aliases. */
 @theme {
 	--color-neutral-50: var(--color-graphite-50);
 	--color-neutral-100: var(--color-graphite-100);

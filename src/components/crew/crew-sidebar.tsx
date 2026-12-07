@@ -427,7 +427,7 @@ function SidebarItem({
 				)}
 				{cards > 0 && (
 					<span
-						className="size-2 shrink-0 rounded-full bg-amber-200"
+						className="bg-chrome-waiting size-2 shrink-0 rounded-full"
 						title={`${plural(cards, 'card waits', 'cards wait')} on you`}
 						data-testid="crew-sidebar-cards"
 					/>
