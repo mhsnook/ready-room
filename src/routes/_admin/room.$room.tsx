@@ -20,7 +20,8 @@ import {
 	markSeen,
 	painterStylesQuery,
 	roomQuery,
-	threadQuery,
+	agentRoomQuery,
+	threadsQuery,
 	workspaceQuery,
 } from '@/lib/crew'
 import { threadsInRoom } from '@/lib/open-threads'
@@ -55,7 +56,8 @@ export const Route = createFileRoute('/_admin/room/$room')({
 	},
 	loader: ({ context, params }) =>
 		Promise.all([
-			context.queryClient.ensureQueryData(threadQuery(params.room)),
+			context.queryClient.ensureQueryData(agentRoomQuery(params.room)),
+			context.queryClient.ensureQueryData(threadsQuery()),
 			context.queryClient.ensureQueryData(roomQuery()),
 			context.queryClient.ensureQueryData(charterQuery(params.room)),
 			...(params.room === 'command-1'
@@ -84,7 +86,8 @@ function SubjectRoomPage() {
 // card.
 function SubjectRoom({ room }: { room: RoomKey }) {
 	const { me } = Route.useRouteContext()
-	const { data: thread } = useSuspenseQuery(threadQuery(room))
+	const { data: thread } = useSuspenseQuery(agentRoomQuery(room))
+	const { data: threadList } = useSuspenseQuery(threadsQuery())
 	const { data: crewRoom } = useSuspenseQuery(roomQuery())
 	const [newSince] = useState(thread.seenAt)
 	const details = useDetailsPanel()
@@ -92,18 +95,18 @@ function SubjectRoom({ room }: { room: RoomKey }) {
 	const openThreadIn = useOpenThread()
 	const [listOpen, setListOpen] = useState(false)
 	const members = [room]
+	const myAuthor = adminAuthor(me.uid)
+	const rows = threadsInRoom(room, threadList, myAuthor)
 	const shown = conversationShownIn(
 		null,
-		thread.threads.map((one) => one.root.id)
+		rows.map((row) => row.root.id)
 	)
 	const working = members.filter((key) =>
 		isWorkingIn(crewRoom.statuses[key], shown)
 	)
 	const runs = useRunParts(thread.messages, members, shown)
 	const liveSteps = runs.live.reduce((sum, run) => sum + run.steps.length, 0)
-	const myAuthor = adminAuthor(me.uid)
-	const streamed = useStreamingLength(room)
-	const rows = threadsInRoom(room, thread, myAuthor)
+	const streamed = useStreamingLength(room, placeOf(room))
 	const threads = new Map(rows.map((row) => [row.root.id, row]))
 	const threadsUnread = rows.reduce((sum, row) => sum + row.unread, 0)
 	const openCount = rows.filter((row) => !row.closedAt).length
@@ -164,7 +167,6 @@ function SubjectRoom({ room }: { room: RoomKey }) {
 						{thread.messages.length ? (
 							<RoomTimeline
 								messages={thread.messages}
-								replies={thread.replies}
 								myAuthor={myAuthor}
 								newSince={newSince}
 								runs={runs}
@@ -181,7 +183,7 @@ function SubjectRoom({ room }: { room: RoomKey }) {
 						)}
 						<WorkingMarker agents={working} />
 						<LiveRuns runs={runs.live} />
-						<StreamingReply agent={room} />
+						<StreamingReply agent={room} place={placeOf(room)} />
 					</MessageScroller>
 					<RoomThreadCompose room={room} myAuthor={myAuthor} />
 				</section>

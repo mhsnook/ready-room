@@ -1,8 +1,8 @@
 import { useEffect, useState } from 'react'
 import { createFileRoute } from '@tanstack/react-router'
 import { MessagesSquare } from 'lucide-react'
-import { adminAuthor, isRoomKey, roomKeys } from '../../../shared/crew'
-import { roomQuery, threadQuery } from '@/lib/crew'
+import { adminAuthor, isRoomKey } from '../../../shared/crew'
+import { roomQuery, threadsQuery } from '@/lib/crew'
 import { projectsQuery } from '@/lib/projects'
 import {
 	threadFilters,
@@ -26,9 +26,7 @@ export const Route = createFileRoute('/_admin/threads')({
 	}),
 	loader: ({ context }) =>
 		Promise.all([
-			...roomKeys.map((room) =>
-				context.queryClient.ensureQueryData(threadQuery(room))
-			),
+			context.queryClient.ensureQueryData(threadsQuery()),
 			context.queryClient.ensureQueryData(roomQuery()),
 			context.queryClient.ensureQueryData(projectsQuery()),
 		]),

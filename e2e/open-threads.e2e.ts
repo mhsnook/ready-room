@@ -1,29 +1,25 @@
 import { describe, expect, it } from 'vitest'
-import { roomKeys } from '../shared/crew'
 import {
 	closedThisWeek,
 	threadCounts,
 	threadRows,
 } from '../src/lib/open-threads'
 import {
-	agentRoom,
 	answer,
 	closeThread,
 	eventually,
 	faux,
 	markSeen,
 	startThread,
+	threads,
 } from './crew'
 
-// Open threads builds its rows in the browser from every agent room's
-// snapshot; these are the same snapshots, read through the API.
+// Open threads builds its rows in the browser from the list of every
+// thread; this is the same list, read through the API.
 const ME = 'admin:dev'
 
 const rowOf = async (root: string) => {
-	const rooms = await Promise.all(
-		roomKeys.map(async (room) => [room, await agentRoom(room)] as const)
-	)
-	const rows = threadRows(rooms, ME)
+	const rows = threadRows(await threads(), ME)
 	return { row: rows.find((one) => one.root.id === root), rows }
 }
 

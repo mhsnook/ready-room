@@ -6,7 +6,7 @@ import {
 	adminAuthor,
 	CharterEntrySchema,
 	crewKeys,
-	DmThreadStartSchema,
+	ThreadStartSchema,
 	GithubDraftSchema,
 	StepActionSchema,
 	isCrewKey,
@@ -757,8 +757,13 @@ api.get('/crew/rooms/:room', roomParam, async (c) => {
 	return c.json(
 		await (
 			await roomFor()
-		).thread(c.get('admin').uid, c.req.valid('param').room)
+		).agentRoom(c.get('admin').uid, c.req.valid('param').room)
 	)
+})
+
+// Every thread in every room, of both kinds, with its replies.
+api.get('/crew/threads', async (c) => {
+	return c.json(await (await roomFor()).threads(c.get('admin').uid))
 })
 
 api.post(
@@ -789,7 +794,7 @@ api.post(
 	roomParam,
 	json(
 		z.object({
-			start: DmThreadStartSchema,
+			start: ThreadStartSchema,
 			body: z.string().trim().max(8000).default(''),
 			images: z.array(z.number().int()).max(MAX_IMAGES_PER_MESSAGE).default([]),
 		}),

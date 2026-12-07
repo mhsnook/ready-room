@@ -1,10 +1,6 @@
-import { useEffect, useState } from 'react'
+import { useState } from 'react'
 import { Link, useNavigate } from '@tanstack/react-router'
-import {
-	useQuery,
-	useQueryClient,
-	useSuspenseQuery,
-} from '@tanstack/react-query'
+import { useQuery, useSuspenseQuery } from '@tanstack/react-query'
 import { MessageSquare, MessagesSquare, X } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import { ComposeBar } from '@/components/ui/compose-bar'
@@ -22,18 +18,18 @@ import {
 	displayName,
 	projectOfPlace,
 	READY_ROOM,
+	threadPlace,
 	type CrewKey,
 	type CrewMessageType,
-	type DmThreadType,
+	type ThreadType,
 	type RoomKey,
 } from '../../../shared/crew'
 import {
 	isWorkingIn,
-	markThreadSeen,
-	threadSeenHere,
+	useThreadSeen,
 	roomQuery,
 	threadConversation,
-	threadQuery,
+	threadsQuery,
 	useCloseThread,
 	usePostInThread,
 	useStartThread,
@@ -192,7 +188,7 @@ export function ThreadList({
 	myAuthor: string
 	onClose: () => void
 }) {
-	const { data } = useSuspenseQuery(threadQuery(room))
+	const { data } = useSuspenseQuery(threadsQuery())
 	const open = useOpenThread()
 	const rows = threadsInRoom(room, data, myAuthor).toSorted(
 		(a, b) => Number(!!a.closedAt) - Number(!!b.closedAt)
@@ -275,7 +271,7 @@ export function ThreadPanel({
 	myAuthor: string
 	onClose: () => void
 }) {
-	const { data } = useSuspenseQuery(threadQuery(room))
+	const { data } = useSuspenseQuery(threadsQuery())
 	const thread = data.threads.find((one) => one.root.id === root)
 	const close = useCloseThread()
 	return (
@@ -328,18 +324,11 @@ export function ThreadBody({
 	root: string
 	myAuthor: string
 }) {
-	const queryClient = useQueryClient()
-	const { data } = useSuspenseQuery(threadQuery(room))
+	const { data } = useSuspenseQuery(threadsQuery())
 	const thread = data.threads.find((one) => one.root.id === root)
 	const replies = data.replies[root] ?? []
 	const [newSince] = useState(thread?.seenAt ?? null)
-	useEffect(() => {
-		void markThreadSeen(queryClient, room, root, false)
-		return () => void markThreadSeen(queryClient, room, root, true)
-	}, [queryClient, room, root])
-	useEffect(() => {
-		if (replies.length) threadSeenHere(queryClient, room, root)
-	}, [queryClient, room, root, replies.length])
+	useThreadSeen(root, replies.length)
 	if (!thread) {
 		return (
 			<p className="text-muted-foreground p-4 text-sm">
@@ -392,7 +381,7 @@ export function ThreadScroll({
 	const working = isWorkingIn(crewRoom?.statuses[agent], shown) ? [agent] : []
 	const runs = useRunParts(messages, [agent], shown)
 	const liveSteps = runs.live.reduce((sum, run) => sum + run.steps.length, 0)
-	const streamed = useStreamingLength(agent, root)
+	const streamed = useStreamingLength(agent, threadPlace(root))
 	return (
 		<MessageScroller
 			className="min-h-0 flex-1"
@@ -406,12 +395,12 @@ export function ThreadScroll({
 			/>
 			<WorkingMarker agents={working} />
 			<LiveRuns runs={runs.live} thread={root} />
-			<StreamingReply agent={agent} thread={root} />
+			<StreamingReply agent={agent} place={threadPlace(root)} />
 		</MessageScroller>
 	)
 }
 
-function ThreadOrigin({ thread }: { thread: DmThreadType }) {
+function ThreadOrigin({ thread }: { thread: ThreadType }) {
 	const { data: projects = [] } = useQuery(projectsQuery())
 	const source = thread.source
 	if (!source) {
@@ -454,7 +443,7 @@ function ThreadCompose({
 	myAuthor: string
 }) {
 	const [draft, setDraft] = useState('')
-	const post = usePostInThread(room, root, myAuthor)
+	const post = usePostInThread(root, myAuthor)
 	const draftImages = useDraftImages()
 	const send = (body: string) => {
 		const images = draftImages.take()

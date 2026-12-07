@@ -39,7 +39,8 @@ import {
 	isNewFor,
 	isWorkingIn,
 	roomQuery,
-	threadQuery,
+	agentRoomQuery,
+	threadsQuery,
 } from '@/lib/crew'
 import { projectsQuery } from '@/lib/projects'
 import { threadCounts, threadsInRoom, useThreadRows } from '@/lib/open-threads'
@@ -331,7 +332,8 @@ function AgentRoomItem({
 	onNavigate?: () => void
 }) {
 	const { data: crewRoom } = useQuery(roomQuery())
-	const { data: thread } = useQuery(threadQuery(agent))
+	const { data: thread } = useQuery(agentRoomQuery(agent))
+	const { data: threadList } = useQuery(threadsQuery())
 	const last = thread?.messages.at(-1)
 	const { active } = crew[agent]
 	const working = isWorkingIn(crewRoom?.statuses[agent], inOwnRoom)
@@ -354,9 +356,11 @@ function AgentRoomItem({
 				here || !thread
 					? 0
 					: Number(timelineIsNew(thread.messages, thread.seenAt, myAuthor)) +
-						threadsInRoom(agent, thread, myAuthor).filter(
-							(row) => !row.closedAt && row.unread > 0
-						).length
+						(threadList
+							? threadsInRoom(agent, threadList, myAuthor).filter(
+									(row) => !row.closedAt && row.unread > 0
+								).length
+							: 0)
 			}
 			cards={crewRoom?.openCards?.[placeOf(agent)] ?? 0}
 			open={open}
