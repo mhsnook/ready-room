@@ -58,6 +58,7 @@ import { TabStrip, type TabItem } from '@/components/crew/tab-strip'
 import { SidePanelSlot, useSidePanel } from '@/components/crew/side-panel'
 import { RoomThreadCompose } from '@/components/crew/room-thread-compose'
 import { DetailsPanel } from '@/components/crew/details-panel'
+import { ThreadDetailsPanel } from '@/components/crew/thread-details'
 import { RoomTimeline } from '@/components/crew/room-timeline'
 import {
 	StreamingReply,
@@ -111,7 +112,8 @@ function SubjectRoom({ room }: { room: RoomKey }) {
 	const { data: threadList } = useSuspenseQuery(threadsQuery())
 	const { data: crewRoom } = useSuspenseQuery(roomQuery())
 	const [newSince] = useState(timeline.seenAt)
-	// Beside General while no thread is selected.
+	// Beside whichever tab is open: the room's threads, or that tab's
+	// details.
 	const [panel, setPanel] = useSidePanel<'details' | 'threads'>('details')
 	const { thread: selected } = Route.useSearch()
 	const openThreadIn = useOpenThread()
@@ -136,11 +138,8 @@ function SubjectRoom({ room }: { room: RoomKey }) {
 		if (selected && selected !== NEW_THREAD) showTab(selected)
 	}, [selected])
 
-	// Opening a panel puts General back beside it.
-	const togglePanel = (which: 'details' | 'threads') => {
-		if (selected) openThreadIn(room, null)
-		setPanel(panel === which && !selected ? null : which)
-	}
+	const togglePanel = (which: 'details' | 'threads') =>
+		setPanel(panel === which ? null : which)
 
 	const tabs: Array<TabItem> = [
 		{
@@ -196,7 +195,7 @@ function SubjectRoom({ room }: { room: RoomKey }) {
 						<AddressBarButton
 							label="Threads in this room"
 							testId="threads-button"
-							pressed={panel === 'threads' && !selected}
+							pressed={panel === 'threads'}
 							className={stripButton}
 							onClick={() => togglePanel('threads')}
 						>
@@ -210,7 +209,7 @@ function SubjectRoom({ room }: { room: RoomKey }) {
 						<AddressBarButton
 							label="Details"
 							testId="details-button"
-							pressed={panel === 'details' && !selected}
+							pressed={panel === 'details'}
 							className={stripButton}
 							onClick={() => togglePanel('details')}
 						>
@@ -222,9 +221,10 @@ function SubjectRoom({ room }: { room: RoomKey }) {
 			<div className="flex min-h-0 flex-1">
 				<section
 					aria-label="General"
+					// Kept while a thread is open, so General keeps its place.
 					className={cn(
-						'@container flex min-w-0 flex-1 basis-0 flex-col',
-						selected && 'max-md:hidden'
+						'@container flex min-w-0 flex-1 flex-col',
+						selected && 'hidden'
 					)}
 				>
 					<MessageScroller
@@ -259,12 +259,12 @@ function SubjectRoom({ room }: { room: RoomKey }) {
 						focusWhen={!selected}
 					/>
 				</section>
-				{selected ? (
+				{selected && (
 					<section
 						aria-label="Thread"
 						data-testid="crew-dm-thread"
 						data-key={selected}
-						className="bg-card flex min-w-0 flex-1 basis-0 flex-col md:border-s"
+						className="flex min-w-0 flex-1 flex-col"
 					>
 						{selected === NEW_THREAD ? (
 							<NewThreadPane
@@ -287,7 +287,8 @@ function SubjectRoom({ room }: { room: RoomKey }) {
 							</p>
 						)}
 					</section>
-				) : panel === 'threads' ? (
+				)}
+				{panel === 'threads' ? (
 					<SidePanelSlot>
 						<RoomThreadList
 							rows={rows}
@@ -295,10 +296,19 @@ function SubjectRoom({ room }: { room: RoomKey }) {
 							onClose={() => setPanel(null)}
 						/>
 					</SidePanelSlot>
+				) : panel === 'details' && !selected ? (
+					<SidePanelSlot>
+						<DetailsPanel room={room} onClose={() => setPanel(null)} />
+					</SidePanelSlot>
 				) : (
-					panel === 'details' && (
+					panel === 'details' &&
+					selectedRow && (
 						<SidePanelSlot>
-							<DetailsPanel room={room} onClose={() => setPanel(null)} />
+							<ThreadDetailsPanel
+								key={selectedRow.root.id}
+								row={selectedRow}
+								onClose={() => setPanel(null)}
+							/>
 						</SidePanelSlot>
 					)
 				)}

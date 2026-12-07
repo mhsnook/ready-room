@@ -345,7 +345,7 @@ export function ProjectFavicon({ project }: { project: string }) {
 	return <ProjectAvatar project={{ key: project, name }} size="xs" />
 }
 
-function ProjectChip({ project }: { project: string }) {
+export function ProjectChip({ project }: { project: string }) {
 	return (
 		<span className="flex shrink-0 items-center gap-1">
 			<ProjectFavicon project={project} />
@@ -406,7 +406,7 @@ const onDay = (iso: string) => {
 	return day === 'Today' || day === 'Yesterday' ? day.toLowerCase() : day
 }
 
-function useOpenedLine(row: ThreadRow) {
+export function useOpenedLine(row: ThreadRow) {
 	const { data: projects = [] } = useQuery(projectsQuery())
 	if (row.kind === 'side-thread') {
 		return `${row.root.authorName} asked ${displayName(row.helper)} ${onDay(row.root.at)} · ${plural(row.replyCount, 'reply', 'replies')}`

@@ -97,9 +97,15 @@ function Tab({ tab }: { tab: TabItem }) {
 	useEffect(() => {
 		if (!tab.selected) return
 		ref.current?.scrollIntoView({ block: 'nearest', inline: 'nearest' })
-		// A thread chosen from the keyboard, from a list that closes or a
-		// link in the timeline, leaves the cursor on its tab.
-		if (choosingByKeyboard()) link.current?.focus()
+		// A thread chosen from the keyboard by a link that is now hidden, as one
+		// in General's timeline is, leaves the cursor on its tab, not nowhere.
+		const active = document.activeElement
+		if (
+			choosingByKeyboard() &&
+			(!active || active === document.body || !active.checkVisibility())
+		) {
+			link.current?.focus()
+		}
 	}, [tab.selected])
 	return (
 		<div

@@ -271,7 +271,7 @@ function ThreadCompose({
 		void post.mutateAsync({ body, images }).catch(onError)
 	}
 	return (
-		<div className="w-full px-4 pt-2 pb-3">
+		<div className="mx-auto w-full max-w-3xl px-4 pt-2 pb-4 md:px-7">
 			<ComposeBar
 				{...composer.barProps}
 				onSend={send}
@@ -321,7 +321,7 @@ export function NewThreadPane({
 				Work that needs its own back-and-forth. Your first message starts the
 				thread, and {displayName(room)} answers here.
 			</div>
-			<div className="w-full px-4 pt-2 pb-3">
+			<div className="mx-auto w-full max-w-3xl px-4 pt-2 pb-4 md:px-7">
 				<ComposeBar
 					{...composer.barProps}
 					onSend={send}
