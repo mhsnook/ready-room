@@ -81,7 +81,7 @@ export function OpenThreadsList({
 	]
 	const picked = rows.filter((row) => !search.room || row.room === search.room)
 	const shown = picked.filter((row) => listedUnder(row, search.show, now))
-	const closed = closedRows(picked, now)
+	const closed = closedRows(picked, now).filter((row) => !shown.includes(row))
 	return (
 		<section
 			aria-label="Open threads"
