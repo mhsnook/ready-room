@@ -118,7 +118,7 @@ Each agent has **a room of its own**, at `/room/<key>`, where you talk with it a
 
 | Room             | Agent                      | Job              | Status                                                 |
 | ---------------- | -------------------------- | ---------------- | ------------------------------------------------------ |
-| Janeway, Command | Cmdr Janeway (`command-1`) | First officer    | Runs: weekly brief on Sunday at 04:00, and when called |
+| Janeway, Command | Capt Janeway (`command-1`) | Coach            | Runs: weekly brief on Sunday at 04:00, and when called |
 | Data, Data       | Data (`command-2`)         | Science officer  | Runs when called                                       |
 | Miles, Product   | Miles (`product-1`)        | Product manager  | Runs: daily at 07:00 UTC, and when called              |
 | Keiko, Design    | Keiko (`product-2`)        | Design           | Runs when called                                       |

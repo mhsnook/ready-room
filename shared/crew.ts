@@ -38,7 +38,7 @@ export type CrewMember = {
 	key: CrewKey
 	// What the app and the other agents call it. The code never does.
 	name: string
-	// Before the name in the display name, as in "Cmdr". Null for none.
+	// Before the name in the display name, as in "Capt". Null for none.
 	rank: string | null
 	title: string
 	// Shown under the title, and read by CLEF to decide who a message is for.
@@ -54,8 +54,8 @@ export const crew: Record<CrewKey, CrewMember> = {
 	'command-1': {
 		key: 'command-1',
 		name: 'Janeway',
-		rank: 'Cmdr',
-		title: 'First officer',
+		rank: 'Capt',
+		title: 'Coach',
 		looksAfter: [
 			"The admin's wishes, priorities and judgement, in the charter they keep together",
 			'Where agents overlap or disagree',
@@ -314,7 +314,7 @@ export const everyoneTo = (
 
 const listFormat = new Intl.ListFormat('en', { type: 'conjunction' })
 
-// "Cmdr Janeway, Data, and Miles".
+// "Capt Janeway, Data, and Miles".
 export const crewNames = (agents: ReadonlyArray<CrewKey>) =>
 	listFormat.format(agents.map(displayName))
 

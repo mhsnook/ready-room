@@ -150,7 +150,7 @@ describe('pickNotes', () => {
 		)
 		expect(notes.map((n) => n.agent)).toEqual(['command-1', 'command-2'])
 		expect(notes[0].note).toMatch(/^liked your answer/)
-		expect(notes[1].note).toMatch(/^liked Cmdr Janeway's answer/)
+		expect(notes[1].note).toMatch(/^liked Capt Janeway's answer/)
 	})
 
 	it('replaces a pick the agents have not heard yet', () => {
