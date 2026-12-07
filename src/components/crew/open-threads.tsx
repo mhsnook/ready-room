@@ -6,6 +6,7 @@ import {
 	Check,
 	ChevronDown,
 	CircleCheckBig,
+	CornerUpLeft,
 	ExternalLink,
 } from 'lucide-react'
 import { cn } from '@/lib/utils'
@@ -22,9 +23,19 @@ import {
 	SelectTrigger,
 	SelectValue,
 } from '@/components/ui/select'
-import { crew, displayName, type RoomKey } from '../../../shared/crew'
+import {
+	crew,
+	displayName,
+	projectOfPlace,
+	type DmThreadType,
+	type RoomKey,
+} from '../../../shared/crew'
 import { plural } from '../../../shared/standards'
-import { threadConversation, useCloseThread } from '@/lib/crew'
+import {
+	messageElementId,
+	threadConversation,
+	useCloseThread,
+} from '@/lib/crew'
 import { dayLabel, shortWhen } from '@/lib/format'
 import { projectName, projectsQuery, sharedRoomName } from '@/lib/projects'
 import { withThread } from '@/lib/room-tabs'
@@ -414,6 +425,9 @@ export function ThreadAddressBar({
 					<ProjectChip project={row.project} />
 				</span>
 			)}
+			{row.kind === 'thread' && row.thread.source && (
+				<SourceLink source={row.thread.source} />
+			)}
 			{children}
 			{row.kind === 'thread' && !row.closedAt && (
 				<Button
@@ -429,6 +443,36 @@ export function ThreadAddressBar({
 				</Button>
 			)}
 		</AddressBar>
+	)
+}
+
+// The message in a shared room the thread was taken from.
+function SourceLink({
+	source,
+}: {
+	source: NonNullable<DmThreadType['source']>
+}) {
+	const project = projectOfPlace(source.place)
+	const label = `Where it began: ${source.excerpt}`
+	const link = {
+		hash: messageElementId(source.id),
+		'aria-label': label,
+		children: <CornerUpLeft />,
+	}
+	return (
+		<Button
+			asChild
+			variant="ghost"
+			size="icon"
+			title={label}
+			data-testid="crew-dm-thread-source"
+		>
+			{project ? (
+				<Link to="/project/$key" params={{ key: project }} {...link} />
+			) : (
+				<Link to="/" {...link} />
+			)}
+		</Button>
 	)
 }
 
@@ -485,8 +529,8 @@ export function OpenThreadPane({
 	)
 }
 
-// "Threads in this room": its open threads, newest activity first, and the
-// ones closed this week.
+// "Threads in this room": its open threads and any closed one whose card
+// still waits, newest activity first, then the ones closed this week.
 export function RoomThreadList({
 	rows,
 	selected,
@@ -497,8 +541,10 @@ export function RoomThreadList({
 	onClose: () => void
 }) {
 	const now = useMinuteClock()
-	const open = rows.filter((row) => !row.closedAt).toSorted(byLatest)
-	const closed = closedRows(rows, now)
+	const open = rows
+		.filter((row) => !row.closedAt || row.waiting > 0)
+		.toSorted(byLatest)
+	const closed = closedRows(rows, now).filter((row) => !open.includes(row))
 	return (
 		<SidePanel
 			title="Threads in this room"

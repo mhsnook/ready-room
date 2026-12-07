@@ -1,14 +1,10 @@
-import { create } from 'zustand'
-import { persist } from 'zustand/middleware'
-import { keptSince } from './room-tabs'
+import { browserRecord, keptSince } from './browser-record'
 
 type Draft = { text: string; at: string }
 
 // What the admin has typed and not sent, by where it would go: a room's
 // place, a thread's place, or a new thread's tab. Kept in this browser only.
-const useDrafts = create<Record<string, Draft>>()(
-	persist(() => ({}), { name: 'ready-room-drafts' })
-)
+const useDrafts = browserRecord<Draft>('ready-room-drafts')
 
 export const newThreadDraft = (room: string) => `new-thread:${room}`
 

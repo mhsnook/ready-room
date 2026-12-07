@@ -160,7 +160,7 @@ function SubjectRoom({ room }: { room: RoomKey }) {
 				selected: row.root.id === selected,
 				dot: row.waiting ? 'waiting' : row.unread ? 'unread' : null,
 				onDismiss: () => {
-					hideTab(row.root.id)
+					hideTab(row)
 					if (row.root.id === selected) openThreadIn(room, null)
 				},
 			})

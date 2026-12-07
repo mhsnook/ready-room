@@ -20,7 +20,7 @@ export function RoomThreadCompose({
 	const composer = useComposer(placeOf(room))
 	const send = (body: string) => {
 		const { images, onError } = composer.take(body)
-		post.mutate({ body, images }, { onError })
+		void post.mutateAsync({ body, images }).catch(onError)
 	}
 	return (
 		<div className="mx-auto w-full max-w-3xl space-y-2 px-4 pt-2 pb-4 md:px-7">

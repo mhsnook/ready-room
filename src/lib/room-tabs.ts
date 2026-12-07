@@ -1,6 +1,5 @@
-import { create } from 'zustand'
-import { persist } from 'zustand/middleware'
-import { DAY, type ThreadRow } from './open-threads'
+import { browserRecord, keptSince } from './browser-record'
+import type { ThreadRow } from './open-threads'
 
 // The tab of a new thread, before its first message makes it one.
 export const NEW_THREAD = 'new'
@@ -12,23 +11,19 @@ export const withThread =
 		thread: root ?? undefined,
 	})
 
-// When the admin took each thread's tab off the strip, by its first message.
-// Which tabs show is a convenience of this browser, so it is not synced.
-const useHiddenTabs = create<Record<string, string>>()(
-	persist(() => ({}), { name: 'ready-room-hidden-tabs' })
-)
+// For each thread whose tab the admin took off the strip, by its first
+// message: its latest activity then, by the server's clock, so a later
+// message brings the tab back. Which tabs show is this browser's alone.
+const useHiddenTabs = browserRecord<string>('ready-room-hidden-tabs')
 
-// What a browser keeps for itself, hidden tabs and drafts, goes after this.
-export const keptSince = () => new Date(Date.now() - 30 * DAY).toISOString()
-
-export function hideTab(root: string) {
+export function hideTab(row: ThreadRow) {
 	const since = keptSince()
 	useHiddenTabs.setState(
 		(hidden) => ({
 			...Object.fromEntries(
-				Object.entries(hidden).filter(([, at]) => at > since)
+				Object.entries(hidden).filter(([, lastAt]) => lastAt > since)
 			),
-			[root]: new Date().toISOString(),
+			[row.root.id]: row.lastAt,
 		}),
 		true
 	)
@@ -51,8 +46,10 @@ export function tabRows(
 	selected: string | null
 ) {
 	const shown = (row: ThreadRow) => {
-		const hiddenAt = hidden[row.root.id]
-		return !row.closedAt && (hiddenAt === undefined || hiddenAt < row.lastAt)
+		const lastAtHidden = hidden[row.root.id]
+		return (
+			!row.closedAt && (lastAtHidden === undefined || lastAtHidden < row.lastAt)
+		)
 	}
 	return rows
 		.filter((row) => row.root.id === selected || shown(row))

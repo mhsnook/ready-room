@@ -46,7 +46,7 @@ export function RoomCompose({
 		const chosen = override && !locked ? override : null
 		const { images, onError } = composer.take(body)
 		setOverride(null)
-		post.mutate({ body, images, routing: chosen }, { onError })
+		void post.mutateAsync({ body, images, routing: chosen }).catch(onError)
 	}
 
 	return (

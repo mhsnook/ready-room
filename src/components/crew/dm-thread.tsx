@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react'
-import { Link, useNavigate } from '@tanstack/react-router'
+import { Link, useNavigate, useRouter } from '@tanstack/react-router'
 import {
 	useQuery,
 	useQueryClient,
@@ -280,7 +280,7 @@ function ThreadCompose({
 	const composer = useComposer(threadPlace(root))
 	const send = (body: string) => {
 		const { images, onError } = composer.take(body)
-		post.mutate({ body, images }, { onError })
+		void post.mutateAsync({ body, images }).catch(onError)
 	}
 	return (
 		<div className="w-full px-4 pt-2 pb-3">
@@ -305,13 +305,17 @@ export function NewThreadPane({
 	onStarted: (root: string) => void
 }) {
 	const start = useStartThread()
+	const router = useRouter()
 	const composer = useComposer(newThreadDraft(room))
 	const send = (body: string) => {
 		const { images, onError } = composer.take(body)
-		start.mutate(
-			{ room, start: { from: 'compose' }, body, images },
-			{ onSuccess: (thread) => onStarted(thread.root.id), onError }
-		)
+		const sentFrom = router.state.location.href
+		void start
+			.mutateAsync({ room, start: { from: 'compose' }, body, images })
+			.then((thread) => {
+				// The admin may have gone elsewhere while it started.
+				if (router.state.location.href === sentFrom) onStarted(thread.root.id)
+			}, onError)
 	}
 	return (
 		<>
