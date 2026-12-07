@@ -23,7 +23,7 @@ import {
 } from '@/components/ui/select'
 import { crew, displayName, type RoomKey } from '../../../shared/crew'
 import { plural } from '../../../shared/standards'
-import { threadConversation, useCloseThread } from '@/lib/crew'
+import { threadConversation, useCloseThread, useThreadSeen } from '@/lib/crew'
 import { dayLabel, shortWhen } from '@/lib/format'
 import { projectName, projectsQuery, sharedRoomName } from '@/lib/projects'
 import {
@@ -453,6 +453,7 @@ function SideThreadBody({
 	row: Extract<ThreadRow, { kind: 'side-thread' }>
 	myAuthor: string
 }) {
+	useThreadSeen(row.root.id, row.replies.length)
 	return (
 		<>
 			<ThreadScroll
