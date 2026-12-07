@@ -118,14 +118,14 @@ This section says how each part of the crew works and how to set it up. The mode
 
 Each agent has **a room of its own**, at `/room/<key>`, where you talk with it alone and what needs you from it arrives as a card. The sidebar lists them under Crew, each with a count of what has something new (the room's own timeline, and each open thread in it), a count of the room's open threads, and an amber dot while a card waits on you in the room or its threads.
 
-| Room             | Agent                      | Job              | Status                                                 |
-| ---------------- | -------------------------- | ---------------- | ------------------------------------------------------ |
-| Janeway, Command | Capt Janeway (`command-1`) | Coach            | Runs: weekly brief on Sunday at 04:00, and when called |
-| Data, Data       | Data (`command-2`)         | Science officer  | Runs when called                                       |
-| Miles, Product   | Miles (`product-1`)        | Product manager  | Runs: daily at 07:00 UTC, and when called              |
-| Keiko, Design    | Keiko (`product-2`)        | Design           | Runs when called                                       |
-| Hoshi, Content   | Hoshi (`library-1`)        | Content and docs | Planned                                                |
-| Guinan, Growth   | Guinan (`learnership-1`)   | Growth and users | Planned                                                |
+| Room               | Agent                      | Job              | Status                                                 |
+| ------------------ | -------------------------- | ---------------- | ------------------------------------------------------ |
+| Janeway, Attention | Capt Janeway (`command-1`) | Coach            | Runs: weekly brief on Sunday at 04:00, and when called |
+| Data, Data         | Data (`command-2`)         | Science officer  | Runs when called                                       |
+| Miles, Product     | Miles (`product-1`)        | Product manager  | Runs: daily at 07:00 UTC, and when called              |
+| Keiko, Design      | Keiko (`product-2`)        | Design           | Runs when called                                       |
+| Hoshi, Content     | Hoshi (`library-1`)        | Content and docs | Planned                                                |
+| Guinan, Growth     | Guinan (`learnership-1`)   | Growth and users | Planned                                                |
 
 The roster lives in `shared/crew.ts`: each agent's key, name, rank and title. A key is opaque and never changes: it names the agent's Durable Object class and its rows in the room. The keys come from the two rooms the crew once shared, Command and Product, which is why they end in 1 and 2. The code names agents only by key; the names are display text for the app and the prompts, so a name can change without a migration. An agent answers to its name as a handle (@data) and to its key (@command-2). A planned agent has a room, and what you write there waits until it starts.
 
@@ -344,7 +344,7 @@ A favour's run and the helper's other runs can overlap, so the room keeps them a
 
 ### Janeway and Data
 
-Janeway is your proxy. She knows three things well: the **charter** (your principles and lessons, which you curate together), where the agents overlap or disagree, and the directives she has given the other rooms. Everything else she asks the expert for. Data argues from the evidence: he runs the database queries and takes more steps on a bigger model (`MODEL_COMMAND_2`). He also keeps a **playbook**: the metrics you like in each domain and how you like charts drawn, which he learns from your reactions.
+Janeway is your coach and your proxy. You go to her for advice on planning your sprints and milestones, and to keep your eyes on the horizon: the quarter, the year, and the overall strength of the company. She knows three things well: the **charter** (your principles and lessons, which you curate together), where the agents overlap or disagree, and the directives she has given the other rooms. Everything else she asks the expert for. Data argues from the evidence: he runs the database queries and takes more steps on a bigger model (`MODEL_COMMAND_2`). He also keeps a **playbook**: the metrics you like in each domain and how you like charts drawn, which he learns from your reactions.
 
 The weekly cycle brings two more kinds of card, each folded to its title and opening lines until you open it:
 
