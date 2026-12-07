@@ -1642,18 +1642,24 @@ export class CrewRoom extends Agent<Env, RoomStateType> {
 
 	// The threads list (ThreadsSchema).
 	threads(uid: string): ThreadsType {
-		const waiting = [
+		const places = [
 			...roomKeys.map(placeOf),
 			...this.sharedRooms().map((shared) => shared.place),
-		].flatMap((place) =>
-			this.openCards(place).flatMap((card) =>
+		]
+		// A favour shows under its note, so one whose note is still on its
+		// room's first page stays listed however long ago it closed.
+		const keep = places.flatMap((place) => [
+			...this.openCards(place).flatMap((card) =>
 				card.parent ? [card.parent] : []
-			)
-		)
+			),
+			...this.latestRows(place, SNAPSHOT_MESSAGES).flatMap((row) =>
+				row.thread_with ? [row.id] : []
+			),
+		])
 		const threads = shownThreadRows(
 			this.sql.bind(this),
 			closedSince(),
-			waiting
+			keep
 		).flatMap((row) => {
 			const thread = this.toThread(row, uid)
 			return thread ? [thread] : []
@@ -2230,15 +2236,17 @@ export class CrewRoom extends Agent<Env, RoomStateType> {
 		this.sql`
 			update admin_change set conversation = null
 			where agent = ${row.agent} and conversation = ${threadRun(row.root)}`
-		this.push({ type: 'thread', thread: this.toThread(closed, null)! })
-		if (!isFavour(row)) {
+		if (isFavour(row)) {
+			// A briefing's timeline, and the app, read a favour's state from its
+			// note, so the note changes before the thread is pushed with it.
+			this
+				.sql`update message set thread_closed_at = ${at} where id = ${row.root}`
+			const root = this.messageById(row.root)
+			if (root) this.pushMessage(root)
+		} else {
 			this.push({ type: 'command' })
-			return closed
 		}
-		// A briefing's timeline reads a favour's state from its note.
-		this.sql`update message set thread_closed_at = ${at} where id = ${row.root}`
-		const root = this.messageById(row.root)
-		if (root) this.pushMessage(root)
+		this.push({ type: 'thread', thread: this.toThread(closed, null)! })
 		return closed
 	}
 

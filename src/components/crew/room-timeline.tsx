@@ -52,6 +52,7 @@ import {
 	threadConversation,
 	threadsQuery,
 	useCorrectRouting,
+	useThreadSeen,
 } from '@/lib/crew'
 import type { RunParts } from '@/lib/run-parts'
 
@@ -421,6 +422,7 @@ function FavourReplies({
 	myAuthor: string
 }) {
 	const runs = useRunParts(replies, [helper], threadConversation(root))
+	useThreadSeen(root, replies.length)
 	return (
 		<RoomTimeline
 			messages={replies}
