@@ -9,6 +9,7 @@ import {
 	openThreadRows,
 	openThreadsText,
 	planPost,
+	replyCount,
 	takeSeed,
 	THREAD_REPLIES,
 	threadRow,
@@ -25,8 +26,13 @@ function room() {
 		/create table if not exists thread \([\s\S]*?\n\t\t\t\);/.exec(
 			source
 		)?.[0] ?? ''
+	const messages =
+		/create table if not exists message \([\s\S]*?\n\t\t\t\);/.exec(
+			source
+		)?.[0] ?? ''
 	const db = new DatabaseSync(':memory:')
 	db.exec(ddl)
+	db.exec(messages)
 	const sql: Sql = <T>(
 		strings: TemplateStringsArray,
 		...values: Array<string | number | null>
@@ -88,6 +94,19 @@ const message = (
 const roots = (rows: Array<ThreadRow>) => rows.map((row) => row.root)
 
 describe('the thread store', () => {
+	it("counts a thread's replies, not the cards or receipts in it", () => {
+		const sql = room()
+		const post = (id: string, card: string | null, receipt = 0) =>
+			sql`
+				insert into message (id, at, author, author_name, body, card, place, parent, receipt)
+				values (${id}, '2026-12-01T10:00:00Z', 'product-1', 'Miles', 'text',
+					${card}, 'thread:f', 'f', ${receipt})`
+		post('reply', null)
+		post('card', '{"kind":"decide","title":"Which?","actions":[],"ref":null}')
+		post('receipt', null, 1)
+		expect(replyCount(sql, 'f')).toBe(1)
+	})
+
 	it('lists every thread of both kinds: open, closed lately, or kept, newest first', () => {
 		const sql = room()
 		insertThread(sql, thread('a', '2026-12-01T10:00:00Z'))

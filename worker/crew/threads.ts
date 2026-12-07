@@ -69,11 +69,12 @@ export function isFavourRun(sql: Sql, run: RunKey) {
 	return root !== null && threadRow(sql, root)?.kind === 'favour'
 }
 
-// A thread's replies so far, receipts left out.
+// A thread's replies so far. A card the helper brings during a favour waits
+// in it too, but is not a reply, and neither is a receipt.
 export const replyCount = (sql: Sql, root: string) =>
 	sql<{ count: number }>`
-		select count(*) as count from message where parent = ${root} and receipt = 0`[0]
-		.count
+		select count(*) as count from message
+		where parent = ${root} and receipt = 0 and card is null`[0].count
 
 export const closedSince = () =>
 	new Date(Date.now() - CLOSED_SHOWN_DAYS * 86_400_000).toISOString()

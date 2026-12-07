@@ -272,6 +272,34 @@ describe('a favour', () => {
 	})
 })
 
+describe('a favour’s cards', () => {
+	it('do not count toward the replies that close a favour', async () => {
+		const cards = Array.from({ length: 9 }, (_, index) =>
+			decide(`Card ${index + 1}?`)
+		)
+		await startThread(
+			'command-1',
+			faux('pass_note', {
+				to: handleOf('command-2'),
+				body: [
+					'Nine cards, then one reply.',
+					...cards,
+					faux('reply_in_thread', { body: 'Done with all nine.' }),
+				].join('\n'),
+			})
+		)
+		const note = await noteTo('command-2')
+		await eventually(async () =>
+			(await repliesIn(note.id)).some(
+				(reply) => reply.body === 'Done with all nine.'
+			)
+		)
+		const replies = await repliesIn(note.id)
+		expect(replies.filter((reply) => reply.card)).toHaveLength(9)
+		expect((await noteTo('command-2')).thread?.closedAt).toBeNull()
+	})
+})
+
 describe('a project', () => {
 	it('can be removed once its threads are in the thread table', async () => {
 		const project = {
