@@ -171,6 +171,16 @@ export const matchesFilter = (
 			? isQuiet(row, now)
 			: true
 
+// What a filter lists: open threads, and under Waiting on you also a closed
+// thread whose card still waits, as the sidebar's amber dot counts it.
+export const listedUnder = (
+	row: ThreadRow,
+	filter: ThreadFilter | undefined,
+	now: number
+) =>
+	(!row.closedAt || (filter === 'waiting' && row.waiting > 0)) &&
+	matchesFilter(row, filter, now)
+
 // Every room's threads, from the snapshots the room pages use, so the
 // socket that keeps those current keeps this current too.
 export function useThreadRows(myAuthor: string) {

@@ -32,7 +32,7 @@ import {
 	byLatest,
 	closedRows,
 	isQuiet,
-	matchesFilter,
+	listedUnder,
 	quietDays,
 	roomLabel,
 	threadTitle,
@@ -80,8 +80,7 @@ export function OpenThreadsList({
 		]),
 	]
 	const picked = rows.filter((row) => !search.room || row.room === search.room)
-	const inRoom = picked.filter((row) => !row.closedAt)
-	const shown = inRoom.filter((row) => matchesFilter(row, search.show, now))
+	const shown = picked.filter((row) => listedUnder(row, search.show, now))
 	const closed = closedRows(picked, now)
 	return (
 		<section
@@ -121,7 +120,7 @@ export function OpenThreadsList({
 							{filter.label}{' '}
 							<span className="ms-0.5 opacity-70">
 								{
-									inRoom.filter((row) => matchesFilter(row, filter.key, now))
+									picked.filter((row) => listedUnder(row, filter.key, now))
 										.length
 								}
 							</span>
@@ -214,7 +213,7 @@ function ThreadRowItem({
 	selected: boolean
 	showRoom?: boolean
 }) {
-	const quiet = isQuiet(row, now)
+	const quiet = !row.closedAt && isQuiet(row, now)
 	return (
 		<li
 			className={cn(
@@ -251,6 +250,11 @@ function ThreadRowItem({
 						</span>
 					)}
 					{row.project && <ProjectChip project={row.project} />}
+					{row.closedAt && (
+						<span className="shrink-0" data-testid="open-thread-closed">
+							Closed {shortWhen(row.closedAt)}
+						</span>
+					)}
 					{quiet && (
 						<span
 							className="bg-muted text-foreground shrink-0 rounded px-1.5 font-medium"

@@ -27,19 +27,20 @@ here.
 
 ## Open threads at `/threads`
 
-| ID                                                                                | What it marks                                                |
-| --------------------------------------------------------------------------------- | ------------------------------------------------------------ |
-| `open-threads-link`                                                               | The sidebar's Open threads entry                             |
-| `open-threads-total`                                                              | "7 across 4 rooms"                                           |
-| `open-threads-filter` + `data-key`                                                | A filter: `all`, `waiting` or `quiet`                        |
-| `open-threads-room`                                                               | The room picker                                              |
-| `open-thread` + `data-key=<first message id>`                                     | One open thread in the list                                  |
-| `open-thread-waiting`, `open-thread-unread`                                       | A row's "Waiting on you", and its count of new messages      |
-| `open-thread-quiet`, `open-thread-close`                                          | A quiet row's "Quiet 4 days", and its "Close it?"            |
-| `open-threads-closed`, `open-threads-closed-item` + `data-key=<first message id>` | The "Closed this week" line, and one closed thread in it     |
-| `open-thread-pane` + `data-key=<first message id>`                                | The selected thread beside the list                          |
-| `open-thread-in-room`                                                             | The icon that opens the selected thread in its room          |
-| `open-thread-side-foot`                                                           | The line under a side-thread, which only its agents write in |
+| ID                                                                                | What it marks                                                   |
+| --------------------------------------------------------------------------------- | --------------------------------------------------------------- |
+| `open-threads-link`                                                               | The sidebar's Open threads entry                                |
+| `open-threads-total`                                                              | "7 across 4 rooms"                                              |
+| `open-threads-filter` + `data-key`                                                | A filter: `all`, `waiting` or `quiet`                           |
+| `open-threads-room`                                                               | The room picker                                                 |
+| `open-thread` + `data-key=<first message id>`                                     | One open thread in the list                                     |
+| `open-thread-waiting`, `open-thread-unread`                                       | A row's "Waiting on you", and its count of new messages         |
+| `open-thread-closed`                                                              | A row's "Closed Tue", on a closed thread whose card still waits |
+| `open-thread-quiet`, `open-thread-close`                                          | A quiet row's "Quiet 4 days", and its "Close it?"               |
+| `open-threads-closed`, `open-threads-closed-item` + `data-key=<first message id>` | The "Closed this week" line, and one closed thread in it        |
+| `open-thread-pane` + `data-key=<first message id>`                                | The selected thread beside the list                             |
+| `open-thread-in-room`                                                             | The icon that opens the selected thread in its room             |
+| `open-thread-side-foot`                                                           | The line under a side-thread, which only its agents write in    |
 
 ## Settings at `/settings`
 
