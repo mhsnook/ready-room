@@ -38,7 +38,11 @@ function ProjectsPage() {
 			</div>
 			<ul className="space-y-4">
 				{projects.map((project) => (
-					<li key={project.key} className="space-y-2">
+					<li
+						key={project.key}
+						id={project.key}
+						className="scroll-mt-4 space-y-2"
+					>
 						<ProjectForm project={project} />
 						<ProjectDataForm project={project} />
 					</li>

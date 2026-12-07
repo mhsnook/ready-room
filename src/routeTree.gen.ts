@@ -16,8 +16,17 @@ import { Route as AdminSettingsRouteImport } from './routes/_admin/settings'
 import { Route as AdminProjectsRouteImport } from './routes/_admin/projects'
 import { Route as AdminFeedbackRouteImport } from './routes/_admin/feedback'
 import { Route as AdminActivityRouteImport } from './routes/_admin/activity'
+import { Route as AdminSettingsIndexRouteImport } from './routes/_admin/settings.index'
+import { Route as AdminSettingsProjectsRouteImport } from './routes/_admin/settings.projects'
+import { Route as AdminSettingsMemoriesRouteImport } from './routes/_admin/settings.memories'
+import { Route as AdminSettingsGeneralRouteImport } from './routes/_admin/settings.general'
+import { Route as AdminSettingsAgentsRouteImport } from './routes/_admin/settings.agents'
 import { Route as AdminRoomRoomRouteImport } from './routes/_admin/room.$room'
 import { Route as AdminProjectKeyRouteImport } from './routes/_admin/project.$key'
+import { Route as AdminSettingsProjectsIndexRouteImport } from './routes/_admin/settings.projects.index'
+import { Route as AdminSettingsAgentsIndexRouteImport } from './routes/_admin/settings.agents.index'
+import { Route as AdminSettingsProjectsKeyRouteImport } from './routes/_admin/settings.projects.$key'
+import { Route as AdminSettingsAgentsAgentRouteImport } from './routes/_admin/settings.agents.$agent'
 
 const AdminRoute = AdminRouteImport.update({
   id: '/_admin',
@@ -53,6 +62,31 @@ const AdminActivityRoute = AdminActivityRouteImport.update({
   path: '/activity',
   getParentRoute: () => AdminRoute,
 } as any)
+const AdminSettingsIndexRoute = AdminSettingsIndexRouteImport.update({
+  id: '/',
+  path: '/',
+  getParentRoute: () => AdminSettingsRoute,
+} as any)
+const AdminSettingsProjectsRoute = AdminSettingsProjectsRouteImport.update({
+  id: '/projects',
+  path: '/projects',
+  getParentRoute: () => AdminSettingsRoute,
+} as any)
+const AdminSettingsMemoriesRoute = AdminSettingsMemoriesRouteImport.update({
+  id: '/memories',
+  path: '/memories',
+  getParentRoute: () => AdminSettingsRoute,
+} as any)
+const AdminSettingsGeneralRoute = AdminSettingsGeneralRouteImport.update({
+  id: '/general',
+  path: '/general',
+  getParentRoute: () => AdminSettingsRoute,
+} as any)
+const AdminSettingsAgentsRoute = AdminSettingsAgentsRouteImport.update({
+  id: '/agents',
+  path: '/agents',
+  getParentRoute: () => AdminSettingsRoute,
+} as any)
 const AdminRoomRoomRoute = AdminRoomRoomRouteImport.update({
   id: '/room/$room',
   path: '/room/$room',
@@ -63,26 +97,65 @@ const AdminProjectKeyRoute = AdminProjectKeyRouteImport.update({
   path: '/project/$key',
   getParentRoute: () => AdminRoute,
 } as any)
+const AdminSettingsProjectsIndexRoute =
+  AdminSettingsProjectsIndexRouteImport.update({
+    id: '/',
+    path: '/',
+    getParentRoute: () => AdminSettingsProjectsRoute,
+  } as any)
+const AdminSettingsAgentsIndexRoute =
+  AdminSettingsAgentsIndexRouteImport.update({
+    id: '/',
+    path: '/',
+    getParentRoute: () => AdminSettingsAgentsRoute,
+  } as any)
+const AdminSettingsProjectsKeyRoute =
+  AdminSettingsProjectsKeyRouteImport.update({
+    id: '/$key',
+    path: '/$key',
+    getParentRoute: () => AdminSettingsProjectsRoute,
+  } as any)
+const AdminSettingsAgentsAgentRoute =
+  AdminSettingsAgentsAgentRouteImport.update({
+    id: '/$agent',
+    path: '/$agent',
+    getParentRoute: () => AdminSettingsAgentsRoute,
+  } as any)
 
 export interface FileRoutesByFullPath {
   '/': typeof AdminIndexRoute
   '/activity': typeof AdminActivityRoute
   '/feedback': typeof AdminFeedbackRoute
   '/projects': typeof AdminProjectsRoute
-  '/settings': typeof AdminSettingsRoute
+  '/settings': typeof AdminSettingsRouteWithChildren
   '/threads': typeof AdminThreadsRoute
   '/project/$key': typeof AdminProjectKeyRoute
   '/room/$room': typeof AdminRoomRoomRoute
+  '/settings/agents': typeof AdminSettingsAgentsRouteWithChildren
+  '/settings/general': typeof AdminSettingsGeneralRoute
+  '/settings/memories': typeof AdminSettingsMemoriesRoute
+  '/settings/projects': typeof AdminSettingsProjectsRouteWithChildren
+  '/settings/': typeof AdminSettingsIndexRoute
+  '/settings/agents/$agent': typeof AdminSettingsAgentsAgentRoute
+  '/settings/projects/$key': typeof AdminSettingsProjectsKeyRoute
+  '/settings/agents/': typeof AdminSettingsAgentsIndexRoute
+  '/settings/projects/': typeof AdminSettingsProjectsIndexRoute
 }
 export interface FileRoutesByTo {
   '/activity': typeof AdminActivityRoute
   '/feedback': typeof AdminFeedbackRoute
   '/projects': typeof AdminProjectsRoute
-  '/settings': typeof AdminSettingsRoute
   '/threads': typeof AdminThreadsRoute
   '/': typeof AdminIndexRoute
   '/project/$key': typeof AdminProjectKeyRoute
   '/room/$room': typeof AdminRoomRoomRoute
+  '/settings/general': typeof AdminSettingsGeneralRoute
+  '/settings/memories': typeof AdminSettingsMemoriesRoute
+  '/settings': typeof AdminSettingsIndexRoute
+  '/settings/agents/$agent': typeof AdminSettingsAgentsAgentRoute
+  '/settings/projects/$key': typeof AdminSettingsProjectsKeyRoute
+  '/settings/agents': typeof AdminSettingsAgentsIndexRoute
+  '/settings/projects': typeof AdminSettingsProjectsIndexRoute
 }
 export interface FileRoutesById {
   __root__: typeof rootRouteImport
@@ -90,11 +163,20 @@ export interface FileRoutesById {
   '/_admin/activity': typeof AdminActivityRoute
   '/_admin/feedback': typeof AdminFeedbackRoute
   '/_admin/projects': typeof AdminProjectsRoute
-  '/_admin/settings': typeof AdminSettingsRoute
+  '/_admin/settings': typeof AdminSettingsRouteWithChildren
   '/_admin/threads': typeof AdminThreadsRoute
   '/_admin/': typeof AdminIndexRoute
   '/_admin/project/$key': typeof AdminProjectKeyRoute
   '/_admin/room/$room': typeof AdminRoomRoomRoute
+  '/_admin/settings/agents': typeof AdminSettingsAgentsRouteWithChildren
+  '/_admin/settings/general': typeof AdminSettingsGeneralRoute
+  '/_admin/settings/memories': typeof AdminSettingsMemoriesRoute
+  '/_admin/settings/projects': typeof AdminSettingsProjectsRouteWithChildren
+  '/_admin/settings/': typeof AdminSettingsIndexRoute
+  '/_admin/settings/agents/$agent': typeof AdminSettingsAgentsAgentRoute
+  '/_admin/settings/projects/$key': typeof AdminSettingsProjectsKeyRoute
+  '/_admin/settings/agents/': typeof AdminSettingsAgentsIndexRoute
+  '/_admin/settings/projects/': typeof AdminSettingsProjectsIndexRoute
 }
 export interface FileRouteTypes {
   fileRoutesByFullPath: FileRoutesByFullPath
@@ -107,16 +189,31 @@ export interface FileRouteTypes {
     | '/threads'
     | '/project/$key'
     | '/room/$room'
+    | '/settings/agents'
+    | '/settings/general'
+    | '/settings/memories'
+    | '/settings/projects'
+    | '/settings/'
+    | '/settings/agents/$agent'
+    | '/settings/projects/$key'
+    | '/settings/agents/'
+    | '/settings/projects/'
   fileRoutesByTo: FileRoutesByTo
   to:
     | '/activity'
     | '/feedback'
     | '/projects'
-    | '/settings'
     | '/threads'
     | '/'
     | '/project/$key'
     | '/room/$room'
+    | '/settings/general'
+    | '/settings/memories'
+    | '/settings'
+    | '/settings/agents/$agent'
+    | '/settings/projects/$key'
+    | '/settings/agents'
+    | '/settings/projects'
   id:
     | '__root__'
     | '/_admin'
@@ -128,6 +225,15 @@ export interface FileRouteTypes {
     | '/_admin/'
     | '/_admin/project/$key'
     | '/_admin/room/$room'
+    | '/_admin/settings/agents'
+    | '/_admin/settings/general'
+    | '/_admin/settings/memories'
+    | '/_admin/settings/projects'
+    | '/_admin/settings/'
+    | '/_admin/settings/agents/$agent'
+    | '/_admin/settings/projects/$key'
+    | '/_admin/settings/agents/'
+    | '/_admin/settings/projects/'
   fileRoutesById: FileRoutesById
 }
 export interface RootRouteChildren {
@@ -185,6 +291,41 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof AdminActivityRouteImport
       parentRoute: typeof AdminRoute
     }
+    '/_admin/settings/': {
+      id: '/_admin/settings/'
+      path: '/'
+      fullPath: '/settings/'
+      preLoaderRoute: typeof AdminSettingsIndexRouteImport
+      parentRoute: typeof AdminSettingsRoute
+    }
+    '/_admin/settings/projects': {
+      id: '/_admin/settings/projects'
+      path: '/projects'
+      fullPath: '/settings/projects'
+      preLoaderRoute: typeof AdminSettingsProjectsRouteImport
+      parentRoute: typeof AdminSettingsRoute
+    }
+    '/_admin/settings/memories': {
+      id: '/_admin/settings/memories'
+      path: '/memories'
+      fullPath: '/settings/memories'
+      preLoaderRoute: typeof AdminSettingsMemoriesRouteImport
+      parentRoute: typeof AdminSettingsRoute
+    }
+    '/_admin/settings/general': {
+      id: '/_admin/settings/general'
+      path: '/general'
+      fullPath: '/settings/general'
+      preLoaderRoute: typeof AdminSettingsGeneralRouteImport
+      parentRoute: typeof AdminSettingsRoute
+    }
+    '/_admin/settings/agents': {
+      id: '/_admin/settings/agents'
+      path: '/agents'
+      fullPath: '/settings/agents'
+      preLoaderRoute: typeof AdminSettingsAgentsRouteImport
+      parentRoute: typeof AdminSettingsRoute
+    }
     '/_admin/room/$room': {
       id: '/_admin/room/$room'
       path: '/room/$room'
@@ -199,14 +340,90 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof AdminProjectKeyRouteImport
       parentRoute: typeof AdminRoute
     }
+    '/_admin/settings/projects/': {
+      id: '/_admin/settings/projects/'
+      path: '/'
+      fullPath: '/settings/projects/'
+      preLoaderRoute: typeof AdminSettingsProjectsIndexRouteImport
+      parentRoute: typeof AdminSettingsProjectsRoute
+    }
+    '/_admin/settings/agents/': {
+      id: '/_admin/settings/agents/'
+      path: '/'
+      fullPath: '/settings/agents/'
+      preLoaderRoute: typeof AdminSettingsAgentsIndexRouteImport
+      parentRoute: typeof AdminSettingsAgentsRoute
+    }
+    '/_admin/settings/projects/$key': {
+      id: '/_admin/settings/projects/$key'
+      path: '/$key'
+      fullPath: '/settings/projects/$key'
+      preLoaderRoute: typeof AdminSettingsProjectsKeyRouteImport
+      parentRoute: typeof AdminSettingsProjectsRoute
+    }
+    '/_admin/settings/agents/$agent': {
+      id: '/_admin/settings/agents/$agent'
+      path: '/$agent'
+      fullPath: '/settings/agents/$agent'
+      preLoaderRoute: typeof AdminSettingsAgentsAgentRouteImport
+      parentRoute: typeof AdminSettingsAgentsRoute
+    }
   }
 }
+
+interface AdminSettingsAgentsRouteChildren {
+  AdminSettingsAgentsAgentRoute: typeof AdminSettingsAgentsAgentRoute
+  AdminSettingsAgentsIndexRoute: typeof AdminSettingsAgentsIndexRoute
+}
+
+const AdminSettingsAgentsRouteChildren: AdminSettingsAgentsRouteChildren = {
+  AdminSettingsAgentsAgentRoute: AdminSettingsAgentsAgentRoute,
+  AdminSettingsAgentsIndexRoute: AdminSettingsAgentsIndexRoute,
+}
+
+const AdminSettingsAgentsRouteWithChildren =
+  AdminSettingsAgentsRoute._addFileChildren(AdminSettingsAgentsRouteChildren)
+
+interface AdminSettingsProjectsRouteChildren {
+  AdminSettingsProjectsKeyRoute: typeof AdminSettingsProjectsKeyRoute
+  AdminSettingsProjectsIndexRoute: typeof AdminSettingsProjectsIndexRoute
+}
+
+const AdminSettingsProjectsRouteChildren: AdminSettingsProjectsRouteChildren = {
+  AdminSettingsProjectsKeyRoute: AdminSettingsProjectsKeyRoute,
+  AdminSettingsProjectsIndexRoute: AdminSettingsProjectsIndexRoute,
+}
+
+const AdminSettingsProjectsRouteWithChildren =
+  AdminSettingsProjectsRoute._addFileChildren(
+    AdminSettingsProjectsRouteChildren,
+  )
+
+interface AdminSettingsRouteChildren {
+  AdminSettingsAgentsRoute: typeof AdminSettingsAgentsRouteWithChildren
+  AdminSettingsGeneralRoute: typeof AdminSettingsGeneralRoute
+  AdminSettingsMemoriesRoute: typeof AdminSettingsMemoriesRoute
+  AdminSettingsProjectsRoute: typeof AdminSettingsProjectsRouteWithChildren
+  AdminSettingsIndexRoute: typeof AdminSettingsIndexRoute
+}
+
+const AdminSettingsRouteChildren: AdminSettingsRouteChildren = {
+  AdminSettingsAgentsRoute: AdminSettingsAgentsRouteWithChildren,
+  AdminSettingsGeneralRoute: AdminSettingsGeneralRoute,
+  AdminSettingsMemoriesRoute: AdminSettingsMemoriesRoute,
+  AdminSettingsProjectsRoute: AdminSettingsProjectsRouteWithChildren,
+  AdminSettingsIndexRoute: AdminSettingsIndexRoute,
+}
+
+const AdminSettingsRouteWithChildren = AdminSettingsRoute._addFileChildren(
+  AdminSettingsRouteChildren,
+)
 
 interface AdminRouteChildren {
   AdminActivityRoute: typeof AdminActivityRoute
   AdminFeedbackRoute: typeof AdminFeedbackRoute
   AdminProjectsRoute: typeof AdminProjectsRoute
-  AdminSettingsRoute: typeof AdminSettingsRoute
+  AdminSettingsRoute: typeof AdminSettingsRouteWithChildren
   AdminThreadsRoute: typeof AdminThreadsRoute
   AdminIndexRoute: typeof AdminIndexRoute
   AdminProjectKeyRoute: typeof AdminProjectKeyRoute
@@ -217,7 +434,7 @@ const AdminRouteChildren: AdminRouteChildren = {
   AdminActivityRoute: AdminActivityRoute,
   AdminFeedbackRoute: AdminFeedbackRoute,
   AdminProjectsRoute: AdminProjectsRoute,
-  AdminSettingsRoute: AdminSettingsRoute,
+  AdminSettingsRoute: AdminSettingsRouteWithChildren,
   AdminThreadsRoute: AdminThreadsRoute,
   AdminIndexRoute: AdminIndexRoute,
   AdminProjectKeyRoute: AdminProjectKeyRoute,

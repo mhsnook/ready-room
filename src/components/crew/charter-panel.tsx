@@ -2,6 +2,13 @@ import { useState } from 'react'
 import { useQuery, useSuspenseQuery } from '@tanstack/react-query'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
+import {
+	Select,
+	SelectContent,
+	SelectItem,
+	SelectTrigger,
+	SelectValue,
+} from '@/components/ui/select'
 import { toastError, toastSuccess } from '@/components/ui/sonner'
 import {
 	displayName,
@@ -172,6 +179,11 @@ export function WeeklySettings() {
 	const [draft, setDraft] = useState<string | null>(null)
 	const current = room?.weekly.timezone ?? ''
 	const value = draft ?? current
+	const zoneItems = (
+		!current || timezones.includes(current)
+			? timezones
+			: [current, ...timezones]
+	).map((zone) => ({ value: zone, label: zone }))
 	return (
 		<form
 			className="flex flex-wrap items-center gap-2 pt-2 text-sm"
@@ -189,21 +201,26 @@ export function WeeklySettings() {
 			<label htmlFor="brief-timezone" className="text-muted-foreground">
 				The weekly brief comes on Sunday at 04:00 in
 			</label>
-			<Input
-				id="brief-timezone"
-				list="brief-timezones"
+			<Select
 				value={value}
-				onChange={(event) => setDraft(event.target.value)}
-				className="w-56"
-				data-testid="brief-timezone"
-			/>
-			<datalist id="brief-timezones">
-				{timezones.map((zone) => (
-					<option key={zone} value={zone}>
-						{zone}
-					</option>
-				))}
-			</datalist>
+				onValueChange={(zone) => setDraft(zone as string)}
+				items={zoneItems}
+			>
+				<SelectTrigger
+					id="brief-timezone"
+					className="h-9 w-56 border"
+					data-testid="brief-timezone"
+				>
+					<SelectValue />
+				</SelectTrigger>
+				<SelectContent>
+					{zoneItems.map((zone) => (
+						<SelectItem key={zone.value} value={zone.value}>
+							{zone.label}
+						</SelectItem>
+					))}
+				</SelectContent>
+			</Select>
 			{draft !== null && draft !== current && (
 				<Button size="sm" type="submit" disabled={setTimezone.isPending}>
 					Save
