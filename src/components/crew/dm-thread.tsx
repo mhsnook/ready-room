@@ -33,7 +33,7 @@ import {
 	useStartThread,
 } from '@/lib/crew'
 import { newThreadDraft } from '@/lib/drafts'
-import { withThread } from '@/lib/room-tabs'
+import { placeLink, withThread } from '@/lib/room-tabs'
 import { cardsWaitingText, type ThreadRow } from '@/lib/open-threads'
 import { plural } from '../../../shared/standards'
 import { WorkingMarker } from './crew-parts'
@@ -42,7 +42,6 @@ import { RoomTimeline } from './room-timeline'
 import { StreamingReply, useStreamingLength } from './streaming-reply'
 import { AddressBar } from './address-bar'
 import { useComposer } from './composer'
-import { placeLink } from './crew-sidebar'
 
 const repliesText = (count: number) => plural(count, 'reply', 'replies')
 
@@ -183,6 +182,22 @@ export function TakeToThreadMenu({
 	)
 }
 
+// What shows in place of a thread's compose bar, if anything.
+function threadFoot(row: ThreadRow) {
+	if (row.helper) {
+		return {
+			testId: 'open-thread-side-foot',
+			text: row.closedAt
+				? 'This favour is closed.'
+				: `A favour between ${row.root.authorName} and ${displayName(row.helper)}. Only they write here.`,
+		}
+	}
+	if (row.closedAt) {
+		return { testId: 'crew-dm-thread-closed', text: 'This thread is closed.' }
+	}
+	return null
+}
+
 // A thread's messages, and its compose bar unless it is a favour, where
 // only the two agents write. While it is open, the thread counts as read.
 export function ThreadBody({
@@ -196,11 +211,7 @@ export function ThreadBody({
 	const agent = row.thread.agent
 	const [newSince] = useState(row.thread.seenAt)
 	useThreadSeen(root, row.replies.length)
-	const foot = row.helper
-		? row.closedAt
-			? 'This favour is closed.'
-			: `A favour between ${row.root.authorName} and ${displayName(row.helper)}. Only they write here.`
-		: row.closedAt && 'This thread is closed.'
+	const foot = threadFoot(row)
 	return (
 		<>
 			<ThreadScroll
@@ -216,11 +227,9 @@ export function ThreadBody({
 			{foot ? (
 				<p
 					className="text-muted-foreground border-t px-4 py-3 text-center text-sm"
-					data-testid={
-						row.helper ? 'open-thread-side-foot' : 'crew-dm-thread-closed'
-					}
+					data-testid={foot.testId}
 				>
-					{foot}
+					{foot.text}
 				</p>
 			) : (
 				<ThreadCompose agent={agent} root={root} myAuthor={myAuthor} />
@@ -231,7 +240,7 @@ export function ThreadBody({
 
 // A thread's messages, with what `agent` is doing in the conversation
 // `shown` as it works.
-export function ThreadScroll({
+function ThreadScroll({
 	agent,
 	messages,
 	shown,

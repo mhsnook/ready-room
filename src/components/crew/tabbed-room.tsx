@@ -5,8 +5,15 @@ import {
 	MessageSquarePlus,
 	MessagesSquare,
 } from 'lucide-react'
-import type { PlaceType } from '../../../shared/crew'
-import { threadCounts, threadTitle, type ThreadRow } from '@/lib/open-threads'
+import { useSuspenseQuery } from '@tanstack/react-query'
+import type { CrewMessageType, PlaceType } from '../../../shared/crew'
+import { threadsQuery } from '@/lib/crew'
+import {
+	threadCounts,
+	threadsIn,
+	threadTitle,
+	type ThreadRow,
+} from '@/lib/open-threads'
 import {
 	hideTab,
 	NEW_THREAD,
@@ -17,11 +24,31 @@ import {
 import { ProjectFavicon } from './crew-parts'
 import { CountPills } from './crew-sidebar'
 import { AddressBarButton } from './address-bar'
-import { ThreadBody, useOpenThread } from './dm-thread'
+import { ThreadBody, ThreadFooter, useOpenThread } from './dm-thread'
 import { RoomThreadList, ThreadAddressBar } from './open-threads'
 import { SidePanelSlot, useSidePanel } from './side-panel'
 import { TabStrip, type TabItem } from './tab-strip'
 import { ThreadDetailsPanel } from './thread-details'
+
+// The admin's threads in a room, and what goes under each of its messages
+// in General: the thread it starts, or `start` to start one.
+export function useRoomThreads(
+	place: PlaceType,
+	myAuthor: string,
+	start: (message: CrewMessageType) => ReactNode
+) {
+	const { data: rows } = useSuspenseQuery({
+		...threadsQuery(),
+		select: (list) => threadsIn(place, list, myAuthor),
+	})
+	const byRoot = new Map(rows.map((row) => [row.root.id, row]))
+	const messageExtra = (message: CrewMessageType) => {
+		const row = byRoot.get(message.id)
+		if (row) return <ThreadFooter row={row} />
+		return message.thread || message.receipt ? null : start(message)
+	}
+	return { rows, messageExtra }
+}
 
 // A room as tabs: General, and a tab for each of the admin's threads in it.
 // Each tab is a page, its conversation with a sidebar of its own.

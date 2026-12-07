@@ -5,13 +5,13 @@ import { FileText } from 'lucide-react'
 import {
 	documentRoomName,
 	githubIssueUrl,
-	projectOfPlace,
 	type SharedPlaceType,
 } from '../../../shared/crew'
 import { documentsQuery } from '@/lib/crew'
 import { documentStatus } from '@/lib/documents'
 import { dayLabel } from '@/lib/format'
 import { projectsQuery } from '@/lib/projects'
+import { placeLink } from '@/lib/room-tabs'
 import { resolveGithubRef, type RefTarget } from '@/lib/refs'
 import { DocumentLink } from './document-link'
 import { GithubItemCard } from './github-log'
@@ -126,20 +126,9 @@ function RoomLink({
 	place: SharedPlaceType
 	children: ReactNode
 }) {
-	const project = projectOfPlace(place)
-	return project ? (
+	return (
 		<Link
-			to="/project/$key"
-			params={{ key: project }}
-			className={refLinkClass}
-			data-testid="crew-room-link"
-			data-key={place}
-		>
-			{children}
-		</Link>
-	) : (
-		<Link
-			to="/"
+			{...placeLink(place)}
 			className={refLinkClass}
 			data-testid="crew-room-link"
 			data-key={place}

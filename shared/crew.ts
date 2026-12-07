@@ -200,6 +200,8 @@ export const PlaceSchema = z.union([
 	z.templateLiteral(['room:', z.enum(roomKeys)]),
 ])
 export type PlaceType = z.infer<typeof PlaceSchema>
+export const isPlace = (place: unknown): place is PlaceType =>
+	PlaceSchema.safeParse(place).success
 
 // A thread's replies live in a place of their own, named for the thread's
 // first message, so no query of a room's timeline meets them.

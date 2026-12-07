@@ -1649,7 +1649,9 @@ export class CrewRoom extends Agent<Env, RoomStateType> {
 		// is still on its room's first page stays listed however long ago it
 		// closed, as does one whose card still waits.
 		const keep = places.flatMap((place) =>
-			this.latestRows(place, SNAPSHOT_MESSAGES)
+			this.sql<{ id: string }>`
+				select id from message where place = ${place}
+				order by at desc, id desc limit ${SNAPSHOT_MESSAGES}`
 				.map((row) => row.id)
 				.concat(
 					this.openCards(place).flatMap((card) =>

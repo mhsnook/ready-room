@@ -1,6 +1,7 @@
 import { createFileRoute } from '@tanstack/react-router'
 import { MessagesSquare } from 'lucide-react'
-import { adminAuthor, PlaceSchema, type PlaceType } from '../../../shared/crew'
+import { adminAuthor, isPlace } from '../../../shared/crew'
+import { validateThreadSearch } from '@/lib/room-tabs'
 import { roomQuery, threadsQuery } from '@/lib/crew'
 import { projectsQuery } from '@/lib/projects'
 import {
@@ -17,13 +18,11 @@ import {
 
 export const Route = createFileRoute('/_admin/threads')({
 	validateSearch: (search: Record<string, unknown>): OpenThreadsSearch => ({
-		...(typeof search.thread === 'string' && { thread: search.thread }),
+		...validateThreadSearch(search),
 		...(threadFilters.includes(search.show as ThreadFilter) && {
 			show: search.show as ThreadFilter,
 		}),
-		...(PlaceSchema.safeParse(search.room).success && {
-			room: search.room as PlaceType,
-		}),
+		...(isPlace(search.room) && { room: search.room }),
 	}),
 	loader: ({ context }) =>
 		Promise.all([

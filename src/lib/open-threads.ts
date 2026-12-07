@@ -6,7 +6,8 @@ import {
 	crew,
 	isCrewKey,
 	isFavour,
-	projectOfPlace,
+	isSharedPlace,
+	READY_ROOM,
 	roomOfPlace,
 	type CrewKey,
 	type CrewMessageType,
@@ -16,7 +17,7 @@ import {
 	type ThreadType,
 } from '../../shared/crew'
 import { threadCardsWaiting, threadsQuery, threadUnread } from './crew'
-import { projectName } from './projects'
+import { sharedRoomName } from './projects'
 
 // A thread as Open threads lists it: the admin's thread with an agent, or a
 // favour one agent asked of another, wherever it lives.
@@ -47,8 +48,8 @@ export function placeLabel(
 ) {
 	const room = roomOfPlace(place)
 	if (room) return `${crew[room].name}'s room`
-	const project = projectOfPlace(place)
-	return project ? `${projectName(projects, project)}'s room` : 'Ready Room'
+	if (place === READY_ROOM) return 'Ready Room'
+	return isSharedPlace(place) ? sharedRoomName(place, projects) : place
 }
 
 // Keyed by the cached list, so rows are built once for each change to it.

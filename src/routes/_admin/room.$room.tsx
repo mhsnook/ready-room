@@ -23,19 +23,14 @@ import {
 	threadsQuery,
 	workspaceQuery,
 } from '@/lib/crew'
-import { threadsIn } from '@/lib/open-threads'
 import { validateThreadSearch } from '@/lib/room-tabs'
-import {
-	NewThreadPane,
-	StartThreadButton,
-	ThreadFooter,
-} from '@/components/crew/dm-thread'
+import { NewThreadPane, StartThreadButton } from '@/components/crew/dm-thread'
 import { AgentAvatar, WorkingMarker } from '@/components/crew/crew-parts'
 import { LiveRuns, useRunParts } from '@/components/crew/run-steps'
 import { RoomThreadCompose } from '@/components/crew/room-thread-compose'
 import { DetailsPanel } from '@/components/crew/details-panel'
 import { RoomTimeline } from '@/components/crew/room-timeline'
-import { TabbedRoom } from '@/components/crew/tabbed-room'
+import { TabbedRoom, useRoomThreads } from '@/components/crew/tabbed-room'
 import {
 	StreamingReply,
 	useStreamingLength,
@@ -82,15 +77,20 @@ function SubjectRoomPage() {
 function SubjectRoom({ room }: { room: RoomKey }) {
 	const { me } = Route.useRouteContext()
 	const { data: timeline } = useSuspenseQuery(agentRoomQuery(room))
-	const { data: threadList } = useSuspenseQuery(threadsQuery())
 	const { data: crewRoom } = useSuspenseQuery(roomQuery())
 	const [newSince] = useState(timeline.seenAt)
 	const { thread: selected } = Route.useSearch()
 	const members = [room]
 	const myAuthor = adminAuthor(me.uid)
-	const rows = threadsIn(placeOf(room), threadList, myAuthor)
-	const threads = new Map(rows.map((row) => [row.root.id, row]))
-	const shown = conversationShownIn(null, [...threads.keys()])
+	const { rows, messageExtra } = useRoomThreads(
+		placeOf(room),
+		myAuthor,
+		(message) => <StartThreadButton room={room} message={message} />
+	)
+	const shown = conversationShownIn(
+		null,
+		rows.map((row) => row.root.id)
+	)
 	const working = members.filter((key) =>
 		isWorkingIn(crewRoom.statuses[key], shown)
 	)
@@ -123,13 +123,7 @@ function SubjectRoom({ room }: { room: RoomKey }) {
 						myAuthor={myAuthor}
 						newSince={newSince}
 						runs={runs}
-						messageExtra={(message) => {
-							const row = threads.get(message.id)
-							if (row) return <ThreadFooter row={row} />
-							return message.thread || message.receipt ? null : (
-								<StartThreadButton room={room} message={message} />
-							)
-						}}
+						messageExtra={messageExtra}
 					/>
 				) : (
 					<EmptyThread room={room} />

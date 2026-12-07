@@ -1,8 +1,19 @@
+import { projectOfPlace, roomOfPlace, type PlaceType } from '../../shared/crew'
 import { browserRecord } from './browser-record'
 import type { ThreadRow } from './open-threads'
 
 // The tab of a new thread, before its first message makes it one.
 export const NEW_THREAD = 'new'
+
+// The link props for a room, by its place.
+export function placeLink(place: PlaceType) {
+	const room = roomOfPlace(place)
+	if (room) return { to: '/room/$room' as const, params: { room } }
+	const project = projectOfPlace(place)
+	return project
+		? { to: '/project/$key' as const, params: { key: project } }
+		: { to: '/' as const }
+}
 
 // A room route's search: its selected tab, by the thread's first message,
 // or a new thread. Without it, General.

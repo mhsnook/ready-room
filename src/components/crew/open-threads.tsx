@@ -34,7 +34,7 @@ import { plural } from '../../../shared/standards'
 import { messageElementId, useCloseThread } from '@/lib/crew'
 import { dayLabel, shortWhen } from '@/lib/format'
 import { projectsQuery, sharedRoomName } from '@/lib/projects'
-import { withThread } from '@/lib/room-tabs'
+import { placeLink, withThread } from '@/lib/room-tabs'
 import { Toolbar, ToolbarLink } from '@/components/ui/toolbar'
 import {
 	byLatest,
@@ -51,7 +51,7 @@ import {
 } from '@/lib/open-threads'
 import { AgentAvatar, ProjectChip } from './crew-parts'
 import { AddressBar } from './address-bar'
-import { MobileSidebarButton, placeLink } from './crew-sidebar'
+import { MobileSidebarButton } from './crew-sidebar'
 import { ThreadBody } from './dm-thread'
 import { SidePanel } from './side-panel'
 
@@ -224,6 +224,7 @@ function ThreadRowList({
 	showRoom?: boolean
 	className: string
 }) {
+	const label = usePlaceLabel()
 	return (
 		<Toolbar orientation="vertical">
 			<ul className={cn('bg-card divide-y', className)}>
@@ -233,7 +234,7 @@ function ThreadRowList({
 						row={row}
 						now={now}
 						selected={row.root.id === selected}
-						showRoom={showRoom}
+						room={showRoom === false ? null : label(row.place)}
 					/>
 				))}
 			</ul>
@@ -245,15 +246,15 @@ function ThreadRowItem({
 	row,
 	now,
 	selected,
-	showRoom = true,
+	room,
 }: {
 	row: ThreadRow
 	now: number
 	selected: boolean
-	showRoom?: boolean
+	// Null in a room's own list.
+	room: string | null
 }) {
 	const quiet = !row.closedAt && isQuiet(row, now)
-	const label = usePlaceLabel()
 	return (
 		<li
 			className={cn(
@@ -281,9 +282,9 @@ function ThreadRowItem({
 					</span>
 				</div>
 				<div className="text-muted-foreground text-meta mt-0.5 flex min-w-0 items-center gap-1.5">
-					{showRoom && (
+					{room && (
 						<span className="truncate">
-							{label(row.place)}
+							{room}
 							{row.helper && `, a favour from ${displayName(row.helper)}`}
 						</span>
 					)}
@@ -478,7 +479,8 @@ export function OpenThreadPane({
 	row: ThreadRow
 	myAuthor: string
 }) {
-	const openInRoom = `Open in ${usePlaceLabel()(row.place)}`
+	const label = usePlaceLabel()
+	const openInRoom = `Open in ${label(row.place)}`
 	return (
 		<>
 			<ThreadAddressBar row={row}>

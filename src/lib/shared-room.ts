@@ -5,6 +5,7 @@ import {
 	documentQuery,
 	documentsQuery,
 	roomQuery,
+	threadsQuery,
 } from './crew'
 
 // What a shared room and its details show at once.
@@ -14,6 +15,7 @@ export const sharedRoomLoader = (
 ) =>
 	Promise.all([
 		queryClient.ensureQueryData(roomQuery(place)),
+		queryClient.ensureQueryData(threadsQuery()),
 		queryClient.ensureQueryData(commonKnowledgeQuery()),
 		queryClient.ensureQueryData(documentsQuery()).then((documents) => {
 			const sitrep = documents.find((doc) => doc.name === SITREP)

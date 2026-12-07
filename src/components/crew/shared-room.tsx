@@ -9,21 +9,15 @@ import {
 	type ProjectType,
 	type SharedPlaceType,
 } from '../../../shared/crew'
-import {
-	conversationShownIn,
-	isWorkingIn,
-	roomQuery,
-	threadsQuery,
-} from '@/lib/crew'
+import { conversationShownIn, isWorkingIn, roomQuery } from '@/lib/crew'
 import { CREW } from '@/lib/documents'
-import { threadsIn } from '@/lib/open-threads'
 import { AgentAvatar, ProjectFavicon, WorkingMarker } from './crew-parts'
 import { LiveRuns, useRunParts } from './run-steps'
 import { DetailsPanel } from './details-panel'
 import { RoomCompose } from './room-compose'
 import { RoomTimeline } from './room-timeline'
-import { TabbedRoom } from './tabbed-room'
-import { TakeToThreadMenu, ThreadFooter } from './dm-thread'
+import { TabbedRoom, useRoomThreads } from './tabbed-room'
+import { TakeToThreadMenu } from './dm-thread'
 
 // A room the whole crew reads: the Ready Room, or one project's room, with
 // the admin's threads in it as tabs.
@@ -46,7 +40,6 @@ export function SharedRoom({
 	selected: string | undefined
 }) {
 	const { data: room } = useSuspenseQuery(roomQuery(place))
-	const { data: threadList } = useSuspenseQuery(threadsQuery())
 	// Captured once, so the "New since" line stays put while the admin reads.
 	const [newSince] = useState(room.seenAt)
 	const shown = conversationShownIn(place)
@@ -56,8 +49,9 @@ export function SharedRoom({
 	const runs = useRunParts(room.messages, crewKeys, shown)
 	const liveSteps = runs.live.reduce((sum, run) => sum + run.steps.length, 0)
 	const myAuthor = adminAuthor(uid)
-	const rows = threadsIn(place, threadList, myAuthor)
-	const threads = new Map(rows.map((row) => [row.root.id, row]))
+	const { rows, messageExtra } = useRoomThreads(place, myAuthor, (message) => (
+		<TakeToThreadMenu place={place} message={message} />
+	))
 
 	return (
 		<TabbedRoom
@@ -84,13 +78,7 @@ export function SharedRoom({
 						myAuthor={myAuthor}
 						newSince={newSince}
 						runs={runs}
-						messageExtra={(message) => {
-							const row = threads.get(message.id)
-							if (row) return <ThreadFooter row={row} />
-							return message.thread || message.receipt ? null : (
-								<TakeToThreadMenu place={place} message={message} />
-							)
-						}}
+						messageExtra={messageExtra}
 					/>
 				) : (
 					<div
