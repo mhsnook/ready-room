@@ -272,7 +272,7 @@ function HandbookCard({
 										className={cn(
 											'rounded-full border px-2.5 py-0.5 text-xs',
 											on
-												? 'border-neutral-900 bg-neutral-900 text-white'
+												? 'border-neutral-900 bg-neutral-900 text-paper'
 												: 'hover:bg-neutral-100'
 										)}
 										data-testid="handbook-reader"

@@ -2,10 +2,10 @@
  *
  * Two palettes are the app's own: `graphite`, the blue-grey of the page and
  * its text, and `azure`, the blue. The design's colours sit on their shades
- * (page graphite-50, panels graphite-100, borders graphite-200, secondary
- * text graphite-600, ink graphite-900; fills azure-100, links and the
- * primary button azure-700, text on a fill azure-800). Tailwind's own
- * palettes are in palettes.css.
+ * (the General column graphite-50, the page graphite-100, borders
+ * graphite-200, secondary text graphite-600, ink graphite-900; fills
+ * azure-100, links and the primary button azure-700, text on a fill
+ * azure-800). Tailwind's own palettes are in palettes.css.
  *
  * Every shade is written once, as its light-mode colour, and dark mode
  * derives its dark colour with the shade curve below. Components write
@@ -23,17 +23,13 @@
 
 @import './palettes.css';
 
-/* The shade curve. In light mode it hands each colour back unchanged. In
-   dark mode it maps a shade's lightness l to
-     page + span * ((1 - l)^curve - 0.02^curve)
-   so a light-mode surface at l 0.98 lands on --dark-page and a light-mode
-   ink at l 0.2 lands on --dark-ink. A curve below 1 spreads the light end
-   of the scale further apart once it is dark, because a step in lightness
-   shows less near black than near white. Chroma grows for the pale shades,
-   which turn into dark fills and would go grey, and shrinks for the deep
-   ones, which turn into light text and would glare; both are capped by
-   how much colour sRGB holds near black and near white. Tune the dark-*
-   numbers; the rest follows. */
+/* The shade curve. Light mode hands each colour back unchanged. Dark mode
+   maps lightness l to  page + span * ((1 - l)^curve - 0.02^curve),  so l
+   0.98 (graphite-50) lands on --dark-page and l 0.2 on --dark-ink; a curve
+   below 1 spaces the pale shades further apart once they are dark. Chroma
+   is scaled from --dark-chroma-deep (l 0) to --dark-chroma-pale (l 1) and
+   capped near black and white to stay inside sRGB. Tune the --dark-*
+   numbers; --dark-span and the rest follow from them. */
 :root {
 	--shade-l: l;
 	--shade-c: c;
@@ -88,10 +84,10 @@
 		from oklch(61.80742% 0.0210704 248.1686) var(--shade-l) var(--shade-c) h
 	); /* #7c8792 */
 	--color-graphite-600: oklch(
-		from oklch(50.87496% 0.0233903 250.5850) var(--shade-l) var(--shade-c) h
+		from oklch(50.87496% 0.0233903 250.585) var(--shade-l) var(--shade-c) h
 	); /* #5c6773 */
 	--color-graphite-700: oklch(
-		from oklch(37.57145% 0.0201820 254.0820) var(--shade-l) var(--shade-c) h
+		from oklch(37.57145% 0.020182 254.082) var(--shade-l) var(--shade-c) h
 	); /* #3a424c */
 	--color-graphite-800: oklch(
 		from oklch(31.07005% 0.0166489 255.6442) var(--shade-l) var(--shade-c) h
@@ -113,7 +109,7 @@
 		from oklch(88.02952% 0.0515882 244.8296) var(--shade-l) var(--shade-c) h
 	); /* #bcdcf8 */
 	--color-azure-300: oklch(
-		from oklch(81.23784% 0.0997170 246.9981) var(--shade-l) var(--shade-c) h
+		from oklch(81.23784% 0.099717 246.9981) var(--shade-l) var(--shade-c) h
 	); /* #8cc8ff */
 	--color-azure-400: oklch(
 		from oklch(71.25817% 0.1207395 245.9935) var(--shade-l) var(--shade-c) h
@@ -128,13 +124,13 @@
 		from oklch(47.53871% 0.1133791 249.8324) var(--shade-l) var(--shade-c) h
 	); /* #1f5f99 */
 	--color-azure-800: oklch(
-		from oklch(41.98475% 0.0976070 250.9679) var(--shade-l) var(--shade-c) h
+		from oklch(41.98475% 0.097607 250.9679) var(--shade-l) var(--shade-c) h
 	); /* #1d4f80 */
 	--color-azure-900: oklch(
 		from oklch(35.63312% 0.0775647 250.4125) var(--shade-l) var(--shade-c) h
 	); /* #183e63 */
 	--color-azure-950: oklch(
-		from oklch(26.90606% 0.0588270 253.1471) var(--shade-l) var(--shade-c) h
+		from oklch(26.90606% 0.058827 253.1471) var(--shade-l) var(--shade-c) h
 	); /* #0f2742 */
 
 	--color-chrome: #1b1f24;
@@ -168,7 +164,7 @@
 
 	/* "Waiting on you", and nothing else. */
 	--waiting: oklch(
-		from oklch(94.82410% 0.0378595 81.5125) var(--shade-l) var(--shade-c) h
+		from oklch(94.8241% 0.0378595 81.5125) var(--shade-l) var(--shade-c) h
 	); /* #fbecd2 */
 	--waiting-foreground: oklch(
 		from oklch(41.52658% 0.0905654 68.9352) var(--shade-l) var(--shade-c) h
