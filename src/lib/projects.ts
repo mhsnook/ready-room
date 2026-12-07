@@ -4,7 +4,13 @@ import {
 	useQueryClient,
 } from '@tanstack/react-query'
 import { z } from 'zod'
-import { ProjectSchema, type ProjectType } from '../../shared/crew'
+import {
+	projectOfPlace,
+	ProjectSchema,
+	READY_ROOM,
+	type ProjectType,
+	type SharedPlaceType,
+} from '../../shared/crew'
 import { adminFetch } from './api'
 
 const key = ['admin', 'projects']
@@ -62,3 +68,17 @@ export const projectTint = (key: string) =>
 		[...key].reduce((sum, char) => (sum * 31 + char.charCodeAt(0)) >>> 0, 7) %
 			otherTints.length
 	]
+
+export const projectName = (
+	projects: ReadonlyArray<Pick<ProjectType, 'key' | 'name'>>,
+	key: string
+) => projects.find((project) => project.key === key)?.name ?? key
+
+// As a sentence names it: "the Ready Room", "Sunlo's room".
+export const sharedRoomName = (
+	place: SharedPlaceType,
+	projects: ReadonlyArray<Pick<ProjectType, 'key' | 'name'>>
+) =>
+	place === READY_ROOM
+		? 'the Ready Room'
+		: `${projectName(projects, projectOfPlace(place) ?? place)}'s room`

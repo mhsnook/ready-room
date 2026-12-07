@@ -21,9 +21,9 @@ import {
 	painterStylesQuery,
 	roomQuery,
 	threadQuery,
-	threadUnread,
 	workspaceQuery,
 } from '@/lib/crew'
+import { threadsInRoom } from '@/lib/open-threads'
 import {
 	StartThreadButton,
 	ThreadFooter,
@@ -100,13 +100,10 @@ function SubjectRoom({ room }: { room: RoomKey }) {
 	const liveSteps = runs.live.reduce((sum, run) => sum + run.steps.length, 0)
 	const myAuthor = adminAuthor(me.uid)
 	const streamed = useStreamingLength(room)
-	const threads = new Map(thread.threads.map((one) => [one.root.id, one]))
-	const threadsUnread = thread.threads.reduce(
-		(sum, one) =>
-			sum + threadUnread(one, thread.replies[one.root.id] ?? [], myAuthor),
-		0
-	)
-	const openCount = thread.threads.filter((one) => !one.closedAt).length
+	const rows = threadsInRoom(room, thread, myAuthor)
+	const threads = new Map(rows.map((row) => [row.root.id, row]))
+	const threadsUnread = rows.reduce((sum, row) => sum + row.unread, 0)
+	const openCount = rows.filter((row) => !row.closedAt).length
 	// The details panel stays open under a thread or the thread list, hidden.
 	const detailsShown = details.open && !openThread && !listOpen
 
@@ -169,16 +166,8 @@ function SubjectRoom({ room }: { room: RoomKey }) {
 								newSince={newSince}
 								runs={runs}
 								messageExtra={(message) => {
-									const one = threads.get(message.id)
-									if (one) {
-										return (
-											<ThreadFooter
-												thread={one}
-												replies={thread.replies[message.id] ?? []}
-												myAuthor={myAuthor}
-											/>
-										)
-									}
+									const row = threads.get(message.id)
+									if (row) return <ThreadFooter row={row} />
 									return message.thread || message.receipt ? null : (
 										<StartThreadButton room={room} message={message} />
 									)

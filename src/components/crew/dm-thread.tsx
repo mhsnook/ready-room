@@ -17,7 +17,6 @@ import {
 	DropdownMenuLabel,
 	DropdownMenuTrigger,
 } from '@/components/ui/dropdown-menu'
-import { openingLines } from '../../../shared/blocks'
 import {
 	activeCrew,
 	displayName,
@@ -34,14 +33,15 @@ import {
 	threadSeenHere,
 	roomQuery,
 	threadConversation,
-	threadCardsWaiting,
 	threadQuery,
-	threadUnread,
 	useCloseThread,
 	usePostInThread,
 	useStartThread,
 } from '@/lib/crew'
 import { shortWhen } from '@/lib/format'
+import { projectName, projectsQuery } from '@/lib/projects'
+import { threadsInRoom, threadTitle, type ThreadRow } from '@/lib/open-threads'
+import { plural } from '../../../shared/standards'
 import { WorkingMarker } from './crew-parts'
 import { LiveRuns, useRunParts } from './run-steps'
 import { RoomTimeline } from './room-timeline'
@@ -49,16 +49,10 @@ import { StreamingReply, useStreamingLength } from './streaming-reply'
 import { VoiceControls } from './voice-controls'
 import { AttachImageButton, DraftImageStrip, useDraftImages } from './images'
 
-export const threadTitle = (thread: DmThreadType) =>
-	openingLines(thread.root.body, 80) || 'Images'
-
-const replyCount = (replies: Array<CrewMessageType>) => {
-	const count = replies.filter((reply) => !reply.receipt).length
-	return count === 1 ? '1 reply' : `${count} replies`
-}
+const repliesText = (count: number) => plural(count, 'reply', 'replies')
 
 const cardsWaitingText = (count: number) =>
-	count === 1 ? '1 card waiting' : `${count} cards waiting`
+	plural(count, 'card waiting', 'cards waiting')
 
 // Opens a thread beside its room, by the URL, so a thread has an address
 // and the back button closes it.
@@ -76,40 +70,32 @@ export function useOpenThread() {
 }
 
 // Under a thread's first message in the room's timeline.
-export function ThreadFooter({
-	thread,
-	replies,
-	myAuthor,
-}: {
-	thread: DmThreadType
-	replies: Array<CrewMessageType>
-	myAuthor: string
-}) {
-	const unread = threadUnread(thread, replies, myAuthor)
-	const cards = threadCardsWaiting(replies)
+export function ThreadFooter({ row }: { row: ThreadRow }) {
 	return (
 		<Link
 			to="/room/$room"
-			params={{ room: thread.agent }}
+			params={{ room: row.room }}
 			search={(prev: Record<string, unknown>) => ({
 				...prev,
-				thread: thread.root.id,
+				thread: row.root.id,
 			})}
 			className="text-muted-foreground hover:text-foreground inline-flex items-center gap-1.5 text-xs"
 			data-testid="crew-dm-thread-footer"
-			data-key={thread.root.id}
+			data-key={row.root.id}
 		>
 			<MessagesSquare className="size-3.5" />
-			Thread · {replyCount(replies)}
-			{unread > 0 && (
-				<span className="text-primary-700 font-semibold">· {unread} new</span>
-			)}
-			{cards > 0 && (
-				<span data-testid="crew-dm-thread-cards">
-					· {cardsWaitingText(cards)}
+			Thread · {repliesText(row.replyCount)}
+			{row.unread > 0 && (
+				<span className="text-primary-700 font-semibold">
+					· {row.unread} new
 				</span>
 			)}
-			{thread.closedAt ? ' · closed' : ''}
+			{row.waiting > 0 && (
+				<span data-testid="crew-dm-thread-cards">
+					· {cardsWaitingText(row.waiting)}
+				</span>
+			)}
+			{row.closedAt ? ' · closed' : ''}
 		</Link>
 	)
 }
@@ -208,7 +194,7 @@ export function ThreadList({
 }) {
 	const { data } = useSuspenseQuery(threadQuery(room))
 	const open = useOpenThread()
-	const threads = data.threads.toSorted(
+	const rows = threadsInRoom(room, data, myAuthor).toSorted(
 		(a, b) => Number(!!a.closedAt) - Number(!!b.closedAt)
 	)
 	return (
@@ -229,47 +215,43 @@ export function ThreadList({
 				</Button>
 			</div>
 			<div className="flex-1 overflow-y-auto">
-				{threads.length ? (
+				{rows.length ? (
 					<ul className="divide-y">
-						{threads.map((thread) => {
-							const replies = data.replies[thread.root.id] ?? []
-							const unread = threadUnread(thread, replies, myAuthor)
-							const cards = threadCardsWaiting(replies)
-							const last = replies.at(-1) ?? thread.root
-							return (
-								<li key={thread.root.id}>
-									<button
-										type="button"
-										className="hover:bg-muted/50 w-full px-4 py-3 text-start"
-										data-testid="crew-thread-list-item"
-										data-key={thread.root.id}
-										onClick={() => open(room, thread.root.id)}
-									>
-										<span className="flex items-baseline gap-2">
-											<span
-												className={`min-w-0 flex-1 truncate text-sm ${unread ? 'font-semibold' : ''}`}
-											>
-												{threadTitle(thread)}
-											</span>
-											<span className="text-muted-foreground shrink-0 text-xs">
-												{shortWhen(last.at)}
-											</span>
+						{rows.map((row) => (
+							<li key={row.root.id}>
+								<button
+									type="button"
+									className="hover:bg-muted/50 w-full px-4 py-3 text-start"
+									data-testid="crew-thread-list-item"
+									data-key={row.root.id}
+									onClick={() => open(room, row.root.id)}
+								>
+									<span className="flex items-baseline gap-2">
+										<span
+											className={`min-w-0 flex-1 truncate text-sm ${row.unread ? 'font-semibold' : ''}`}
+										>
+											{threadTitle(row.root)}
 										</span>
-										<span className="text-muted-foreground mt-0.5 flex gap-2 text-xs">
-											{thread.project && <span>{thread.project}</span>}
-											<span>{replyCount(replies)}</span>
-											{unread > 0 && (
-												<span className="text-primary-700 font-semibold">
-													{unread} new
-												</span>
-											)}
-											{cards > 0 && <span>{cardsWaitingText(cards)}</span>}
-											{thread.closedAt && <span>closed</span>}
+										<span className="text-muted-foreground shrink-0 text-xs">
+											{shortWhen(row.lastAt)}
 										</span>
-									</button>
-								</li>
-							)
-						})}
+									</span>
+									<span className="text-muted-foreground mt-0.5 flex gap-2 text-xs">
+										{row.project && <span>{row.project}</span>}
+										<span>{repliesText(row.replyCount)}</span>
+										{row.unread > 0 && (
+											<span className="text-primary-700 font-semibold">
+												{row.unread} new
+											</span>
+										)}
+										{row.waiting > 0 && (
+											<span>{cardsWaitingText(row.waiting)}</span>
+										)}
+										{row.closedAt && <span>closed</span>}
+									</span>
+								</button>
+							</li>
+						))}
 					</ul>
 				) : (
 					<p className="text-muted-foreground p-4 text-sm">
@@ -293,25 +275,8 @@ export function ThreadPanel({
 	myAuthor: string
 	onClose: () => void
 }) {
-	const queryClient = useQueryClient()
 	const { data } = useSuspenseQuery(threadQuery(room))
-	const { data: crewRoom } = useQuery(roomQuery())
 	const thread = data.threads.find((one) => one.root.id === root)
-	const replies = data.replies[root] ?? []
-	const [newSince] = useState(thread?.seenAt ?? null)
-	useEffect(() => {
-		void markThreadSeen(queryClient, room, root, false)
-		return () => void markThreadSeen(queryClient, room, root, true)
-	}, [queryClient, room, root])
-	useEffect(() => {
-		if (replies.length) threadSeenHere(queryClient, room, root)
-	}, [queryClient, room, root, replies.length])
-	const shown = threadConversation(root)
-	const working = isWorkingIn(crewRoom?.statuses[room], shown) ? [room] : []
-	const messages = thread ? [thread.root, ...replies] : []
-	const runs = useRunParts(messages, [room], shown)
-	const liveSteps = runs.live.reduce((sum, run) => sum + run.steps.length, 0)
-	const streamed = useStreamingLength(room, root)
 	const close = useCloseThread()
 	return (
 		<aside
@@ -323,7 +288,7 @@ export function ThreadPanel({
 			<div className="flex items-center gap-2 border-b px-4 py-3">
 				<div className="me-auto min-w-0">
 					<h2 className="truncate font-semibold">
-						{thread ? threadTitle(thread) : 'Thread'}
+						{thread ? threadTitle(thread.root) : 'Thread'}
 					</h2>
 					{thread && <ThreadOrigin thread={thread} />}
 				</div>
@@ -333,11 +298,7 @@ export function ThreadPanel({
 						size="sm"
 						disabled={close.isPending}
 						data-testid="crew-dm-thread-close"
-						onClick={() =>
-							close.mutate(root, {
-								onError: (error) => toastError(error.message),
-							})
-						}
+						onClick={() => close.mutate(root)}
 					>
 						Close thread
 					</Button>
@@ -351,43 +312,107 @@ export function ThreadPanel({
 					<X />
 				</Button>
 			</div>
-			{thread ? (
-				<>
-					<MessageScroller
-						className="min-h-0 flex-1"
-						dependency={messages.length + working.length + liveSteps + streamed}
-					>
-						<RoomTimeline
-							messages={messages}
-							myAuthor={myAuthor}
-							newSince={newSince}
-							runs={runs}
-						/>
-						<WorkingMarker agents={working} />
-						<LiveRuns runs={runs.live} />
-						<StreamingReply agent={room} thread={root} />
-					</MessageScroller>
-					{thread.closedAt ? (
-						<p
-							className="text-muted-foreground border-t px-4 py-3 text-center text-sm"
-							data-testid="crew-dm-thread-closed"
-						>
-							This thread is closed.
-						</p>
-					) : (
-						<ThreadCompose room={room} root={root} myAuthor={myAuthor} />
-					)}
-				</>
-			) : (
-				<p className="text-muted-foreground p-4 text-sm">
-					This thread is not in {displayName(room)}&apos;s room.
-				</p>
-			)}
+			<ThreadBody room={room} root={root} myAuthor={myAuthor} />
 		</aside>
 	)
 }
 
+// A thread's messages and its compose bar. While it is open, the thread
+// counts as read.
+export function ThreadBody({
+	room,
+	root,
+	myAuthor,
+}: {
+	room: RoomKey
+	root: string
+	myAuthor: string
+}) {
+	const queryClient = useQueryClient()
+	const { data } = useSuspenseQuery(threadQuery(room))
+	const thread = data.threads.find((one) => one.root.id === root)
+	const replies = data.replies[root] ?? []
+	const [newSince] = useState(thread?.seenAt ?? null)
+	useEffect(() => {
+		void markThreadSeen(queryClient, room, root, false)
+		return () => void markThreadSeen(queryClient, room, root, true)
+	}, [queryClient, room, root])
+	useEffect(() => {
+		if (replies.length) threadSeenHere(queryClient, room, root)
+	}, [queryClient, room, root, replies.length])
+	if (!thread) {
+		return (
+			<p className="text-muted-foreground p-4 text-sm">
+				This thread is not in {displayName(room)}&apos;s room.
+			</p>
+		)
+	}
+	return (
+		<>
+			<ThreadScroll
+				agent={room}
+				messages={[thread.root, ...replies]}
+				shown={threadConversation(root)}
+				myAuthor={myAuthor}
+				newSince={newSince}
+				root={root}
+			/>
+			{thread.closedAt ? (
+				<p
+					className="text-muted-foreground border-t px-4 py-3 text-center text-sm"
+					data-testid="crew-dm-thread-closed"
+				>
+					This thread is closed.
+				</p>
+			) : (
+				<ThreadCompose room={room} root={root} myAuthor={myAuthor} />
+			)}
+		</>
+	)
+}
+
+// A thread's messages, with what `agent` is doing in the conversation
+// `shown` as it works.
+export function ThreadScroll({
+	agent,
+	messages,
+	shown,
+	myAuthor,
+	newSince,
+	root,
+}: {
+	agent: CrewKey
+	messages: Array<CrewMessageType>
+	shown: (conversation: string) => boolean
+	myAuthor: string
+	newSince: string | null
+	root: string
+}) {
+	const { data: crewRoom } = useQuery(roomQuery())
+	const working = isWorkingIn(crewRoom?.statuses[agent], shown) ? [agent] : []
+	const runs = useRunParts(messages, [agent], shown)
+	const liveSteps = runs.live.reduce((sum, run) => sum + run.steps.length, 0)
+	const streamed = useStreamingLength(agent, root)
+	return (
+		<MessageScroller
+			className="min-h-0 flex-1"
+			dependency={messages.length + working.length + liveSteps + streamed}
+		>
+			<RoomTimeline
+				messages={messages}
+				myAuthor={myAuthor}
+				newSince={newSince}
+				runs={runs}
+			/>
+			<WorkingMarker agents={working} />
+			<LiveRuns runs={runs.live} />
+			<StreamingReply agent={agent} thread={root} />
+		</MessageScroller>
+	)
+}
+
 function ThreadOrigin({ thread }: { thread: DmThreadType }) {
+	const { data: projects = [] } = useQuery(projectsQuery())
 	const source = thread.source
 	if (!source) {
 		return thread.project ? (
@@ -407,7 +432,7 @@ function ThreadOrigin({ thread }: { thread: DmThreadType }) {
 					params={{ key: project }}
 					className="underline"
 				>
-					{project}&apos;s room
+					{projectName(projects, project)}&apos;s room
 				</Link>
 			) : (
 				<Link to="/" className="underline">
