@@ -52,6 +52,9 @@ export function placeForRun(agent: CrewKey, run: RunKey): RunPlace {
 // What a conversation is created with, so the agent knows where it is.
 export type ConversationData = {
 	thread?: string
+	// What a thread's conversation was created with before every thread's key
+	// was `thread:<root>`. Flue keeps it, so a turn it resumes reads it.
+	dm?: string
 	place?: SharedPlaceType
 	triage?: true
 	project?: string
@@ -67,6 +70,7 @@ export function conversationData(run: RunKey): ConversationData | undefined {
 // The run a conversation's creation data names.
 export function runOfConversation(data: ConversationData | undefined): RunKey {
 	if (data?.thread) return threadRun(data.thread)
+	if (data?.dm) return threadRun(data.dm)
 	if (data?.place) return sharedRun(data.place)
 	return MAIN_RUN
 }

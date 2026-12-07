@@ -125,6 +125,7 @@ describe('a thread', () => {
 		expect(threadOfRun(MAIN_RUN)).toBeNull()
 		expect(threadOfRun(sharedRun('ready'))).toBeNull()
 		expect(conversationData(threadRun(THREAD))).toEqual({ thread: THREAD })
+		expect(runOfConversation({ dm: THREAD })).toBe(threadRun(THREAD))
 	})
 })
 
