@@ -47,12 +47,11 @@ export const detailsLoader = (
 	}
 	return Promise.all([
 		ensure(projectsQuery()),
+		ensure(roomQuery()),
 		ensure(charterQuery(room)),
 		ensure(workspaceQuery(room)),
 		ensure(ritualsQuery()),
-		...(room === 'command-1'
-			? [ensure(roomQuery()), ensure(commandQuery())]
-			: []),
+		room === 'command-1' ? ensure(commandQuery()) : null,
 		room === 'product-1' ? queryClient.prefetchQuery(githubLogQuery()) : null,
 		room === 'product-2' ? ensure(painterStylesQuery()) : null,
 	])

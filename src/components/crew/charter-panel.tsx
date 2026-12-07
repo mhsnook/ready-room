@@ -168,10 +168,13 @@ function CharterEntry({ entry }: { entry: CharterEntryType }) {
 	)
 }
 
-const timezones =
-	typeof Intl.supportedValuesOf === 'function'
+// Chromium's list leaves out UTC, which the room accepts.
+const timezones = [
+	'UTC',
+	...(typeof Intl.supportedValuesOf === 'function'
 		? Intl.supportedValuesOf('timeZone')
-		: []
+		: []),
+]
 const zoneOptions = timezones.map((zone) => (
 	<SelectItem key={zone} value={zone}>
 		{zone}
