@@ -144,22 +144,24 @@ function SubjectRoom({ room }: { room: RoomKey }) {
 			favicon: <AgentAvatar agent={room} size="xs" />,
 			selected: !selected,
 		},
-		...tabRows.map((row): TabItem => ({
-			key: row.root.id,
-			search: withThread(row.root.id),
-			title: threadTitle(row.root),
-			favicon: row.project ? (
-				<ProjectFavicon project={row.project} />
-			) : (
-				<MessageSquare className="text-chrome-muted" />
-			),
-			selected: row.root.id === selected,
-			dot: row.waiting ? 'waiting' : row.unread ? 'unread' : null,
-			onDismiss: () => {
-				hideTab(row.root.id)
-				if (row.root.id === selected) openThreadIn(room, null)
-			},
-		})),
+		...tabRows.map(
+			(row): TabItem => ({
+				key: row.root.id,
+				search: withThread(row.root.id),
+				title: threadTitle(row.root),
+				favicon: row.project ? (
+					<ProjectFavicon project={row.project} />
+				) : (
+					<MessageSquare className="text-chrome-muted" />
+				),
+				selected: row.root.id === selected,
+				dot: row.waiting ? 'waiting' : row.unread ? 'unread' : null,
+				onDismiss: () => {
+					hideTab(row.root.id)
+					if (row.root.id === selected) openThreadIn(room, null)
+				},
+			})
+		),
 		...(selected === NEW_THREAD
 			? [
 					{
