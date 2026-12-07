@@ -3,6 +3,7 @@ import { openingLines } from '../../shared/blocks'
 import {
 	crew,
 	isCrewKey,
+	isFavour,
 	roomOfPlace,
 	type CrewKey,
 	type CrewMessageType,
@@ -83,7 +84,7 @@ function toRow(
 		waiting: threadCardsWaiting(replies),
 		closedAt: thread.closedAt,
 	}
-	return thread.kind === 'favour'
+	return isFavour(thread)
 		? {
 				...common,
 				kind: 'side-thread',
@@ -151,14 +152,19 @@ export function useThreadRows(myAuthor: string) {
 export function threadCounts(rows: Array<ThreadRow>) {
 	const open = rows.filter((row) => !row.closedAt)
 	const byRoom = new Map<RoomKey, number>()
+	const unreadByRoom = new Map<RoomKey, number>()
 	for (const row of open) {
-		if (row.kind === 'thread') {
-			byRoom.set(row.room, (byRoom.get(row.room) ?? 0) + 1)
+		if (row.kind !== 'thread') continue
+		byRoom.set(row.room, (byRoom.get(row.room) ?? 0) + 1)
+		if (row.unread > 0) {
+			unreadByRoom.set(row.room, (unreadByRoom.get(row.room) ?? 0) + 1)
 		}
 	}
 	return {
 		open: open.length,
 		unread: open.filter((row) => row.unread > 0).length,
 		byRoom,
+		// Open threads with something new, by room, without favours.
+		unreadByRoom,
 	}
 }

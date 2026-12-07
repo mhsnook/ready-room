@@ -761,7 +761,6 @@ api.get('/crew/rooms/:room', roomParam, async (c) => {
 	)
 })
 
-// Every thread in every room, of both kinds, with its replies.
 api.get('/crew/threads', async (c) => {
 	return c.json(await (await roomFor()).threads(c.get('admin').uid))
 })

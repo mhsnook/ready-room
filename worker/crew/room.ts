@@ -76,9 +76,9 @@ import {
 	type RoomEvent,
 	type RoomSnapshotType,
 	type RoomStateType,
+	isFavour,
 	type AgentRoomType,
 	type ThreadsType,
-	waitsOnAdmin,
 	dmThreadHref,
 	documentHref,
 	type ThreadStartType,
@@ -1640,16 +1640,16 @@ export class CrewRoom extends Agent<Env, RoomStateType> {
 		}
 	}
 
-	// Every thread the app shows, in every room and of both kinds, with its
-	// replies: the open ones, those closed lately, and any closed one with a
-	// card that still waits, since its room counts that card.
+	// The threads list (ThreadsSchema).
 	threads(uid: string): ThreadsType {
-		const waiting = this.sql<MessageRow>`
-			select * from message
-			where place like 'thread:%' and card is not null and answer is null`
-			.map(toMessage)
-			.filter(waitsOnAdmin)
-			.flatMap((card) => (card.parent ? [card.parent] : []))
+		const waiting = [
+			...roomKeys.map(placeOf),
+			...this.sharedRooms().map((shared) => shared.place),
+		].flatMap((place) =>
+			this.openCards(place).flatMap((card) =>
+				card.parent ? [card.parent] : []
+			)
+		)
 		const threads = shownThreadRows(
 			this.sql.bind(this),
 			closedSince(),
@@ -1658,15 +1658,16 @@ export class CrewRoom extends Agent<Env, RoomStateType> {
 			const thread = this.toThread(row, uid)
 			return thread ? [thread] : []
 		})
-		return {
-			threads,
-			replies: Object.fromEntries(
-				threads.map((thread) => [
-					thread.root.id,
-					this.threadReplies(thread.root.id).map(toMessage),
-				])
-			),
+		const replies: Record<string, Array<CrewMessageType>> = Object.fromEntries(
+			threads.map((thread) => [thread.root.id, []])
+		)
+		for (const row of this.sql<MessageRow>`
+			select * from message
+			where parent in (select value from json_each(${JSON.stringify(Object.keys(replies))}))
+			order by at, id`) {
+			replies[row.parent!]?.push(toMessage(row))
 		}
+		return { threads, replies }
 	}
 
 	command(): CommandType {
@@ -2070,7 +2071,7 @@ export class CrewRoom extends Agent<Env, RoomStateType> {
 		})
 		this.push({
 			type: 'thread',
-			thread: this.toThread(threadRow(sql, message.id)!, null)!,
+			thread: this.threadById(message.id, null),
 		})
 		return {
 			ok: true,
@@ -2230,7 +2231,7 @@ export class CrewRoom extends Agent<Env, RoomStateType> {
 			update admin_change set conversation = null
 			where agent = ${row.agent} and conversation = ${threadRun(row.root)}`
 		this.push({ type: 'thread', thread: this.toThread(closed, null)! })
-		if (row.kind !== 'favour') {
+		if (!isFavour(row)) {
 			this.push({ type: 'command' })
 			return closed
 		}
@@ -2241,9 +2242,9 @@ export class CrewRoom extends Agent<Env, RoomStateType> {
 		return closed
 	}
 
-	private threadReplies(rootId: string) {
-		return this.sql<MessageRow>`
-			select * from message where parent = ${rootId} order by at, id`
+	// A thread this call just wrote, which is there.
+	private threadById(root: string, uid: string | null): ThreadType {
+		return this.toThread(threadRow(this.sql.bind(this), root)!, uid)!
 	}
 
 	private toThread(row: ThreadRow, uid: string | null): ThreadType | null {
@@ -2423,7 +2424,7 @@ export class CrewRoom extends Agent<Env, RoomStateType> {
 							images: input.images,
 						})
 					: null
-		const thread = this.toThread(threadRow(sql, root.id)!, input.uid)!
+		const thread = this.threadById(root.id, input.uid)
 		this.push({ type: 'thread', thread })
 		return {
 			ok: true,
@@ -2505,7 +2506,7 @@ export class CrewRoom extends Agent<Env, RoomStateType> {
 		})
 		this.push({
 			type: 'thread',
-			thread: this.toThread(threadRow(sql, root.id)!, null)!,
+			thread: this.threadById(root.id, null),
 		})
 		return {
 			ok: true,
@@ -2829,7 +2830,7 @@ export class CrewRoom extends Agent<Env, RoomStateType> {
 			insertSession(sql, { briefAt, thread: root.id, at })
 			this.push({
 				type: 'thread',
-				thread: this.toThread(threadRow(sql, root.id)!, null)!,
+				thread: this.threadById(root.id, null),
 			})
 			this.push({ type: 'command' })
 			const link = dmThreadHref(roomOf(COACH), root.id)
@@ -4725,7 +4726,7 @@ export class CrewRoom extends Agent<Env, RoomStateType> {
 			at,
 		})
 		insertSession(sql, { briefAt, thread: root.id, at })
-		const thread = this.toThread(threadRow(sql, root.id)!, input.uid)!
+		const thread = this.threadById(root.id, input.uid)
 		this.push({ type: 'thread', thread })
 		this.push({ type: 'command' })
 		return {

@@ -86,10 +86,10 @@ function SubjectRoomPage() {
 // card.
 function SubjectRoom({ room }: { room: RoomKey }) {
 	const { me } = Route.useRouteContext()
-	const { data: thread } = useSuspenseQuery(agentRoomQuery(room))
+	const { data: timeline } = useSuspenseQuery(agentRoomQuery(room))
 	const { data: threadList } = useSuspenseQuery(threadsQuery())
 	const { data: crewRoom } = useSuspenseQuery(roomQuery())
-	const [newSince] = useState(thread.seenAt)
+	const [newSince] = useState(timeline.seenAt)
 	const details = useDetailsPanel()
 	const { thread: openThread } = Route.useSearch()
 	const openThreadIn = useOpenThread()
@@ -104,7 +104,7 @@ function SubjectRoom({ room }: { room: RoomKey }) {
 	const working = members.filter((key) =>
 		isWorkingIn(crewRoom.statuses[key], shown)
 	)
-	const runs = useRunParts(thread.messages, members, shown)
+	const runs = useRunParts(timeline.messages, members, shown)
 	const liveSteps = runs.live.reduce((sum, run) => sum + run.steps.length, 0)
 	const streamed = useStreamingLength(room, placeOf(room))
 	const threads = new Map(rows.map((row) => [row.root.id, row]))
@@ -161,12 +161,12 @@ function SubjectRoom({ room }: { room: RoomKey }) {
 				<section className="@container flex min-w-0 flex-1 flex-col">
 					<MessageScroller
 						dependency={
-							thread.messages.length + working.length + liveSteps + streamed
+							timeline.messages.length + working.length + liveSteps + streamed
 						}
 					>
-						{thread.messages.length ? (
+						{timeline.messages.length ? (
 							<RoomTimeline
-								messages={thread.messages}
+								messages={timeline.messages}
 								myAuthor={myAuthor}
 								newSince={newSince}
 								runs={runs}

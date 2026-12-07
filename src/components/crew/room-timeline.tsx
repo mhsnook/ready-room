@@ -367,8 +367,10 @@ function SideThread({
 	myAuthor: string
 }) {
 	const [open, setOpen] = useState(false)
-	const { data } = useQuery(threadsQuery())
-	const replies = data?.replies[root.id] ?? []
+	const { data: replies = [] } = useQuery({
+		...threadsQuery(),
+		select: (data) => data.replies[root.id],
+	})
 	return (
 		<div className="space-y-2" data-testid="crew-thread" data-key={root.id}>
 			<Button

@@ -40,10 +40,9 @@ import {
 	isWorkingIn,
 	roomQuery,
 	agentRoomQuery,
-	threadsQuery,
 } from '@/lib/crew'
 import { projectsQuery } from '@/lib/projects'
-import { threadCounts, threadsInRoom, useThreadRows } from '@/lib/open-threads'
+import { threadCounts, useThreadRows } from '@/lib/open-threads'
 import { plural } from '../../../shared/standards'
 import { focusQuery } from '@/lib/focus'
 import { AdminAvatar, AgentAvatar, ProjectAvatar } from './crew-parts'
@@ -159,6 +158,7 @@ export function CrewSidebar({ onNavigate }: { onNavigate?: () => void }) {
 							agent={room}
 							here={pathname === `/room/${room}`}
 							open={threads.byRoom.get(room) ?? 0}
+							threadsUnread={threads.unreadByRoom.get(room) ?? 0}
 							myAuthor={myAuthor}
 							onNavigate={onNavigate}
 						/>
@@ -322,19 +322,20 @@ function AgentRoomItem({
 	agent,
 	here,
 	open,
+	threadsUnread,
 	myAuthor,
 	onNavigate,
 }: {
 	agent: CrewKey
 	here: boolean
 	open: number
+	threadsUnread: number
 	myAuthor: string
 	onNavigate?: () => void
 }) {
 	const { data: crewRoom } = useQuery(roomQuery())
-	const { data: thread } = useQuery(agentRoomQuery(agent))
-	const { data: threadList } = useQuery(threadsQuery())
-	const last = thread?.messages.at(-1)
+	const { data: timeline } = useQuery(agentRoomQuery(agent))
+	const last = timeline?.messages.at(-1)
 	const { active } = crew[agent]
 	const working = isWorkingIn(crewRoom?.statuses[agent], inOwnRoom)
 	return (
@@ -353,14 +354,11 @@ function AgentRoomItem({
 			note={working ? 'working…' : active ? undefined : 'not started'}
 			working={working}
 			unread={
-				here || !thread
+				here || !timeline
 					? 0
-					: Number(timelineIsNew(thread.messages, thread.seenAt, myAuthor)) +
-						(threadList
-							? threadsInRoom(agent, threadList, myAuthor).filter(
-									(row) => !row.closedAt && row.unread > 0
-								).length
-							: 0)
+					: Number(
+							timelineIsNew(timeline.messages, timeline.seenAt, myAuthor)
+						) + threadsUnread
 			}
 			cards={crewRoom?.openCards?.[placeOf(agent)] ?? 0}
 			open={open}

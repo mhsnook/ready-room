@@ -98,12 +98,12 @@ export const workspaceQuery = (agent: CrewKey) =>
 
 // The agent's streamed reply in progress, in the place it will be saved:
 // its room's timeline or a thread's. Only the live socket fills it.
-type DmLive = { messageId: string; text: string } | null
-const dmLiveKey = (agent: CrewKey, place: MessagePlaceType) =>
-	['crew', 'dm-live', agent, place] as const
-export const useDmLive = (agent: CrewKey, place: MessagePlaceType) =>
-	useQuery<DmLive>({
-		queryKey: dmLiveKey(agent, place),
+type LiveReply = { messageId: string; text: string } | null
+const liveReplyKey = (agent: CrewKey, place: MessagePlaceType) =>
+	['crew', 'live-reply', agent, place] as const
+export const useLiveReply = (agent: CrewKey, place: MessagePlaceType) =>
+	useQuery<LiveReply>({
+		queryKey: liveReplyKey(agent, place),
 		queryFn: () => null,
 		staleTime: Infinity,
 	}).data ?? null
@@ -132,8 +132,7 @@ export const agentRoomQuery = (room: RoomKey) =>
 		staleTime: Infinity,
 	})
 
-// Every thread in every room, of both kinds, with its replies. The live
-// socket keeps it current.
+// The threads list (ThreadsSchema). The live socket keeps it current.
 export const threadsQuery = () =>
 	queryOptions({
 		queryKey: ['crew', 'threads'],
@@ -662,19 +661,26 @@ function changeMessages(
 			messages: change(timeline.messages),
 		}))
 	} else if (message.parent) {
-		const root = message.parent
-		queryClient.setQueryData(threadsQuery().queryKey, (cached) =>
-			cached
-				? {
-						...cached,
-						replies: {
-							...cached.replies,
-							[root]: change(cached.replies[root] ?? []),
-						},
-					}
-				: cached
-		)
+		changeReplies(queryClient, message.parent, change)
 	}
+}
+
+function changeReplies(
+	queryClient: QueryClient,
+	root: string,
+	change: (replies: Array<CrewMessageType>) => Array<CrewMessageType>
+) {
+	queryClient.setQueryData(threadsQuery().queryKey, (cached) =>
+		cached
+			? {
+					...cached,
+					replies: {
+						...cached.replies,
+						[root]: change(cached.replies[root] ?? []),
+					},
+				}
+			: cached
+	)
 }
 
 const PENDING_PREFIX = 'pending:'
@@ -931,11 +937,7 @@ export async function markSeen(
 		console.error('Could not mark this timeline seen', error)
 		return
 	}
-	if (!leaving) return
-	if (isThreadPlace(place)) {
-		threadSeenHere(queryClient, place.slice('thread:'.length))
-		return
-	}
+	if (!leaving || isThreadPlace(place)) return
 	const seenAt = new Date().toISOString()
 	updateTimeline(queryClient, place, () => ({ seenAt }))
 }
@@ -979,7 +981,10 @@ export function useThreadSeen(root: string, replies: number) {
 	const queryClient = useQueryClient()
 	useEffect(() => {
 		void markSeen(queryClient, threadPlace(root), false)
-		return () => void markSeen(queryClient, threadPlace(root), true)
+		return () => {
+			void markSeen(queryClient, threadPlace(root), true)
+			threadSeenHere(queryClient, root)
+		}
 	}, [queryClient, root])
 	useEffect(() => {
 		if (replies) threadSeenHere(queryClient, root)
@@ -1007,11 +1012,7 @@ export function useStartThread() {
 			),
 		onSuccess: (thread) => {
 			upsertThread(queryClient, thread)
-			queryClient.setQueryData(threadsQuery().queryKey, (cached) =>
-				cached && !cached.replies[thread.root.id]
-					? { ...cached, replies: { ...cached.replies, [thread.root.id]: [] } }
-					: cached
-			)
+			changeReplies(queryClient, thread.root.id, (replies) => replies)
 		},
 	})
 }
@@ -1111,7 +1112,7 @@ export function useCrewLive() {
 			opened.current = true
 			// The room sends any reply still in progress as the socket opens;
 			// one that ended while the socket was down is in the fresh snapshot.
-			queryClient.setQueriesData({ queryKey: ['crew', 'dm-live'] }, null)
+			queryClient.setQueriesData({ queryKey: ['crew', 'live-reply'] }, null)
 		},
 		onStateUpdate: (state) => {
 			queryClient.setQueriesData<RoomSnapshotType>(
@@ -1198,8 +1199,8 @@ export function useCrewLive() {
 			if (event.type === 'delta') {
 				const { messageId, text } = event
 				queryClient.setQueryData(
-					dmLiveKey(event.agent, event.place),
-					(live: DmLive | undefined): DmLive =>
+					liveReplyKey(event.agent, event.place),
+					(live: LiveReply | undefined): LiveReply =>
 						text !== null
 							? { messageId, text }
 							: live?.messageId === messageId

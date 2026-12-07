@@ -10,7 +10,7 @@ import {
 	type CrewKey,
 	type MessagePlaceType,
 } from '../../../shared/crew'
-import { useDmLive } from '@/lib/crew'
+import { useLiveReply } from '@/lib/crew'
 import { AgentAvatar, CrewText } from './crew-parts'
 
 // The agent's reply as it streams, under the timeline. The saved message
@@ -23,7 +23,7 @@ export function StreamingReply({
 	// Where the reply will be saved: a room's timeline or a thread's.
 	place: MessagePlaceType
 }) {
-	const live = useDmLive(agent, place)
+	const live = useLiveReply(agent, place)
 	if (!live) return null
 	return (
 		<div className="mx-auto max-w-3xl px-4 pb-4 md:px-7">
@@ -52,4 +52,4 @@ export function StreamingReply({
 
 // A live reply's length, for the scroller to follow it.
 export const useStreamingLength = (agent: CrewKey, place: MessagePlaceType) =>
-	useDmLive(agent, place)?.text.length ?? 0
+	useLiveReply(agent, place)?.text.length ?? 0
