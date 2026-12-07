@@ -201,8 +201,8 @@ export const PlaceSchema = z.union([
 ])
 export type PlaceType = z.infer<typeof PlaceSchema>
 
-// A side-thread's replies live in a place of their own, named for the
-// thread's first message, so no query of a room's timeline meets them.
+// A thread's replies live in a place of their own, named for the thread's
+// first message, so no query of a room's timeline meets them.
 export const ThreadPlaceSchema = z.templateLiteral(['thread:', z.string()])
 export type ThreadPlaceType = z.infer<typeof ThreadPlaceSchema>
 export const threadPlace = (root: string): ThreadPlaceType => `thread:${root}`
@@ -883,10 +883,10 @@ export const CrewMessageSchema = z.object({
 	corrected: RoutingSchema.nullable(),
 	// The room's list of the edits an agent's run made, not the agent speaking.
 	receipt: z.boolean(),
-	// A reply in a side-thread: the id of the thread's first message.
+	// A message in a thread: the id of the thread's first message.
 	parent: z.string().nullable(),
-	// On a side-thread's first message: who was asked, and when the thread
-	// closed (null while open).
+	// On the note that asked a favour: who was asked, and when the favour
+	// closed (null while open). The room's thread table is the record.
 	thread: z
 		.object({ with: z.enum(crewKeys), closedAt: z.string().nullable() })
 		.nullable(),
@@ -910,7 +910,7 @@ export const AgentStatusSchema = z.object({
 	state: z.enum(['idle', 'working']),
 	since: z.string(),
 	// The Flue conversations running now: `memory` for the agent's own room,
-	// `shared:<place>` for a shared room, `thread:<id>` for a side-thread.
+	// `shared:<place>` for a shared room, `thread:<id>` for a thread.
 	// Missing on statuses saved before rooms had conversations of their own.
 	in: z.array(z.string()).optional(),
 })
@@ -1101,7 +1101,7 @@ export function rulesThatFit(rules: ReadonlyArray<string>) {
 // A thread in an agent's own room: a conversation of its own with that
 // agent, which the admin starts from the compose bar, from a message in the
 // room, or from a message in a project's room. Its first message is in the
-// room's timeline; its replies are in `thread:<root>`, as a side-thread's.
+// room's timeline; its replies are in `thread:<root>`.
 export const DmThreadSchema = z.object({
 	root: CrewMessageSchema,
 	agent: z.enum(crewKeys),
@@ -1137,8 +1137,8 @@ export const dmThreadHref = (room: RoomKey, root: string) =>
 // One subject's room: its latest messages, and when this admin last opened it.
 export const RoomThreadSchema = z.object({
 	messages: z.array(CrewMessageSchema),
-	// The side-thread replies to these messages, by the id of each thread's
-	// first message.
+	// The replies of the room's threads and of the favours among these
+	// messages, by the id of each one's first message.
 	replies: z.record(z.string(), z.array(CrewMessageSchema)),
 	seenAt: z.string().nullable(),
 	// The room's threads: every open one, and those closed in the last two
@@ -1214,12 +1214,12 @@ export const RunStepSchema = z.object({
 })
 export type RunStepType = z.infer<typeof RunStepSchema>
 
-// One run of an agent: in its running conversation, or in a side-thread.
-// The room keeps the last few of each agent's runs.
+// One run of an agent, in one of its conversations. The room keeps the last
+// few of each agent's runs.
 export const RunSchema = z.object({
 	id: z.number(),
 	agent: z.enum(crewKeys),
-	// The side-thread's first message, for a run in a side-thread.
+	// The thread's first message, for a run in a thread (a favour included).
 	thread: z.string().nullable(),
 	// The Flue conversation the run is in (AgentStatusSchema's `in`).
 	conversation: z.string().nullable(),
@@ -1240,7 +1240,7 @@ export type RunType = z.infer<typeof RunSchema>
 // What the room pushes over its WebSocket.
 export type RoomEvent =
 	| { type: 'message'; message: CrewMessageType }
-	// A side-thread reply, with the room its thread is in.
+	// A reply in a thread, with the room the thread is in.
 	| { type: 'reply'; place: PlaceType; message: CrewMessageType }
 	| { type: 'workspace'; agent: CrewKey }
 	// The weekly meeting changed.

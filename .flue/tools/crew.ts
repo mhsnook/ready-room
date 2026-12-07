@@ -20,12 +20,7 @@ import {
 	type PlaceType,
 } from '../../shared/crew'
 import type { Wake } from '../../worker/crew/room'
-import {
-	dmOfRun,
-	placeOfRun,
-	threadOfRun,
-	type RunKey,
-} from '../../worker/crew/runs'
+import { placeOfRun, threadOfRun, type RunKey } from '../../worker/crew/runs'
 import { toBase64 } from '../../worker/images'
 import { roomFor, wake } from '../crew'
 import {
@@ -82,9 +77,9 @@ async function sharedPlace(room: string) {
 }
 
 // The tools every crew member has: talking in the shared rooms and in its
-// own room, bringing the admin cards, side-threads, and keeping its
-// workspace. In a side-thread's own run, reply_in_thread answers that
-// thread, and pass_note is left out.
+// own room, bringing the admin cards, asking favours, and keeping its
+// workspace. In a thread's own run, post_to_room and reply_in_thread post in
+// that thread.
 export function crewTools(
 	agent: CrewKey,
 	run: RunKey,
@@ -93,7 +88,6 @@ export function crewTools(
 ) {
 	const messageId = options.messageId ?? null
 	const thread = threadOfRun(run)
-	const dm = dmOfRun(run)
 	const shared = placeOfRun(run)
 	const name = displayName(agent)
 	const ownRoom = roomOf(agent)
@@ -165,20 +159,31 @@ export function crewTools(
 
 	const postToRoom = defineTool({
 		name: 'post_to_room',
-		description: dm
-			? 'Post a message in this thread in your own room. Answer a <room-message> here.'
+		description: thread
+			? 'Post a message in this thread. In a favour, post_to_room and reply_in_thread both answer it.'
 			: 'Post a message in your own room, where the admin talks with you alone. Answer a <room-message> here.',
 		input: v.object({ body: Text }),
 		durable: true,
 		async run({ data, step }) {
-			if (dm) {
-				const { message } = await writeAndWake(step, data.body, async () => {
-					const posted = await (
-						await roomFor()
-					).replyInDmThread({ agent, root: dm, body: data.body, run })
-					return posted.ok ? { message: posted.message, wake: [] } : posted
-				})
-				return { output: { messageId: message.id, woke: [] } }
+			if (thread) {
+				const { message, wake: wakes } = await writeAndWake(
+					step,
+					data.body,
+					async () =>
+						(await roomFor()).replyInThread({
+							agent,
+							root: thread,
+							body: data.body,
+							close: false,
+							run,
+						})
+				)
+				return {
+					output: {
+						messageId: message.id,
+						woke: wakes.map((w) => displayName(w.agent)),
+					},
+				}
 			}
 			return {
 				output: await postAndWake(step, { body: data.body, card: null, place }),
@@ -492,7 +497,7 @@ Their answer comes back to you.`,
 	const passNote = defineTool({
 		name: 'pass_note',
 		description:
-			'Ask another officer, in any room including your own, for a small favour, such as one check or one number, in a side-thread off a note in your room. Write their handle in `to`. They see only the thread, and their reply reaches you as a <thread-reply>.',
+			'Ask another officer for a small favour, such as one check or one number, with a note in your own room. Write their handle in `to`. They run as themselves and see only your note and the replies, not where you asked it or anything you have been told, so the note must stand alone: the situation in a few sentences, then the ask. Their reply reaches you as a <thread-reply>.',
 		input: v.object({
 			to: v.picklist(crewKeys.map(handleOf)),
 			body: v.pipe(Text, v.maxLength(2000)),
@@ -516,18 +521,18 @@ Their answer comes back to you.`,
 	const replyInThread = defineTool({
 		name: 'reply_in_thread',
 		description: thread
-			? 'Reply in this side-thread. Set close when the favour is done.'
-			: 'Reply in a side-thread you started, by its id (the thread a <thread-reply> names). Set close when you have what you need.',
+			? 'Reply in this thread, or in a favour you asked, by its thread id (the thread a <thread-reply> names). Set close when a favour is done.'
+			: 'Reply to a favour you asked, by its thread id (the thread a <thread-reply> names). Set close when you have what you need.',
 		input: v.object({
-			// Ignored in a side-thread's own run, which replies to its thread.
+			// Defaults to the thread this run is in.
 			thread: v.optional(v.pipe(Text, v.maxLength(40))),
 			body: v.pipe(Text, v.maxLength(4000)),
 			close: v.optional(v.boolean(), false),
 		}),
 		durable: true,
 		async run({ data, step }) {
-			const root = thread ?? data.thread
-			if (!root) throw new Error('Name the side-thread to reply in.')
+			const root = data.thread ?? thread
+			if (!root) throw new Error('Name the thread to reply in.')
 			const { closed } = await writeAndWake<Written & { closed: boolean }>(
 				step,
 				data.body,
@@ -553,9 +558,7 @@ Their answer comes back to you.`,
 		readRoom,
 		...(options.seesImages ? [lookAtImage] : []),
 		writeDocument,
-		// A note from a thread run would start a second thread, in this
-		// agent's own room and unlinked from the one it is answering.
-		...(thread ? [] : [passNote]),
+		passNote,
 		...(shared ? [takeToThread] : []),
 		replyInThread,
 		readDocument,
