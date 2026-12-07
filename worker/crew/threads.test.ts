@@ -5,7 +5,6 @@ import type { CrewMessageType } from '../../shared/crew'
 import type { Sql } from './paintings'
 import {
 	closeThreadRow,
-	favourRoots,
 	insertThread,
 	openThreadRows,
 	openThreadsText,
@@ -15,7 +14,7 @@ import {
 	THREAD_REPLIES,
 	threadFrom,
 	threadRow,
-	threadRows,
+	shownThreadRows,
 	threadText,
 	type ThreadRow,
 } from './threads'
@@ -109,7 +108,7 @@ describe('the thread store', () => {
 		expect(replyCount(sql, 'f')).toBe(1)
 	})
 
-	it("lists a room's threads with the admin: open, closed lately, or kept, newest first", () => {
+	it('lists every thread of both kinds: open, closed lately, or kept, newest first', () => {
 		const sql = room()
 		insertThread(sql, thread('a', '2026-12-01T10:00:00Z'))
 		insertThread(sql, thread('b', '2026-12-02T10:00:00Z'))
@@ -117,13 +116,10 @@ describe('the thread store', () => {
 		insertThread(sql, { ...favour('f'), place: 'room:product-2' })
 		closeThreadRow(sql, 'c', 'admin:u', '2026-11-02T10:00:00Z')
 		const list = (since: string, keep?: Array<string>) =>
-			roots(threadRows(sql, 'room:product-2', since, keep))
-		expect(list('2026-11-20T00:00:00Z')).toEqual(['b', 'a'])
-		expect(list('2026-11-01T00:00:00Z')).toEqual(['b', 'a', 'c'])
-		expect(list('2026-11-20T00:00:00Z', ['c'])).toEqual(['b', 'a', 'c'])
-		expect(threadRows(sql, 'room:product-1', '2026-11-01T00:00:00Z')).toEqual(
-			[]
-		)
+			roots(shownThreadRows(sql, since, keep))
+		expect(list('2026-11-20T00:00:00Z')).toEqual(['b', 'f', 'a'])
+		expect(list('2026-11-01T00:00:00Z')).toEqual(['b', 'f', 'a', 'c'])
+		expect(list('2026-11-20T00:00:00Z', ['c'])).toEqual(['b', 'f', 'a', 'c'])
 	})
 
 	it("lists an agent's open threads with the admin for its memory, not its favours", () => {
@@ -133,13 +129,6 @@ describe('the thread store', () => {
 		insertThread(sql, { ...favour('f'), agent: 'product-2' })
 		closeThreadRow(sql, 'a', 'admin:u', '2026-12-03T10:00:00Z')
 		expect(roots(openThreadRows(sql, 'product-2'))).toEqual(['b'])
-	})
-
-	it('picks the favours out of a list of messages', () => {
-		const sql = room()
-		insertThread(sql, thread('a', '2026-12-01T10:00:00Z'))
-		insertThread(sql, favour('f'))
-		expect(favourRoots(sql, ['a', 'f', 'x'])).toEqual(['f'])
 	})
 
 	it('closes a thread once, and finds the thread a message went to', () => {

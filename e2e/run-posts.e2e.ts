@@ -12,6 +12,7 @@ import {
 	runs,
 	sharedRoom,
 	startThread,
+	threads,
 } from './crew'
 
 // What a run posts lands where its conversation is (placeForRun), reaches
@@ -28,8 +29,7 @@ const decide = (title: string) =>
 		options: ['Yes', 'No'],
 	})
 
-const repliesIn = async (room: RoomKey, root: string) =>
-	(await agentRoom(room)).replies[root] ?? []
+const repliesIn = async (root: string) => (await threads()).replies[root] ?? []
 
 const cardIn = (messages: Array<CrewMessageType>, title: string) =>
 	messages.find((message) => message.card?.title === title)
@@ -64,7 +64,7 @@ describe('a thread in an agent room', () => {
 		)
 		const root = thread.root.id
 		const replies = await eventually(async () => {
-			const all = await repliesIn('product-1', root)
+			const all = await repliesIn(root)
 			const done = all.some((reply) => reply.body === 'Done.')
 			return done && all.some((reply) => reply.receipt) ? all : null
 		})
@@ -78,8 +78,7 @@ describe('a thread in an agent room', () => {
 		expect(timeline.map((message) => message.id)).not.toContain(card!.id)
 		expect(timeline.map((message) => message.id)).not.toContain(receipt!.id)
 
-		expect(live.about(card!.id).map((event) => event.type)).toEqual(['reply'])
-		expect(live.about(card!.id)[0]).toMatchObject({ place: 'room:product-1' })
+		expect(live.about(card!.id).map((event) => event.type)).toEqual(['message'])
 		expect(await openCards('room:product-1')).toBe(before + 1)
 	})
 
@@ -87,21 +86,19 @@ describe('a thread in an agent room', () => {
 		const thread = await startThread('product-1', decide('Merge it?'))
 		const root = thread.root.id
 		const card = await eventually(async () =>
-			cardIn(await repliesIn('product-1', root), 'Merge it?')
+			cardIn(await repliesIn(root), 'Merge it?')
 		)
 		live = await listen()
 
 		await answer(card.id, 'option-1')
 
 		const heard = await eventually(async () =>
-			(await repliesIn('product-1', root)).find((reply) =>
-				reply.body.startsWith('Heard:')
-			)
+			(await repliesIn(root)).find((reply) => reply.body.startsWith('Heard:'))
 		)
 		expect(heard.body).toContain('Merge it?')
 		expect(heard).toMatchObject({ place: `thread:${root}`, parent: root })
 		const answered = live.about(card.id)
-		expect(answered.map((event) => event.type)).toEqual(['reply'])
+		expect(answered.map((event) => event.type)).toEqual(['message'])
 		expect(answered[0].message.answer).toMatchObject({ label: 'Yes' })
 		expect(await heardIn('Merge it?')).toBe(`thread:${root}`)
 	})
@@ -111,7 +108,7 @@ describe('a thread in an agent room', () => {
 		const thread = await startThread('product-2', decide('Paint it blue?'))
 		const root = thread.root.id
 		const card = await eventually(async () =>
-			cardIn(await repliesIn('product-2', root), 'Paint it blue?')
+			cardIn(await repliesIn(root), 'Paint it blue?')
 		)
 		await closeThread(root)
 		expect(await openCards('room:product-2')).toBe(before + 1)
@@ -140,7 +137,7 @@ describe('a charter proposal from a thread', () => {
 			})
 		)
 		const card = await eventually(async () =>
-			(await repliesIn('product-1', thread.root.id)).find(
+			(await repliesIn(thread.root.id)).find(
 				(reply) => reply.card?.kind === 'charter'
 			)
 		)
@@ -197,7 +194,7 @@ describe('a favour', () => {
 		)
 		const note = await noteTo('product-2')
 		const card = await eventually(async () =>
-			cardIn(await repliesIn('command-1', note.id), 'Lend a hand?')
+			cardIn(await repliesIn(note.id), 'Lend a hand?')
 		)
 		expect(card).toMatchObject({ place: `thread:${note.id}`, parent: note.id })
 		expect(await openCards('room:command-1')).toBe(before + 1)
@@ -232,7 +229,7 @@ describe('a favour', () => {
 		)
 		const note = await noteTo('product-1')
 		const reply = await eventually(async () =>
-			(await repliesIn('command-1', note.id)).find(
+			(await repliesIn(note.id)).find(
 				(message) => message.author === 'product-1' && !message.receipt
 			)
 		)
@@ -246,7 +243,7 @@ describe('a favour', () => {
 		expect(helperRun?.conversation).toBe(`thread:${note.id}`)
 
 		const heard = await eventually(async () =>
-			(await repliesIn('command-1', asking.root.id)).find(
+			(await repliesIn(asking.root.id)).find(
 				(message) => message.body === 'Heard: forty-two'
 			)
 		)
@@ -277,11 +274,11 @@ describe('a favour’s cards', () => {
 		)
 		const note = await noteTo('command-2')
 		await eventually(async () =>
-			(await repliesIn('command-1', note.id)).some(
+			(await repliesIn(note.id)).some(
 				(reply) => reply.body === 'Done with all nine.'
 			)
 		)
-		const replies = await repliesIn('command-1', note.id)
+		const replies = await repliesIn(note.id)
 		expect(replies.filter((reply) => reply.card)).toHaveLength(9)
 		expect((await noteTo('command-2')).thread?.closedAt).toBeNull()
 	})

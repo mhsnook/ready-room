@@ -1,10 +1,11 @@
 import type {
 	CrewMessageType,
-	DmThreadType,
+	ThreadType,
 	RoomEvent,
 	RoomKey,
 	RoomSnapshotType,
-	RoomThreadType,
+	AgentRoomType,
+	ThreadsType,
 	RunType,
 	SharedPlaceType,
 } from '../shared/crew'
@@ -41,13 +42,13 @@ export const faux = (tool: string, args: Record<string, unknown>) =>
 	`faux ${tool} ${JSON.stringify(args)}`
 
 export const startThread = (room: RoomKey, body: string) =>
-	api<DmThreadType>(`/crew/rooms/${room}/threads`, {
+	api<ThreadType>(`/crew/rooms/${room}/threads`, {
 		start: { from: 'compose' },
 		body,
 	})
 
 export const closeThread = (root: string) =>
-	api<DmThreadType>(`/crew/threads/${root}/close`, {})
+	api<ThreadType>(`/crew/threads/${root}/close`, {})
 
 export const postInShared = (
 	place: SharedPlaceType,
@@ -64,7 +65,9 @@ export const answer = (messageId: string, actionId: string) =>
 	api<{ ok: true }>(`/crew/messages/${messageId}/answer`, { actionId })
 
 export const agentRoom = (room: RoomKey) =>
-	api<RoomThreadType>(`/crew/rooms/${room}`)
+	api<AgentRoomType>(`/crew/rooms/${room}`)
+
+export const threads = () => api<ThreadsType>('/crew/threads')
 
 export const sharedRoom = (place: SharedPlaceType) =>
 	api<RoomSnapshotType>(`/crew/room?place=${encodeURIComponent(place)}`)

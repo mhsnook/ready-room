@@ -1,16 +1,17 @@
-import { useQueries } from '@tanstack/react-query'
+import { useQuery } from '@tanstack/react-query'
 import { openingLines } from '../../shared/blocks'
 import {
 	crew,
 	isCrewKey,
-	roomKeys,
+	isFavour,
+	roomOfPlace,
 	type CrewKey,
 	type CrewMessageType,
-	type DmThreadType,
 	type RoomKey,
-	type RoomThreadType,
+	type ThreadsType,
+	type ThreadType,
 } from '../../shared/crew'
-import { threadCardsWaiting, threadQuery, threadUnread } from './crew'
+import { threadCardsWaiting, threadsQuery, threadUnread } from './crew'
 
 // A thread as Open threads lists it: a thread in an agent's room, or a
 // side-thread an agent opened in its own room to ask another for a favour.
@@ -28,7 +29,7 @@ export type ThreadRow = {
 	waiting: number
 	closedAt: string | null
 } & (
-	| { kind: 'thread'; thread: DmThreadType }
+	| { kind: 'thread'; thread: ThreadType }
 	| { kind: 'side-thread'; helper: CrewKey }
 )
 
@@ -37,71 +38,60 @@ export const threadTitle = (root: CrewMessageType) =>
 
 export const roomLabel = (room: RoomKey) => `${crew[room].name}'s room`
 
-export function threadRows(
-	rooms: ReadonlyArray<readonly [RoomKey, RoomThreadType]>,
-	myAuthor: string
-): Array<ThreadRow> {
-	return rooms
-		.flatMap(([room, data]) => roomRows(room, data, myAuthor))
-		.toSorted((a, b) => b.lastAt.localeCompare(a.lastAt))
-}
-
-// The threads in an agent's room, without the side-threads in it.
-export const threadsInRoom = (
-	room: RoomKey,
-	data: RoomThreadType,
-	myAuthor: string
-) => roomRows(room, data, myAuthor).filter((row) => row.kind === 'thread')
-
-// Keyed by the cached snapshot, so a socket event rebuilds only its room's
-// rows.
-const rowsBySnapshot = new WeakMap<
-	RoomThreadType,
+// Keyed by the cached list, so rows are built once for each change to it.
+const rowsByList = new WeakMap<
+	ThreadsType,
 	{ myAuthor: string; rows: Array<ThreadRow> }
 >()
 
-function roomRows(room: RoomKey, data: RoomThreadType, myAuthor: string) {
-	const cached = rowsBySnapshot.get(data)
+export function threadRows(data: ThreadsType, myAuthor: string) {
+	const cached = rowsByList.get(data)
 	if (cached?.myAuthor === myAuthor) return cached.rows
-	const roots = new Set(data.threads.map((thread) => thread.root.id))
-	const rows: Array<ThreadRow> = []
-	for (const thread of data.threads) {
-		const replies = data.replies[thread.root.id] ?? []
-		rows.push({
-			kind: 'thread',
-			thread,
-			root: thread.root,
-			room,
-			owner: thread.agent,
-			project: thread.project,
-			replies,
-			...written(thread.root, replies),
-			unread: threadUnread(thread, replies, myAuthor),
-			waiting: threadCardsWaiting(replies),
-			closedAt: thread.closedAt,
+	const rows = data.threads
+		.flatMap((thread) => {
+			const row = toRow(thread, data.replies[thread.root.id] ?? [], myAuthor)
+			return row ? [row] : []
 		})
-	}
-	for (const root of data.messages) {
-		if (!root.thread || roots.has(root.id)) continue
-		const replies = data.replies[root.id] ?? []
-		rows.push({
-			kind: 'side-thread',
-			helper: root.thread.with,
-			root,
-			room,
-			owner: isCrewKey(root.author) ? root.author : room,
-			project: null,
-			replies,
-			...written(root, replies),
-			// The room's snapshot does not say when the admin last read a
-			// side-thread.
-			unread: 0,
-			waiting: threadCardsWaiting(replies),
-			closedAt: root.thread.closedAt,
-		})
-	}
-	rowsBySnapshot.set(data, { myAuthor, rows })
+		.toSorted((a, b) => b.lastAt.localeCompare(a.lastAt))
+	rowsByList.set(data, { myAuthor, rows })
 	return rows
+}
+
+// The threads in an agent's room, without the favours asked there.
+export const threadsInRoom = (
+	room: RoomKey,
+	data: ThreadsType,
+	myAuthor: string
+) =>
+	threadRows(data, myAuthor).filter(
+		(row) => row.room === room && row.kind === 'thread'
+	)
+
+function toRow(
+	thread: ThreadType,
+	replies: Array<CrewMessageType>,
+	myAuthor: string
+): ThreadRow | null {
+	const room = roomOfPlace(thread.place)
+	if (!room) return null
+	const common = {
+		root: thread.root,
+		room,
+		project: thread.project,
+		replies,
+		...written(thread.root, replies),
+		unread: threadUnread(thread, replies, myAuthor),
+		waiting: threadCardsWaiting(replies),
+		closedAt: thread.closedAt,
+	}
+	return isFavour(thread)
+		? {
+				...common,
+				kind: 'side-thread',
+				helper: thread.agent,
+				owner: isCrewKey(thread.startedBy) ? thread.startedBy : room,
+			}
+		: { ...common, kind: 'thread', thread, owner: thread.agent }
 }
 
 // A receipt is the room's line, so it is not a reply and does not keep a
@@ -151,19 +141,10 @@ export const matchesFilter = (
 			? isQuiet(row, now)
 			: true
 
-// Every room's threads, from the snapshots the room pages use, so the
-// socket that keeps those current keeps this current too.
+// Every room's threads, from the one list the live socket keeps current.
 export function useThreadRows(myAuthor: string) {
-	return useQueries({
-		queries: roomKeys.map((room) => threadQuery(room)),
-		combine: (results) =>
-			threadRows(
-				results.flatMap((result, index) =>
-					result.data ? [[roomKeys[index], result.data] as const] : []
-				),
-				myAuthor
-			),
-	})
+	const { data } = useQuery(threadsQuery())
+	return data ? threadRows(data, myAuthor) : []
 }
 
 // For the sidebar: threads with something new, and open threads. A room
@@ -171,14 +152,19 @@ export function useThreadRows(myAuthor: string) {
 export function threadCounts(rows: Array<ThreadRow>) {
 	const open = rows.filter((row) => !row.closedAt)
 	const byRoom = new Map<RoomKey, number>()
+	const unreadByRoom = new Map<RoomKey, number>()
 	for (const row of open) {
-		if (row.kind === 'thread') {
-			byRoom.set(row.room, (byRoom.get(row.room) ?? 0) + 1)
+		if (row.kind !== 'thread') continue
+		byRoom.set(row.room, (byRoom.get(row.room) ?? 0) + 1)
+		if (row.unread > 0) {
+			unreadByRoom.set(row.room, (unreadByRoom.get(row.room) ?? 0) + 1)
 		}
 	}
 	return {
 		open: open.length,
 		unread: open.filter((row) => row.unread > 0).length,
 		byRoom,
+		// Open threads with something new, by room, without favours.
+		unreadByRoom,
 	}
 }
