@@ -127,7 +127,7 @@ describe('a card a helper brings during a favour', () => {
 		const { sql, card } = cardsRoom()
 		sql`
 			insert into message (id, at, author, author_name, body, place)
-			values ('favour', '2026-12-01T09:30:00.000Z', 'command-1', 'Riker',
+			values ('favour', '2026-12-01T09:30:00.000Z', 'command-1', 'Janeway',
 				'One number, please', 'room:command-1')`
 		insertThread(sql, {
 			root: 'favour',

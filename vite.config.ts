@@ -8,7 +8,7 @@ import { tanstackRouter } from '@tanstack/router-plugin/vite'
 import { cloudflare, type WorkerConfig } from '@cloudflare/vite-plugin'
 import { flue, flueWorkerConfig } from '@flue/vite'
 
-// Flue adds a Durable Object binding per agent (FLUE_RIKER_AGENT, ...) to
+// Flue adds a Durable Object binding per agent (FLUE_COMMAND1_AGENT, ...) to
 // the top-level config only, and `previews` inherits nothing, so without
 // this a preview's agent routes answer route_not_found.
 function withPreviewBindings(flueConfig: (config: WorkerConfig) => void) {

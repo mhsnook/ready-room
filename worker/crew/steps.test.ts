@@ -87,7 +87,7 @@ describe('describeTool', () => {
 				name: 'Situation Report',
 				room: 'command-1',
 			}).title.done
-		).toBe("Read the Situation Report in Cmdr Riker's room")
+		).toBe("Read the Situation Report in Capt Janeway's room")
 	})
 
 	it("posts in the agent's own room", () => {

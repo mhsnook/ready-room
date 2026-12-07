@@ -19,7 +19,7 @@ The Ready Room app's design language, as set on Dec 3, 2026, when the Captain mo
 - Page #eef1f4, General column #f7f9fa, thread column #fff, borders #d3dae1.
 - Ink #1b2129, secondary #5c6773. On light surfaces the blue is #1f5f99 (links, primary button, done marks), with #dcecfb fills and #1d4f80 text.
 - Amber #fbecd2 / #6b4100, only for "Waiting on you".
-- Crew avatars as tinted squares: Riker #e0b878, Data #a8d8c8, Miles #8cc8ff, Keiko #d9b3e6, the Captain #c4ccd5. Project favicons: Sunlo #f4b740, RR App #8cc8ff, Emju #a8d8c8.
+- Crew avatars as tinted squares: Janeway #e0b878, Data #a8d8c8, Miles #8cc8ff, Keiko #d9b3e6, the Captain #c4ccd5. Project favicons: Sunlo #f4b740, RR App #8cc8ff, Emju #a8d8c8.
 
 ## Components
 

@@ -461,14 +461,14 @@ describe("the meeting's section", () => {
 			plan: {
 				id: 9,
 				revision: 2,
-				byName: 'Riker',
+				byName: 'Janeway',
 				at: DAYS_AGO(7),
 				text: '- Mon–Tue: sunlo#3.',
 			},
 			log: {
 				id: 10,
 				revision: 1,
-				byName: 'Riker',
+				byName: 'Janeway',
 				at: DAYS_AGO(7),
 				text: '### Monday 23 November 2026\n\nShipped.',
 			},
@@ -498,10 +498,10 @@ describe("the meeting's section", () => {
 		expect(
 			meetingLine({ summary: ' Sunlo first. ', plan: 9, thread: 'root' })
 		).toBe(
-			'Weekly meeting with Cmdr Riker: Sunlo first. [The weekly plan](doc:9) · [the meeting](thread:command-1/root)'
+			'Weekly meeting with Capt Janeway: Sunlo first. [The weekly plan](doc:9) · [the meeting](thread:command-1/root)'
 		)
 		expect(meetingLine({ summary: 'Short.', plan: 9, thread: null })).toBe(
-			'Weekly meeting with Cmdr Riker: Short. [The weekly plan](doc:9)'
+			'Weekly meeting with Capt Janeway: Short. [The weekly plan](doc:9)'
 		)
 	})
 })
