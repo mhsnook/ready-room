@@ -45,7 +45,7 @@ import { projectsQuery } from '@/lib/projects'
 import { threadCounts, useThreadRows } from '@/lib/open-threads'
 import { plural } from '../../../shared/standards'
 import { focusQuery } from '@/lib/focus'
-import { AdminAvatar, AgentAvatar, ProjectAvatar } from './crew-parts'
+import { AdminAvatar, AgentAvatar, ProjectAvatar, Dot } from './crew-parts'
 
 // A blue count is of things with something new: a room's own timeline is
 // one, and each open thread in it another. A timeline the admin has never
@@ -221,7 +221,7 @@ export function CrewSidebar({ onNavigate }: { onNavigate?: () => void }) {
 	)
 }
 
-const chromeIconButton =
+export const chromeIconButton =
 	'text-chrome-muted hover:bg-chrome-active hover:text-chrome-foreground data-[status=active]:bg-chrome-active data-[status=active]:text-chrome-accent grid size-7 shrink-0 cursor-pointer place-items-center rounded-md [&_svg]:size-4'
 
 const rowClass =
@@ -404,7 +404,7 @@ function SidebarItem({
 	return (
 		<li>
 			<Link
-				{...sidebarLink(target)}
+				{...placeLink(target)}
 				onClick={onNavigate}
 				data-testid="crew-sidebar-item"
 				data-key={target}
@@ -426,10 +426,10 @@ function SidebarItem({
 					</span>
 				)}
 				{cards > 0 && (
-					<span
-						className="size-2 shrink-0 rounded-full bg-amber-200"
+					<Dot
+						kind="waiting"
 						title={`${plural(cards, 'card waits', 'cards wait')} on you`}
-						data-testid="crew-sidebar-cards"
+						testId="crew-sidebar-cards"
 					/>
 				)}
 				<CountPills unread={unread} open={open} />
@@ -438,7 +438,15 @@ function SidebarItem({
 	)
 }
 
-function CountPills({ unread, open }: { unread: number; open: number }) {
+export function CountPills({
+	unread,
+	open,
+	testId = 'crew-sidebar',
+}: {
+	unread: number
+	open: number
+	testId?: string
+}) {
 	return (
 		<>
 			{unread > 0 && (
@@ -449,7 +457,7 @@ function CountPills({ unread, open }: { unread: number; open: number }) {
 						'thing with something new',
 						'things with something new'
 					)}
-					data-testid="crew-sidebar-unread"
+					data-testid={`${testId}-unread`}
 				>
 					{unread}
 				</span>
@@ -458,7 +466,7 @@ function CountPills({ unread, open }: { unread: number; open: number }) {
 				<span
 					className={cn(countPill, 'border-chrome-muted border')}
 					title={plural(open, 'open thread', 'open threads')}
-					data-testid="crew-sidebar-open"
+					data-testid={`${testId}-open`}
 				>
 					{open}
 				</span>
@@ -470,7 +478,8 @@ function CountPills({ unread, open }: { unread: number; open: number }) {
 const countPill =
 	'grid h-[18px] min-w-[18px] shrink-0 place-items-center rounded-full px-1 text-[11px] leading-none font-semibold'
 
-const sidebarLink = (target: RoomKey | SharedPlaceType) => {
+// The link props for a room, by its key or its place.
+export const placeLink = (target: RoomKey | SharedPlaceType) => {
 	if (target === READY_ROOM) return { to: '/' as const }
 	const project = projectOfPlace(target)
 	return project && isSharedPlace(target)
@@ -480,7 +489,7 @@ const sidebarLink = (target: RoomKey | SharedPlaceType) => {
 
 // The sidebar folds away below the md breakpoint; page headers show this
 // button instead.
-export function MobileSidebarButton() {
+export function MobileSidebarButton({ className }: { className?: string }) {
 	const [open, setOpen] = useState(false)
 	return (
 		<Sheet open={open} onOpenChange={setOpen}>
@@ -490,7 +499,7 @@ export function MobileSidebarButton() {
 						variant="ghost"
 						size="icon"
 						aria-label="Open the crew list"
-						className="md:hidden"
+						className={cn('md:hidden', className)}
 					/>
 				}
 			>

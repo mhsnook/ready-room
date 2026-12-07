@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import { documentHref, threadHref } from '../../shared/crew'
-import { githubHref, parseRef, resolveGithubRef } from './refs'
+import { documentIds, githubHref, parseRef, resolveGithubRef } from './refs'
 
 describe('parseRef', () => {
 	it("reads a shared room's link, and nothing else after room:", () => {
@@ -65,6 +65,16 @@ const resolve = (
 	if (target?.kind !== 'github') throw new Error(href)
 	return resolveGithubRef(target, list, scope)
 }
+
+describe('documentIds', () => {
+	it('finds each linked document once, in any case and with a title', () => {
+		expect(
+			documentIds(
+				'See [the Roadmap](doc:3) and [it again](DOC:3 "Roadmap"), [plan](<doc:12>), not doc:7 or [x](github:854).'
+			)
+		).toEqual([3, 12])
+	})
+})
 
 describe('resolveGithubRef', () => {
 	it("takes a bare number in the main repository of the room's project", () => {

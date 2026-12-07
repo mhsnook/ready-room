@@ -42,6 +42,17 @@ export function parseRef(href: string): RefTarget | null {
 		: { kind: 'github', number }
 }
 
+// The documents a message's text links to, in the order it first names
+// them.
+export const documentIds = (text: string) => [
+	...new Set(
+		[...text.matchAll(/\]\(\s*<?([^)\s>]+)/g)].flatMap(([, href]) => {
+			const ref = parseRef(href)
+			return ref?.kind === 'doc' ? [ref.id] : []
+		})
+	),
+]
+
 // The repository a GitHub reference means, or null when it means none, and
 // it stays plain text. "owner/name#854" is that repository; "sunlo#854" is
 // the project's main repository. A bare "#854" is the main repository of the
