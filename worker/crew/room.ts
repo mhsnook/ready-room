@@ -5591,9 +5591,7 @@ export class CrewRoom extends Agent<Env, RoomStateType> {
 				openItems: this.sql<CountRow>`
 					select count(*) as count from open_item
 					where agent = ${agent} and closed_at is null`[0].count,
-				cards: this.openCards(placeOf(roomOf(agent))).filter(
-					(card) => card.author === agent
-				).length,
+				cards: this.openCards(placeOf(roomOf(agent))).length,
 				status: lines.get(agent) ?? null,
 			})),
 		})
