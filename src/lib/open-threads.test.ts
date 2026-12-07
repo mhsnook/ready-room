@@ -7,6 +7,7 @@ import type {
 import {
 	closedThisWeek,
 	isQuiet,
+	listedUnder,
 	matchesFilter,
 	startOfWeek,
 	threadCounts,
@@ -166,6 +167,15 @@ describe('quiet and closed this week', () => {
 		expect(matchesFilter(row, 'quiet', now)).toBe(true)
 		expect(matchesFilter(row, 'waiting', now)).toBe(false)
 		expect(matchesFilter(row, undefined, now)).toBe(true)
+	})
+
+	it('lists a closed thread only under Waiting on you, while its card waits', () => {
+		expect(listedUnder(row, undefined, now)).toBe(false)
+		expect(listedUnder(row, 'quiet', now)).toBe(false)
+		expect(listedUnder(row, 'waiting', now)).toBe(false)
+		const waiting = { ...row, waiting: 1 }
+		expect(listedUnder(waiting, 'waiting', now)).toBe(true)
+		expect(listedUnder(waiting, undefined, now)).toBe(false)
 	})
 
 	it('starts the week on Monday', () => {

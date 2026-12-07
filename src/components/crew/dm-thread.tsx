@@ -1,8 +1,7 @@
 import { useState } from 'react'
-import { Link, useNavigate } from '@tanstack/react-router'
-import { useQuery, useSuspenseQuery } from '@tanstack/react-query'
-import { MessageSquare, MessagesSquare, X } from 'lucide-react'
-import { Button } from '@/components/ui/button'
+import { Link, useNavigate, useRouter } from '@tanstack/react-router'
+import { useQuery } from '@tanstack/react-query'
+import { MessageSquare, MessageSquarePlus, MessagesSquare } from 'lucide-react'
 import { ComposeBar } from '@/components/ui/compose-bar'
 import { MessageScroller } from '@/components/ui/message-scroller'
 import { toastError } from '@/components/ui/sonner'
@@ -16,53 +15,67 @@ import {
 import {
 	activeCrew,
 	displayName,
-	projectOfPlace,
-	READY_ROOM,
+	roomOfPlace,
 	threadPlace,
 	type CrewKey,
 	type CrewMessageType,
-	type ThreadType,
 	type RoomKey,
+	type ThreadType,
 } from '../../../shared/crew'
 import {
 	isWorkingIn,
 	useThreadSeen,
 	roomQuery,
 	threadConversation,
-	threadsQuery,
-	useCloseThread,
 	usePostInThread,
 	useStartThread,
 } from '@/lib/crew'
-import { shortWhen } from '@/lib/format'
-import { projectName, projectsQuery } from '@/lib/projects'
-import { threadsInRoom, threadTitle, type ThreadRow } from '@/lib/open-threads'
+import { newThreadDraft } from '@/lib/drafts'
+import { withThread } from '@/lib/room-tabs'
+import {
+	cardsWaitingText,
+	type RoomThreadRow,
+	type ThreadRow,
+} from '@/lib/open-threads'
 import { plural } from '../../../shared/standards'
 import { WorkingMarker } from './crew-parts'
 import { LiveRuns, useRunParts } from './run-steps'
 import { RoomTimeline } from './room-timeline'
 import { StreamingReply, useStreamingLength } from './streaming-reply'
-import { VoiceControls } from './voice-controls'
-import { AttachImageButton, DraftImageStrip, useDraftImages } from './images'
+import { AddressBar } from './address-bar'
+import { useComposer } from './composer'
 
 const repliesText = (count: number) => plural(count, 'reply', 'replies')
-
-const cardsWaitingText = (count: number) =>
-	plural(count, 'card waiting', 'cards waiting')
 
 // Opens a thread beside its room, by the URL, so a thread has an address
 // and the back button closes it.
 export function useOpenThread() {
 	const navigate = useNavigate()
-	return (room: RoomKey, root: string | null) =>
+	return (room: RoomKey, root: string | null, replace = false) =>
 		void navigate({
 			to: '/room/$room',
 			params: { room },
-			search: (prev: Record<string, unknown>) => {
-				const { thread: _, ...rest } = prev
-				return root ? { ...rest, thread: root } : rest
-			},
+			search: withThread(root),
+			replace,
 		})
+}
+
+// Opens a thread once it has started, unless the admin has gone to another
+// room or tab while it started.
+function useOpenWhenStarted() {
+	const router = useRouter()
+	const open = useOpenThread()
+	const here = () => {
+		const { pathname, search } = router.state.location
+		return `${pathname}#${(search as { thread?: string }).thread ?? ''}`
+	}
+	return (started: Promise<ThreadType>, replace = false) => {
+		const from = here()
+		return started.then((thread) => {
+			if (here() !== from) return
+			open(roomOfPlace(thread.place) ?? thread.agent, thread.root.id, replace)
+		})
+	}
 }
 
 // Under a thread's first message in the room's timeline.
@@ -71,10 +84,7 @@ export function ThreadFooter({ row }: { row: ThreadRow }) {
 		<Link
 			to="/room/$room"
 			params={{ room: row.room }}
-			search={(prev: Record<string, unknown>) => ({
-				...prev,
-				thread: row.root.id,
-			})}
+			search={withThread(row.root.id)}
 			className="text-muted-foreground hover:text-foreground inline-flex items-center gap-1.5 text-xs"
 			data-testid="crew-dm-thread-footer"
 			data-key={row.root.id}
@@ -105,7 +115,7 @@ export function StartThreadButton({
 	message: CrewMessageType
 }) {
 	const start = useStartThread()
-	const open = useOpenThread()
+	const openWhenStarted = useOpenWhenStarted()
 	return (
 		<button
 			type="button"
@@ -116,17 +126,14 @@ export function StartThreadButton({
 			onClick={() =>
 				// The message gets the thread's footer in place of this button,
 				// which unmounts it before a mutate callback would run.
-				void start
-					.mutateAsync({
+				void openWhenStarted(
+					start.mutateAsync({
 						room,
 						start: { from: 'message', messageId: message.id },
 						body: '',
 						images: [],
 					})
-					.then(
-						(thread) => open(room, thread.root.id),
-						(error: Error) => toastError(error.message)
-					)
+				).catch((error: Error) => toastError(error.message))
 			}
 		>
 			<MessageSquare className="size-3" /> Start a thread
@@ -138,19 +145,16 @@ export function StartThreadButton({
 // agent's room, linked back to the message.
 export function TakeToThreadMenu({ message }: { message: CrewMessageType }) {
 	const start = useStartThread()
-	const open = useOpenThread()
+	const openWhenStarted = useOpenWhenStarted()
 	const take = (room: CrewKey) =>
-		void start
-			.mutateAsync({
+		void openWhenStarted(
+			start.mutateAsync({
 				room,
 				start: { from: 'project', messageId: message.id },
 				body: '',
 				images: [],
 			})
-			.then(
-				(thread) => open(thread.agent, thread.root.id),
-				(error: Error) => toastError(error.message)
-			)
+		).catch((error: Error) => toastError(error.message))
 	return (
 		<DropdownMenu>
 			<DropdownMenuTrigger
@@ -178,175 +182,29 @@ export function TakeToThreadMenu({ message }: { message: CrewMessageType }) {
 	)
 }
 
-// The room's threads, open ones first.
-export function ThreadList({
-	room,
-	myAuthor,
-	onClose,
-}: {
-	room: RoomKey
-	myAuthor: string
-	onClose: () => void
-}) {
-	const { data } = useSuspenseQuery(threadsQuery())
-	const open = useOpenThread()
-	const rows = threadsInRoom(room, data, myAuthor).toSorted(
-		(a, b) => Number(!!a.closedAt) - Number(!!b.closedAt)
-	)
-	return (
-		<aside
-			aria-label="Threads"
-			data-testid="crew-thread-list"
-			className="bg-background flex h-full w-full flex-col border-s md:w-96"
-		>
-			<div className="flex items-center gap-2 border-b px-4 py-3">
-				<h2 className="me-auto font-semibold">Threads</h2>
-				<Button
-					variant="ghost"
-					size="icon"
-					aria-label="Close Threads"
-					onClick={onClose}
-				>
-					<X />
-				</Button>
-			</div>
-			<div className="flex-1 overflow-y-auto">
-				{rows.length ? (
-					<ul className="divide-y">
-						{rows.map((row) => (
-							<li key={row.root.id}>
-								<button
-									type="button"
-									className="hover:bg-muted/50 w-full px-4 py-3 text-start"
-									data-testid="crew-thread-list-item"
-									data-key={row.root.id}
-									onClick={() => open(room, row.root.id)}
-								>
-									<span className="flex items-baseline gap-2">
-										<span
-											className={`min-w-0 flex-1 truncate text-sm ${row.unread ? 'font-semibold' : ''}`}
-										>
-											{threadTitle(row.root)}
-										</span>
-										<span className="text-muted-foreground shrink-0 text-xs">
-											{shortWhen(row.lastAt)}
-										</span>
-									</span>
-									<span className="text-muted-foreground mt-0.5 flex gap-2 text-xs">
-										{row.project && <span>{row.project}</span>}
-										<span>{repliesText(row.replyCount)}</span>
-										{row.unread > 0 && (
-											<span className="text-primary-700 font-semibold">
-												{row.unread} new
-											</span>
-										)}
-										{row.waiting > 0 && (
-											<span>{cardsWaitingText(row.waiting)}</span>
-										)}
-										{row.closedAt && <span>closed</span>}
-									</span>
-								</button>
-							</li>
-						))}
-					</ul>
-				) : (
-					<p className="text-muted-foreground p-4 text-sm">
-						No threads yet. Start one from the compose bar, or from a message.
-					</p>
-				)}
-			</div>
-		</aside>
-	)
-}
-
-// One thread, beside its room on a wide screen and over it on a phone.
-export function ThreadPanel({
-	room,
-	root,
-	myAuthor,
-	onClose,
-}: {
-	room: RoomKey
-	root: string
-	myAuthor: string
-	onClose: () => void
-}) {
-	const { data } = useSuspenseQuery(threadsQuery())
-	const thread = data.threads.find((one) => one.root.id === root)
-	const close = useCloseThread()
-	return (
-		<aside
-			aria-label="Thread"
-			data-testid="crew-dm-thread"
-			data-key={root}
-			className="bg-card flex h-full w-full flex-col border-s md:w-xl"
-		>
-			<div className="flex items-center gap-2 border-b px-4 py-3">
-				<div className="me-auto min-w-0">
-					<h2 className="truncate font-semibold">
-						{thread ? threadTitle(thread.root) : 'Thread'}
-					</h2>
-					{thread && <ThreadOrigin thread={thread} />}
-				</div>
-				{thread && !thread.closedAt && (
-					<Button
-						variant="ghost"
-						size="sm"
-						disabled={close.isPending}
-						data-testid="crew-dm-thread-close"
-						onClick={() => close.mutate(root)}
-					>
-						Close thread
-					</Button>
-				)}
-				<Button
-					variant="ghost"
-					size="icon"
-					aria-label="Close Thread"
-					onClick={onClose}
-				>
-					<X />
-				</Button>
-			</div>
-			<ThreadBody room={room} root={root} myAuthor={myAuthor} />
-		</aside>
-	)
-}
-
 // A thread's messages and its compose bar. While it is open, the thread
 // counts as read.
 export function ThreadBody({
-	room,
-	root,
+	row,
 	myAuthor,
 }: {
-	room: RoomKey
-	root: string
+	row: RoomThreadRow
 	myAuthor: string
 }) {
-	const { data } = useSuspenseQuery(threadsQuery())
-	const thread = data.threads.find((one) => one.root.id === root)
-	const replies = data.replies[root] ?? []
-	const [newSince] = useState(thread?.seenAt ?? null)
-	useThreadSeen(root, replies.length)
-	if (!thread) {
-		return (
-			<p className="text-muted-foreground p-4 text-sm">
-				This thread is not in {displayName(room)}&apos;s room.
-			</p>
-		)
-	}
+	const root = row.root.id
+	const [newSince] = useState(row.thread.seenAt)
+	useThreadSeen(root, row.replies.length)
 	return (
 		<>
 			<ThreadScroll
-				agent={room}
-				messages={[thread.root, ...replies]}
+				agent={row.owner}
+				messages={[row.root, ...row.replies]}
 				shown={threadConversation(root)}
 				myAuthor={myAuthor}
 				newSince={newSince}
 				root={root}
 			/>
-			{thread.closedAt ? (
+			{row.closedAt ? (
 				<p
 					className="text-muted-foreground border-t px-4 py-3 text-center text-sm"
 					data-testid="crew-dm-thread-closed"
@@ -354,7 +212,7 @@ export function ThreadBody({
 					This thread is closed.
 				</p>
 			) : (
-				<ThreadCompose room={room} root={root} myAuthor={myAuthor} />
+				<ThreadCompose agent={row.owner} root={root} myAuthor={myAuthor} />
 			)}
 		</>
 	)
@@ -400,90 +258,69 @@ export function ThreadScroll({
 	)
 }
 
-function ThreadOrigin({ thread }: { thread: ThreadType }) {
-	const { data: projects = [] } = useQuery(projectsQuery())
-	const source = thread.source
-	if (!source) {
-		return thread.project ? (
-			<p className="text-muted-foreground truncate text-xs">{thread.project}</p>
-		) : null
-	}
-	const project = projectOfPlace(source.place)
-	return (
-		<p
-			className="text-muted-foreground truncate text-xs"
-			data-testid="crew-dm-thread-source"
-		>
-			From{' '}
-			{project ? (
-				<Link
-					to="/project/$key"
-					params={{ key: project }}
-					className="underline"
-				>
-					{projectName(projects, project)}&apos;s room
-				</Link>
-			) : (
-				<Link to="/" className="underline">
-					the {source.place === READY_ROOM ? 'Ready Room' : 'room'}
-				</Link>
-			)}
-			: {source.excerpt}
-		</p>
-	)
-}
-
 function ThreadCompose({
-	room,
+	agent,
 	root,
 	myAuthor,
 }: {
-	room: RoomKey
+	agent: CrewKey
 	root: string
 	myAuthor: string
 }) {
-	const [draft, setDraft] = useState('')
 	const post = usePostInThread(root, myAuthor)
-	const draftImages = useDraftImages()
-	const send = (body: string) => {
-		const images = draftImages.take()
-		setDraft('')
-		post.mutate(
-			{ body, images },
-			{
-				onError: (error) => {
-					toastError(error.message)
-					setDraft((current) => current || body)
-					draftImages.restore(images)
-				},
-			}
-		)
-	}
+	const composer = useComposer(threadPlace(root), (body, images) =>
+		post.mutateAsync({ body, images })
+	)
 	return (
-		<div className="w-full px-4 pt-2 pb-3">
+		<div className="mx-auto w-full max-w-3xl px-4 pt-2 pb-4 md:px-7">
 			<ComposeBar
-				value={draft}
-				onValueChange={setDraft}
-				onSend={send}
-				{...draftImages.formProps}
-				busy={draftImages.adding > 0}
-				canSendEmpty={draftImages.images.length > 0}
-				topSlot={
-					<DraftImageStrip
-						slots={draftImages.slots}
-						onRemove={draftImages.remove}
-					/>
-				}
-				startSlot={
-					<>
-						<AttachImageButton onFiles={draftImages.add} />
-						<VoiceControls setDraft={setDraft} />
-					</>
-				}
-				placeholder={`Reply in this thread with ${displayName(room)}`}
+				{...composer.barProps}
+				focusWhen
+				placeholder={`Reply in this thread with ${displayName(agent)}`}
 				inputTestId="thread-compose-input"
 				sendTestId="thread-compose-send"
 			/>
 		</div>
+	)
+}
+
+// The tab + opens. Its first message starts a thread with the room's agent.
+export function NewThreadPane({ room }: { room: RoomKey }) {
+	const start = useStartThread()
+	const openWhenStarted = useOpenWhenStarted()
+	const composer = useComposer(newThreadDraft(room), (body, images) =>
+		openWhenStarted(
+			start.mutateAsync({ room, start: { from: 'compose' }, body, images }),
+			// Back then skips the empty tab.
+			true
+		)
+	)
+	return (
+		<>
+			<AddressBar
+				icon={<MessageSquarePlus />}
+				title="New thread"
+				about={`with ${displayName(room)}`}
+				menu={false}
+			/>
+			<div
+				className="text-muted-foreground m-auto flex max-w-sm flex-col items-center gap-2 p-6 text-center text-sm"
+				data-testid="new-thread"
+			>
+				<MessagesSquare className="size-6" />
+				Work that needs its own back-and-forth. Your first message starts the
+				thread, and {displayName(room)} answers here.
+			</div>
+			<div className="mx-auto w-full max-w-3xl px-4 pt-2 pb-4 md:px-7">
+				<ComposeBar
+					{...composer.barProps}
+					busy={composer.barProps.busy || start.isPending}
+					focusWhen
+					placeholder={`Start a thread with ${displayName(room)}`}
+					inputTestId="new-thread-input"
+					sendTestId="new-thread-send"
+				/>
+			</div>
+		</>
 	)
 }

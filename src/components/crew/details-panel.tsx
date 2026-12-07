@@ -401,10 +401,12 @@ export function useDetailsPanel() {
 	return { open, close, toggle: () => setPanel(open ? null : 'details') }
 }
 
-function DocumentList({
+export function DocumentList({
 	documents,
+	empty = 'This room keeps no documents yet.',
 }: {
 	documents: Array<DocumentSummaryType>
+	empty?: string
 }) {
 	return (
 		<Section title="Documents">
@@ -430,7 +432,7 @@ function DocumentList({
 					))}
 				</ul>
 			) : (
-				<Empty>This room keeps no documents yet.</Empty>
+				<Empty>{empty}</Empty>
 			)}
 		</Section>
 	)

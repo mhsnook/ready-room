@@ -9,7 +9,6 @@ import {
 } from 'lucide-react'
 import { cn } from '@/lib/utils'
 import { ComposeBar } from '@/components/ui/compose-bar'
-import { toastError } from '@/components/ui/sonner'
 import {
 	fixedRouting,
 	mentionsEveryone,
@@ -18,8 +17,7 @@ import {
 	type SharedPlaceType,
 } from '../../../shared/crew'
 import { usePostToRoom } from '@/lib/crew'
-import { VoiceControls } from './voice-controls'
-import { AttachImageButton, DraftImageStrip, useDraftImages } from './images'
+import { useComposer } from './composer'
 import { RoutingMenu, routingNote } from './routing-menu'
 import { StartMeeting } from './meeting-banner'
 
@@ -33,36 +31,20 @@ export function RoomCompose({
 	place: SharedPlaceType
 	myAuthor: string
 }) {
-	const [draft, setDraft] = useState('')
 	// The admin's own choice from the chip, which CLEF learns from.
 	const [override, setOverride] = useState<RoutingType | null>(null)
 	const post = usePostToRoom(place, myAuthor)
-	const draftImages = useDraftImages()
+	const composer = useComposer(place, (body, images) => {
+		const chosen = override && !locked ? override : null
+		setOverride(null)
+		return post.mutateAsync({ body, images, routing: chosen })
+	})
 
-	const text = draft.trim()
+	const text = composer.draft.trim()
 	const rule = text ? fixedRouting(text) : null
 	// "..." always stacks; the chip cannot change that.
 	const locked = rule?.kind === 'stack'
 	const routing = locked ? rule : (override ?? rule)
-
-	// The box clears at once; a refused message comes back into it, unless
-	// the admin has started the next one.
-	const send = (body: string) => {
-		const chosen = override && !locked ? override : null
-		const images = draftImages.take()
-		setDraft('')
-		setOverride(null)
-		post.mutate(
-			{ body, images, routing: chosen },
-			{
-				onError: (error) => {
-					toastError(error.message)
-					setDraft((current) => current || body)
-					draftImages.restore(images)
-				},
-			}
-		)
-	}
 
 	return (
 		<div className="mx-auto w-full max-w-3xl space-y-1.5 px-4 pt-2 pb-4 md:px-7">
@@ -104,27 +86,12 @@ export function RoomCompose({
 				</RoutingMenu>
 			)}
 			<ComposeBar
-				value={draft}
+				{...composer.barProps}
 				onValueChange={(value) => {
-					setDraft(value)
+					composer.barProps.onValueChange(value)
 					if (!value.trim()) setOverride(null)
 				}}
-				onSend={send}
-				{...draftImages.formProps}
-				busy={draftImages.adding > 0}
-				canSendEmpty={draftImages.images.length > 0}
-				topSlot={
-					<DraftImageStrip
-						slots={draftImages.slots}
-						onRemove={draftImages.remove}
-					/>
-				}
-				startSlot={
-					<>
-						<AttachImageButton onFiles={draftImages.add} />
-						<VoiceControls setDraft={setDraft} />
-					</>
-				}
+				focusWhen
 				placeholder="Message the crew, or @ someone"
 				inputTestId="crew-compose-input"
 				sendTestId="crew-compose-send"
