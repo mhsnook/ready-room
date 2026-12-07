@@ -1,10 +1,11 @@
 import type {
 	CrewMessageType,
-	DmThreadType,
+	ThreadType,
 	RoomEvent,
 	RoomKey,
 	RoomSnapshotType,
-	RoomThreadType,
+	AgentRoomType,
+	ThreadsType,
 	RunType,
 	SharedPlaceType,
 } from '../shared/crew'
@@ -12,21 +13,28 @@ import type {
 export const PORT = Number(process.env.CREW_E2E_PORT ?? 5199)
 export const ORIGIN = `http://localhost:${PORT}`
 
-async function api<T>(path: string, body?: unknown): Promise<T> {
+// The response's status and body, for a request that may be refused.
+export async function request(
+	path: string,
+	init: { method?: string; body?: unknown } = {}
+) {
 	const response = await fetch(
 		`${ORIGIN}/api${path}`,
-		body === undefined
+		init.body === undefined && !init.method
 			? {}
 			: {
-					method: 'POST',
+					method: init.method ?? 'POST',
 					headers: { 'content-type': 'application/json' },
-					body: JSON.stringify(body),
+					body: init.body === undefined ? undefined : JSON.stringify(init.body),
 				}
 	)
-	if (!response.ok) {
-		throw new Error(`${path}: ${response.status} ${await response.text()}`)
-	}
-	return (await response.json()) as T
+	return { status: response.status, text: await response.text() }
+}
+
+async function api<T>(path: string, body?: unknown): Promise<T> {
+	const { status, text } = await request(path, { body })
+	if (status >= 400) throw new Error(`${path}: ${status} ${text}`)
+	return JSON.parse(text) as T
 }
 
 // A line the scripted model turns into a call to `tool` (worker/faux-model.ts).
@@ -34,13 +42,13 @@ export const faux = (tool: string, args: Record<string, unknown>) =>
 	`faux ${tool} ${JSON.stringify(args)}`
 
 export const startThread = (room: RoomKey, body: string) =>
-	api<DmThreadType>(`/crew/rooms/${room}/threads`, {
+	api<ThreadType>(`/crew/rooms/${room}/threads`, {
 		start: { from: 'compose' },
 		body,
 	})
 
 export const closeThread = (root: string) =>
-	api<DmThreadType>(`/crew/threads/${root}/close`, {})
+	api<ThreadType>(`/crew/threads/${root}/close`, {})
 
 export const postInShared = (
 	place: SharedPlaceType,
@@ -57,7 +65,9 @@ export const answer = (messageId: string, actionId: string) =>
 	api<{ ok: true }>(`/crew/messages/${messageId}/answer`, { actionId })
 
 export const agentRoom = (room: RoomKey) =>
-	api<RoomThreadType>(`/crew/rooms/${room}`)
+	api<AgentRoomType>(`/crew/rooms/${room}`)
+
+export const threads = () => api<ThreadsType>('/crew/threads')
 
 export const sharedRoom = (place: SharedPlaceType) =>
 	api<RoomSnapshotType>(`/crew/room?place=${encodeURIComponent(place)}`)
@@ -118,3 +128,6 @@ export async function listen() {
 		close: () => socket.close(),
 	}
 }
+
+export const markSeen = (place: string) =>
+	api<{ ok: true }>('/crew/seen', { place })

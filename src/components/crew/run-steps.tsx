@@ -172,8 +172,8 @@ export function RunTrace({
 }
 
 // `agents` limits only the live list. It is who belongs in the room, not who
-// the room counts as working: an agent's side-thread run can end, and set it
-// idle, while its main run goes on.
+// the room counts as working: an agent's run in a thread can end, and set
+// it idle, while its main run goes on.
 export function useRunParts(
 	messages: Array<CrewMessageType>,
 	agents: ReadonlyArray<CrewKey>,
@@ -207,7 +207,14 @@ export function MessageRunParts({
 	)
 }
 
-export function LiveRuns({ runs }: { runs: Array<RunType> }) {
+export function LiveRuns({
+	runs,
+	thread = null,
+}: {
+	runs: Array<RunType>
+	// The thread these runs are shown in, if any.
+	thread?: string | null
+}) {
 	if (!runs.length) return null
 	return (
 		<div
@@ -219,7 +226,7 @@ export function LiveRuns({ runs }: { runs: Array<RunType> }) {
 					key={run.id}
 					run={run}
 					place="live"
-					who={`${displayName(run.agent)}${run.thread ? ' in a side-thread' : ''}`}
+					who={`${displayName(run.agent)}${run.thread && run.thread !== thread ? ' in a favour' : ''}`}
 				/>
 			))}
 		</div>

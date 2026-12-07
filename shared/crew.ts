@@ -201,8 +201,8 @@ export const PlaceSchema = z.union([
 ])
 export type PlaceType = z.infer<typeof PlaceSchema>
 
-// A side-thread's replies live in a place of their own, named for the
-// thread's first message, so no query of a room's timeline meets them.
+// A thread's replies live in a place of their own, named for the thread's
+// first message, so no query of a room's timeline meets them.
 export const ThreadPlaceSchema = z.templateLiteral(['thread:', z.string()])
 export type ThreadPlaceType = z.infer<typeof ThreadPlaceSchema>
 export const threadPlace = (root: string): ThreadPlaceType => `thread:${root}`
@@ -883,10 +883,10 @@ export const CrewMessageSchema = z.object({
 	corrected: RoutingSchema.nullable(),
 	// The room's list of the edits an agent's run made, not the agent speaking.
 	receipt: z.boolean(),
-	// A reply in a side-thread: the id of the thread's first message.
+	// A message in a thread: the id of the thread's first message.
 	parent: z.string().nullable(),
-	// On a side-thread's first message: who was asked, and when the thread
-	// closed (null while open).
+	// On the note that asked a favour: who was asked, and when the favour
+	// closed (null while open). The room's thread table is the record.
 	thread: z
 		.object({ with: z.enum(crewKeys), closedAt: z.string().nullable() })
 		.nullable(),
@@ -910,7 +910,7 @@ export const AgentStatusSchema = z.object({
 	state: z.enum(['idle', 'working']),
 	since: z.string(),
 	// The Flue conversations running now: `memory` for the agent's own room,
-	// `shared:<place>` for a shared room, `thread:<id>` for a side-thread.
+	// `shared:<place>` for a shared room, `thread:<id>` for a thread.
 	// Missing on statuses saved before rooms had conversations of their own.
 	in: z.array(z.string()).optional(),
 })
@@ -1098,54 +1098,67 @@ export function rulesThatFit(rules: ReadonlyArray<string>) {
 	return count
 }
 
-// A thread in an agent's own room: a conversation of its own with that
-// agent, which the admin starts from the compose bar, from a message in the
-// room, or from a message in a project's room. Its first message is in the
-// room's timeline; its replies are in `thread:<root>`, as a side-thread's.
-export const DmThreadSchema = z.object({
+// A thread: a conversation of its own with the agent that owns it. The
+// admin's thread with an agent starts from the compose bar, from a message
+// in the room, or from a message in a project's room; a favour (`kind`
+// favour) is one agent asking another, from `startedBy`, and only those two
+// write in it. Its first message is in the timeline of `place`; its replies
+// are in `thread:<root>`.
+export const ThreadSchema = z.object({
 	root: CrewMessageSchema,
+	// The room it lives in.
+	place: PlaceSchema,
 	agent: z.enum(crewKeys),
+	kind: z.enum(['compose', 'message', 'project', 'meeting', 'favour']),
 	// The project it is about, a project's key.
 	project: z.string().nullable(),
 	// The message in a project's room it was started from.
 	source: z
 		.object({ id: z.string(), place: SharedPlaceSchema, excerpt: z.string() })
 		.nullable(),
-	// "admin:<uid>", or the agent that took it from a project's room.
+	// "admin:<uid>", or the agent that took it from a project's room or asked
+	// the favour.
 	startedBy: z.string(),
 	at: z.string(),
 	closedAt: z.string().nullable(),
 	// When this admin last read it, before this visit.
 	seenAt: z.string().nullable(),
 })
-export type DmThreadType = z.infer<typeof DmThreadSchema>
+export type ThreadType = z.infer<typeof ThreadSchema>
+
+export const isFavour = (thread: Pick<ThreadType, 'kind'>) =>
+	thread.kind === 'favour'
+
+// Every thread the app shows, in every room: the open ones, those closed in
+// the last two weeks, and any closed one that still holds a waiting card,
+// newest first, with each one's replies.
+export const ThreadsSchema = z.object({
+	threads: z.array(ThreadSchema),
+	replies: z.record(z.string(), z.array(CrewMessageSchema)),
+})
+export type ThreadsType = z.infer<typeof ThreadsSchema>
 
 // The admin starts a thread with one of these, beside an optional message.
-export const DmThreadStartSchema = z.union([
+export const ThreadStartSchema = z.union([
 	z.object({ from: z.literal('compose') }),
 	// A message in the agent's own room, which becomes the thread's first.
 	z.object({ from: z.literal('message'), messageId: z.string() }),
 	// A message in a project's room, which the thread links back to.
 	z.object({ from: z.literal('project'), messageId: z.string() }),
 ])
-export type DmThreadStartType = z.infer<typeof DmThreadStartSchema>
+export type ThreadStartType = z.infer<typeof ThreadStartSchema>
 
 // A link to a thread in an agent's room, as `[text](thread:product-2/<id>)`.
 export const dmThreadHref = (room: RoomKey, root: string) =>
 	`thread:${room}/${root}`
 
-// One subject's room: its latest messages, and when this admin last opened it.
-export const RoomThreadSchema = z.object({
+// One subject's room: its latest messages, and when this admin last opened
+// it. Its threads are in the threads list (ThreadsSchema).
+export const AgentRoomSchema = z.object({
 	messages: z.array(CrewMessageSchema),
-	// The side-thread replies to these messages, by the id of each thread's
-	// first message.
-	replies: z.record(z.string(), z.array(CrewMessageSchema)),
 	seenAt: z.string().nullable(),
-	// The room's threads: every open one, and those closed in the last two
-	// weeks, newest first. Their replies are in `replies`.
-	threads: z.array(DmThreadSchema).default([]),
 })
-export type RoomThreadType = z.infer<typeof RoomThreadSchema>
+export type AgentRoomType = z.infer<typeof AgentRoomSchema>
 
 // The weekly meeting, which happens in the Ready Room.
 export const CommandSchema = z.object({
@@ -1214,12 +1227,12 @@ export const RunStepSchema = z.object({
 })
 export type RunStepType = z.infer<typeof RunStepSchema>
 
-// One run of an agent: in its running conversation, or in a side-thread.
-// The room keeps the last few of each agent's runs.
+// One run of an agent, in one of its conversations. The room keeps the last
+// few of each agent's runs.
 export const RunSchema = z.object({
 	id: z.number(),
 	agent: z.enum(crewKeys),
-	// The side-thread's first message, for a run in a side-thread.
+	// The thread's first message, for a run in a thread (a favour included).
 	thread: z.string().nullable(),
 	// The Flue conversation the run is in (AgentStatusSchema's `in`).
 	conversation: z.string().nullable(),
@@ -1239,9 +1252,8 @@ export type RunType = z.infer<typeof RunSchema>
 
 // What the room pushes over its WebSocket.
 export type RoomEvent =
+	// A new or changed message, in a room or in a thread (its place).
 	| { type: 'message'; message: CrewMessageType }
-	// A side-thread reply, with the room its thread is in.
-	| { type: 'reply'; place: PlaceType; message: CrewMessageType }
 	| { type: 'workspace'; agent: CrewKey }
 	// The weekly meeting changed.
 	| { type: 'command' }
@@ -1269,14 +1281,15 @@ export type RoomEvent =
 	| { type: 'run'; run: RunType }
 	// The agent's streamed reply to the admin's message `messageId` so far,
 	// whole each time, or null once the reply is saved or came to nothing.
-	// `thread` is the thread in the agent's room the reply is in, or null for
-	// the room's own timeline.
+	// `place` is where the reply will be saved: the room's own timeline, or
+	// a thread's (`thread:<root>`).
 	| {
-			type: 'dm-delta'
+			type: 'delta'
 			agent: CrewKey
 			messageId: string
-			thread: string | null
+			place: MessagePlaceType
 			text: string | null
 	  }
-	// A thread in an agent's room started or closed.
-	| { type: 'dm-thread'; thread: DmThreadType }
+	// A thread of either kind started or closed. Its `seenAt` is null: the
+	// reader's own is in the app.
+	| { type: 'thread'; thread: ThreadType }

@@ -25,6 +25,22 @@ here.
 | `project-data-notes`                                                         | The admin's notes on the database                            |
 | `project-data-save`                                                          | Saves the reader, or disconnects it when the binding is None |
 
+## Open threads at `/threads`
+
+| ID                                                                                | What it marks                                                |
+| --------------------------------------------------------------------------------- | ------------------------------------------------------------ |
+| `open-threads-link`                                                               | The sidebar's Open threads entry                             |
+| `open-threads-total`                                                              | "7 across 4 rooms"                                           |
+| `open-threads-filter` + `data-key`                                                | A filter: `all`, `waiting` or `quiet`                        |
+| `open-threads-room`                                                               | The room picker                                              |
+| `open-thread` + `data-key=<first message id>`                                     | One open thread in the list                                  |
+| `open-thread-waiting`, `open-thread-unread`                                       | A row's "Waiting on you", and its count of new messages      |
+| `open-thread-quiet`, `open-thread-close`                                          | A quiet row's "Quiet 4 days", and its "Close it?"            |
+| `open-threads-closed`, `open-threads-closed-item` + `data-key=<first message id>` | The "Closed this week" line, and one closed thread in it     |
+| `open-thread-pane` + `data-key=<first message id>`                                | The selected thread beside the list                          |
+| `open-thread-in-room`                                                             | The icon that opens the selected thread in its room          |
+| `open-thread-side-foot`                                                           | The line under a side-thread, which only its agents write in |
+
 ## Settings at `/settings`
 
 | ID                                                     | What it marks                                                                                                               |
@@ -110,7 +126,7 @@ In an agent's room's details (Rituals), a project's room's details (Parked), and
 | Selector                                                                                                                                                       | Purpose                                                                                                                                     |
 | -------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------- |
 | `crew-sidebar-item` + `data-key=<place\|room>`                                                                                                                 | Sidebar link to a shared or subject's room; `data-parked` on a parked project's room                                                        |
-| `crew-sidebar-unread`, `crew-sidebar-cards`                                                                                                                    | A sidebar item's unread count, and its count of cards that wait on you                                                                      |
+| `crew-sidebar-unread`, `crew-sidebar-open`, `crew-sidebar-cards`                                                                                               | A sidebar item's unread count, its count of open threads, and the dot that says cards wait on you there                                     |
 | `crew-message-group` + `data-key=<message id>`                                                                                                                 | Consecutive messages from one author                                                                                                        |
 | `crew-message` + `data-key=<message id>` (`data-pending` until the server has it)                                                                              | One message in the room                                                                                                                     |
 | `crew-new-since`                                                                                                                                               | The "New since …" line                                                                                                                      |
@@ -127,10 +143,8 @@ In an agent's room's details (Rituals), a project's room's details (Parked), and
 | `run-step` + `data-key=<tool call id, or turn:block for thinking>`                                                                                             | One step of a run: a tool call, or the model's thinking                                                                                     |
 | `crew-card-action` + `data-key=<action id>`                                                                                                                    | A button on an agent's card (`do`, `not-yet`, `keep`, ...)                                                                                  |
 | `crew-card-dismiss`, `crew-card-feedback`, `crew-card-dismiss-send`                                                                                            | A card's Dismiss button, its optional feedback box, and the button that sends it                                                            |
-| `crew-thread` + `data-key=<message id>`, `crew-thread-toggle`                                                                                                  | A side-thread folded under its first message, and its toggle                                                                                |
-| `crew-thread-reply` + `data-key=<message id>`                                                                                                                  | One reply in an open side-thread                                                                                                            |
-| `crew-thread-receipt` + `data-key=<message id>`                                                                                                                | A receipt for the helper's edits in an open side-thread                                                                                     |
-| `crew-thread-end`                                                                                                                                              | The line that ends an open side-thread                                                                                                      |
+| `crew-thread` + `data-key=<message id>`, `crew-thread-toggle`                                                                                                  | A favour folded under its note, and its toggle                                                                                              |
+| `crew-thread-replies`                                                                                                                                          | An open favour's replies, drawn as a timeline of `crew-message`s                                                                            |
 | `crew-streaming-reply`                                                                                                                                         | An agent's reply in its own room while it streams                                                                                           |
 | `crew-dm-thread` + `data-key=<first message id>`                                                                                                               | A thread in an agent's room, open beside the room                                                                                           |
 | `crew-dm-thread-footer` + `data-key=<first message id>`                                                                                                        | "Thread · 3 replies" under a thread's first message                                                                                         |

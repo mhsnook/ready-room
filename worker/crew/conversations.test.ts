@@ -1,9 +1,11 @@
+import { readFileSync } from 'node:fs'
 import { DatabaseSync } from 'node:sqlite'
 import { describe, expect, it } from 'vitest'
 import { columnsOf } from './github-log.fixture'
 import {
 	addConversationKeys,
 	addTurnConversations,
+	foldThreads,
 	keyRunsByConversation,
 } from './conversations'
 import type { Sql } from './paintings'
@@ -149,3 +151,202 @@ describe('addTurnConversations', () => {
 		])
 	})
 })
+
+// The tables threads touch as production has them before foldThreads, and
+// the thread table from the room's own DDL, which the constructor creates
+// before any migration runs.
+function roomWithTwoThreadModels() {
+	const source = readFileSync('worker/crew/room.ts', 'utf8')
+	const db = new DatabaseSync(':memory:')
+	db.exec(`
+		create table message (
+			id text primary key, at text not null, author text not null,
+			place text not null, parent text, run text,
+			thread_with text, thread_closed_at text
+		);
+		create table dm_thread (
+			root text primary key, agent text not null, kind text not null,
+			project text, source text, started_by text not null, at text not null,
+			seeded integer not null default 0, closed_at text, closed_by text
+		);
+		create table cursor (
+			agent text not null, place text not null, at text, pending_at text,
+			primary key (agent, place)
+		);
+		create table dm_turn (
+			message_id text primary key, agent text not null, submission text,
+			at text not null, claimed integer not null default 0, reply_id text,
+			done integer not null default 0,
+			conversation text not null default 'memory'
+		);
+		create table edit_log (
+			agent text not null, what text not null, at text not null, run text
+		);
+		create table run_message (
+			agent text not null, message_id text not null,
+			conversation text not null default 'memory',
+			primary key (agent, message_id)
+		);
+		create table conversation_run (
+			agent text not null, conversation text not null, at text not null,
+			primary key (agent, conversation)
+		);
+		create table admin_change (
+			id integer primary key autoincrement, agent text not null,
+			what text not null, at text not null, conversation text
+		);
+		create table run (
+			id integer primary key autoincrement, agent text not null,
+			thread text, conversation text
+		);
+	`)
+	db.exec(
+		/create table if not exists thread \([\s\S]*?\n\t\t\t\);/.exec(
+			source
+		)?.[0] ?? ''
+	)
+	const sql: Sql = <T>(
+		strings: TemplateStringsArray,
+		...values: Array<string | number | null>
+	) => db.prepare(strings.join('?')).all(...values) as Array<T>
+	sql`
+		insert into dm_thread (root, agent, kind, project, source, started_by, at, seeded)
+		values ('open', 'product-2', 'compose', 'sunlo', null, 'admin:u', 'T1', 1)`
+	sql`
+		insert into dm_thread (root, agent, kind, project, source, started_by, at, seeded, closed_at, closed_by)
+		values ('shut', 'product-1', 'project', null, 'src', 'admin:u', 'T2', 1, 'T3', 'admin:u')`
+	sql`
+		insert into message (id, at, author, place, run, thread_with, thread_closed_at)
+		values ('note', 'T4', 'command-1', 'room:command-1', 'shared:ready', 'product-1', null)`
+	sql`
+		insert into message (id, at, author, place, run, thread_with, thread_closed_at)
+		values ('old-note', 'T5', 'command-2', 'room:command-2', null, 'product-2', 'T6')`
+	sql`
+		insert into message (id, at, author, place, parent, run)
+		values ('reply', 'T7', 'product-2', 'thread:open', 'open', 'dm:open')`
+	sql`
+		insert into message (id, at, author, place, parent, run)
+		values ('favour-reply', 'T5a', 'product-1', 'thread:note', 'note', 'thread:note')`
+	sql`insert into cursor (agent, place, at) values ('product-2', 'thread:open', 'T7')`
+	sql`insert into cursor (agent, place, at) values ('product-1', 'thread:shut', 'T3')`
+	sql`
+		insert into dm_turn (message_id, agent, submission, at, conversation)
+		values ('asked', 'product-2', 's1', 'T8', 'dm:open')`
+	sql`insert into edit_log values ('product-2', 'saved memory', 'T7', 'dm:open')`
+	sql`insert into run_message values ('product-2', 'asked', 'dm:open')`
+	sql`insert into conversation_run values ('product-2', 'dm:open', 'T8')`
+	sql`
+		insert into admin_change (agent, what, at, conversation)
+		values ('product-2', 'dismissed', 'T8', 'dm:open')`
+	sql`insert into run (agent, thread, conversation) values ('product-2', null, 'dm:open')`
+	return sql
+}
+
+const fold = (sql: Sql) => foldThreads(sql, columnsOf(sql))
+
+function expectFolded(sql: Sql) {
+	expect(
+		sql`select root, place, agent, kind, project, source, started_by, seeded, closed_at
+			from thread order by root`
+	).toEqual([
+		{
+			root: 'note',
+			place: 'room:command-1',
+			agent: 'product-1',
+			kind: 'favour',
+			project: null,
+			source: null,
+			started_by: 'command-1',
+			seeded: 1,
+			closed_at: null,
+		},
+		{
+			root: 'old-note',
+			place: 'room:command-2',
+			agent: 'product-2',
+			kind: 'favour',
+			project: null,
+			source: null,
+			started_by: 'command-2',
+			seeded: 1,
+			closed_at: 'T6',
+		},
+		{
+			root: 'open',
+			place: 'room:product-2',
+			agent: 'product-2',
+			kind: 'compose',
+			project: 'sunlo',
+			source: null,
+			started_by: 'admin:u',
+			seeded: 1,
+			closed_at: null,
+		},
+		{
+			root: 'shut',
+			place: 'room:product-1',
+			agent: 'product-1',
+			kind: 'project',
+			project: null,
+			source: 'src',
+			started_by: 'admin:u',
+			seeded: 1,
+			closed_at: 'T3',
+		},
+	])
+	expect(columnsOf(sql)('dm_thread').size).toBe(0)
+}
+
+describe('foldThreads', () => {
+	it('makes every thread and side-thread a row of the thread table', () => {
+		const sql = roomWithTwoThreadModels()
+		fold(sql)
+		expectFolded(sql)
+	})
+
+	it("moves every dm: run key to the thread's own key", () => {
+		const sql = roomWithTwoThreadModels()
+		fold(sql)
+		expect(sql`select run from message where id = 'reply'`).toEqual([
+			{ run: 'thread:open' },
+		])
+		for (const [table, column] of [
+			['edit_log', 'run'],
+			['run_message', 'conversation'],
+			['conversation_run', 'conversation'],
+			['admin_change', 'conversation'],
+			['dm_turn', 'conversation'],
+			['run', 'conversation'],
+		] as const) {
+			expect(columnValues(sql, table, column), table).toEqual(['thread:open'])
+		}
+		expect(sql`select thread from run`).toEqual([{ thread: 'open' }])
+	})
+
+	it("starts an open thread's new conversation from its latest messages, and lets an open favour's go on", () => {
+		const sql = roomWithTwoThreadModels()
+		fold(sql)
+		expect(sql`select agent, place, at from cursor order by place`).toEqual([
+			{ agent: 'product-1', place: 'thread:note', at: 'T5a' },
+			{ agent: 'product-1', place: 'thread:shut', at: 'T3' },
+		])
+		expect(
+			sql`select done, claimed from dm_turn where message_id = 'asked'`
+		).toEqual([{ done: 1, claimed: 1 }])
+	})
+
+	it('changes nothing when it runs again', () => {
+		const sql = roomWithTwoThreadModels()
+		fold(sql)
+		fold(sql)
+		expectFolded(sql)
+	})
+})
+
+// A whole column's values. A table name cannot be a bound value.
+const columnValues = (sql: Sql, table: string, column: string) => {
+	const strings = Object.assign([`select ${column} as value from ${table}`], {
+		raw: [`select ${column} as value from ${table}`],
+	}) as TemplateStringsArray
+	return sql<{ value: string }>(strings).map((row) => row.value)
+}

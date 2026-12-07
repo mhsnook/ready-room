@@ -27,6 +27,7 @@ import {
 	type GithubRepoType,
 	handleOf,
 	routeTo,
+	isAdminAuthor,
 	isCrewKey,
 	roomKeys,
 	roomNames,
@@ -36,7 +37,6 @@ import {
 	mentionsEveryone,
 	placeOf,
 	threadPlace,
-	isThreadPlace,
 	currentSketch,
 	isFlow,
 	stepLabel,
@@ -76,11 +76,13 @@ import {
 	type RoomEvent,
 	type RoomSnapshotType,
 	type RoomStateType,
-	type RoomThreadType,
+	isFavour,
+	type AgentRoomType,
+	type ThreadsType,
 	dmThreadHref,
 	documentHref,
-	type DmThreadStartType,
-	type DmThreadType,
+	type ThreadStartType,
+	type ThreadType,
 	type RoutingType,
 	type RunType,
 	type SketchOriginType,
@@ -96,7 +98,6 @@ import {
 } from '../../shared/crew'
 import {
 	briefingText,
-	threadBriefingText,
 	timelineText,
 	type BriefedProjectType,
 	type UnreadTimeline,
@@ -219,22 +220,28 @@ import { RunLog, type RunLogKey } from './run-log'
 import {
 	addConversationKeys,
 	addTurnConversations,
+	foldThreads,
 	keyRunsByConversation,
 } from './conversations'
 import {
-	CLOSED_SHOWN_DAYS,
-	closeDmThread,
-	dmThreadFrom,
-	dmThreadRow,
-	dmThreadRows,
-	dmThreadText,
-	insertDmThread,
+	closedSince,
+	closeThreadRow,
+	insertThread,
+	isFavourRun,
+	openThreadRows,
 	openThreadsText,
+	planPost,
+	replyCount,
 	SEED_MESSAGES,
 	sharedSource,
 	takeSeed,
-	type DmThreadRow,
-} from './dm-threads'
+	threadFrom,
+	threadRow,
+	shownThreadRows,
+	threadText,
+	threadTitle,
+	type ThreadRow,
+} from './threads'
 import { ELSEWHERE_DAYS, elsewhereText } from './elsewhere'
 import {
 	appendLog,
@@ -263,17 +270,13 @@ import {
 import { feedbackWaiting } from '../feedback'
 import { alertCounts, alertsRefusal } from './security'
 import {
-	dmOfRun,
-	dmRun,
 	MAIN_RUN,
-	mainRunPosted,
 	placeForRun,
 	placeOfRun,
 	sharedRun,
 	settledStatus,
 	threadOfRun,
 	threadRun,
-	type PostRow,
 	type RunKey,
 	type RunPlace,
 } from './runs'
@@ -283,9 +286,7 @@ import {
 	cardsWaiting,
 	conversationOf,
 	openCardCounts,
-	type CardsIn,
 } from './cards'
-import { planReply } from './threads'
 import { keepsakesYaml } from './export'
 import { deleteKept, moveKept, readKept, type KeptResult } from './kept'
 import type { KeptMoveType, KeptRefType } from '../../shared/kept'
@@ -406,17 +407,12 @@ export type Wake = {
 	body: string
 	messageId: string
 	place: PlaceType
-	// A side-thread's first message, and who is woken: the helper works in
-	// that thread's own conversation, and the asker hears a reply in its
-	// main one.
-	// `run` is the asker's conversation that passed the note, which hears the
-	// helper's replies.
-	thread?: { root: string; to: 'helper' | 'asker'; run?: RunKey }
-	// A thread in the agent's own room, by its first message: the agent hears
-	// it in that thread's conversation.
-	dm?: string
-	// The agent itself, having taken a shared room's message to the thread
-	// `dm`: a <thread-start>, not the admin writing.
+	// A thread's first message, and who is woken: its owner works in the
+	// thread's own conversation, and a favour's asker hears a reply in the
+	// conversation that asked (`run`).
+	thread?: { root: string; to: 'owner' | 'asker'; run?: RunKey }
+	// The agent itself, having taken a shared room's message to a thread of
+	// its own: a <thread-start>, not the admin writing.
 	opensThread?: true
 	// The admin's message in the agent's own room, with streamed replies on:
 	// it goes to the agent as a user turn, not a signal.
@@ -665,8 +661,8 @@ export class CrewRoom extends Agent<Env, RoomStateType> {
 				answer text,
 				-- "ready" or "project:<key>" for a shared room, "room:<room key>" for
 				-- a subject's room,
-				-- "thread:<first message id>" for a message in a side-thread or in a
-				-- thread in an agent's room, a run's cards and receipt included.
+				-- "thread:<first message id>" for a message in a thread, a favour
+				-- included, a run's cards and receipt too.
 				place text not null,
 				-- On a message in a thread, the thread's first message.
 				parent text,
@@ -674,8 +670,8 @@ export class CrewRoom extends Agent<Env, RoomStateType> {
 				-- 1 for the room's receipt of an agent's edits, not the agent speaking.
 				receipt integer not null default 0
 				-- Columns added later include \`run\` (addConversationKeys): the Flue
-				-- conversation that posted it, \`memory\`, \`shared:<place>\`,
-				-- \`dm:<root>\` or \`thread:<root>\`.
+				-- conversation that posted it, \`memory\`, \`shared:<place>\` or
+				-- \`thread:<root>\`.
 			);
 			create index if not exists message_at on message (at);
 			create index if not exists message_author on message (author, at);
@@ -800,9 +796,8 @@ export class CrewRoom extends Agent<Env, RoomStateType> {
 				primary key (agent, message_id)
 			);
 			-- When each agent's current run in each Flue conversation started:
-			-- \`memory\`, \`shared:<place>\` for a shared room, \`dm:<first message
-			-- id>\` for a thread in its room, or \`thread:<first message id>\` for
-			-- a side-thread (RunKey in worker/crew/runs.ts).
+			-- \`memory\`, \`shared:<place>\` for a shared room, or \`thread:<first
+			-- message id>\` for a thread it owns (RunKey in worker/crew/runs.ts).
 			create table if not exists conversation_run (
 				agent text not null,
 				conversation text not null,
@@ -916,8 +911,8 @@ export class CrewRoom extends Agent<Env, RoomStateType> {
 			create index if not exists painting_by_svg on painting (svg);
 			create index if not exists svg_by_author on svg (author, at);
 			-- An agent's run and the steps it took, as JSON: the last RUNS_KEPT
-			-- runs of each agent. A side-thread run has its thread's first
-			-- message; a main run has none.
+			-- runs of each agent. A thread's run has the thread's first message;
+			-- any other run has none.
 			create table if not exists run (
 				id integer primary key autoincrement,
 				agent text not null,
@@ -1151,14 +1146,17 @@ export class CrewRoom extends Agent<Env, RoomStateType> {
 				reply_id text,
 				done integer not null default 0
 			);
-			-- A thread in an agent's own room (README, "Threads in an agent's
-			-- room"). Its first message, root, is in the room's timeline; its
-			-- replies are in place thread:<root>, and its conversation is
-			-- dm:<root>. kind: compose, message or project. source: the shared
-			-- room's message it was started from. seeded: its first run has read
-			-- where it began.
-			create table if not exists dm_thread (
+			-- Every thread (README, "Threads"): one the admin keeps with an agent,
+			-- or a favour one agent asked of another. Its first message, root, is
+			-- in the timeline of place, the room it lives in; its replies are in
+			-- place thread:<root>, and its conversation, thread:<root>, belongs to
+			-- agent. kind: compose, message, project, meeting or favour. source:
+			-- the shared room's message a project thread was started from.
+			-- started_by: "admin:<uid>", or the agent that started it, a favour's
+			-- asker. seeded: its first run has read where it began.
+			create table if not exists thread (
 				root text primary key,
+				place text not null,
 				agent text not null,
 				kind text not null,
 				project text,
@@ -1169,7 +1167,8 @@ export class CrewRoom extends Agent<Env, RoomStateType> {
 				closed_at text,
 				closed_by text
 			);
-			create index if not exists dm_thread_agent on dm_thread (agent);
+			create index if not exists thread_place on thread (place);
+			create index if not exists thread_agent on thread (agent);
 			-- Each weekly meeting the admin holds with the first officer
 			-- (worker/crew/weekly-plan.ts): in a thread in its room (thread, the
 			-- root), or in the room itself (null). brief_at is the brief it
@@ -1218,6 +1217,7 @@ export class CrewRoom extends Agent<Env, RoomStateType> {
 			() => this.keyRunsByConversation(),
 			() => this.addConversationKeys(),
 			() => this.addTurnConversations(),
+			() => this.foldThreads(),
 		]
 		if (version < migrations.length) {
 			for (const migrate of migrations.slice(version)) migrate()
@@ -1257,6 +1257,14 @@ export class CrewRoom extends Agent<Env, RoomStateType> {
 	private addConversationKeys() {
 		addConversationKeys(this.sql.bind(this), (table) =>
 			this.tableColumns(table)
+		)
+	}
+
+	// One transaction, so a failure leaves both thread models as they were
+	// for the next start to try again.
+	private foldThreads() {
+		this.ctx.storage.transactionSync(() =>
+			foldThreads(this.sql.bind(this), (table) => this.tableColumns(table))
 		)
 	}
 
@@ -1624,22 +1632,48 @@ export class CrewRoom extends Agent<Env, RoomStateType> {
 		]
 	}
 
-	thread(uid: string, room: RoomKey): RoomThreadType {
+	agentRoom(uid: string, room: RoomKey): AgentRoomType {
 		const place = placeOf(room)
-		const rows = this.latestRows(place, SNAPSHOT_MESSAGES)
-		const replies = this.repliesTo(rows)
-		const threads = this.dmThreads(room, uid)
-		for (const thread of threads) {
-			replies[thread.root.id] = this.threadReplies(thread.root.id).map(
-				toMessage
-			)
-		}
 		return {
-			messages: rows.map(toMessage),
-			replies,
+			messages: this.latestRows(place, SNAPSHOT_MESSAGES).map(toMessage),
 			seenAt: this.seenAt(uid, place),
-			threads,
 		}
+	}
+
+	// The threads list (ThreadsSchema).
+	threads(uid: string): ThreadsType {
+		const places = [
+			...roomKeys.map(placeOf),
+			...this.sharedRooms().map((shared) => shared.place),
+		]
+		// A favour shows under its note, so one whose note is still on its
+		// room's first page stays listed however long ago it closed.
+		const keep = places.flatMap((place) => [
+			...this.openCards(place).flatMap((card) =>
+				card.parent ? [card.parent] : []
+			),
+			...this.latestRows(place, SNAPSHOT_MESSAGES).flatMap((row) =>
+				row.thread_with ? [row.id] : []
+			),
+		])
+		const threads = shownThreadRows(
+			this.sql.bind(this),
+			closedSince(),
+			keep
+		).flatMap((row) => {
+			const thread = this.toThread(row, uid)
+			return thread ? [thread] : []
+		})
+		const replies: Record<string, Array<CrewMessageType>> = Object.fromEntries(
+			threads.map((thread) => [thread.root.id, []])
+		)
+		for (const row of this.sql<MessageRow>`
+			select * from message
+			where parent in (select value from json_each(${JSON.stringify(Object.keys(replies))}))
+			order by at, id`) {
+			replies[row.parent!]?.push(toMessage(row))
+		}
+		return { threads, replies }
 	}
 
 	command(): CommandType {
@@ -1658,7 +1692,7 @@ export class CrewRoom extends Agent<Env, RoomStateType> {
 		const { briefAt } = this.weekly()
 		if (!this.meetingStartedAt() || !briefAt) return null
 		const thread = sessionOfBrief(sql, briefAt)?.thread
-		return thread && !dmThreadRow(sql, thread)?.closed_at ? thread : null
+		return thread && !threadRow(sql, thread)?.closed_at ? thread : null
 	}
 
 	markSeen(uid: string, place: MessagePlaceType) {
@@ -1982,10 +2016,11 @@ export class CrewRoom extends Agent<Env, RoomStateType> {
 		return { ok: true, message }
 	}
 
-	// ---- Side-threads ------------------------------------------------------
+	// ---- Threads (worker/crew/threads.ts) --------------------------------
 
-	// An agent asking another for a small favour, in a side-thread off a note
-	// in its own room. The helper sees only the thread.
+	// An agent asking another for a small favour, in a thread off a note in
+	// its own room. The helper owns the favour's conversation and sees only
+	// the note and the replies, so the note has to stand alone.
 	passNote(input: {
 		asker: CrewKey
 		helper: CrewKey
@@ -1996,8 +2031,15 @@ export class CrewRoom extends Agent<Env, RoomStateType> {
 		| { ok: true; message: CrewMessageType; wake: Array<Wake> }
 		| { ok: false; error: string } {
 		const { asker, helper } = input
+		const sql = this.sql.bind(this)
 		if (helper === asker) {
 			return { ok: false, error: 'Pass the note to someone else.' }
+		}
+		if (isFavourRun(sql, input.run)) {
+			return {
+				ok: false,
+				error: 'Finish this favour before you ask anyone else for one.',
+			}
 		}
 		if (!crew[helper].active) {
 			return {
@@ -2023,23 +2065,116 @@ export class CrewRoom extends Agent<Env, RoomStateType> {
 			threadWith: helper,
 			run: input.run,
 		})
+		insertThread(sql, {
+			root: message.id,
+			place,
+			agent: helper,
+			kind: 'favour',
+			project: null,
+			source: null,
+			started_by: asker,
+			at: message.at,
+		})
+		this.push({
+			type: 'thread',
+			thread: this.threadById(message.id, null),
+		})
 		return {
 			ok: true,
 			message,
 			wake: [
 				{
 					agent: helper,
-					body: `${displayName(asker)} asks you, in a side-thread in their own room: ${input.body}`,
+					body: `${displayName(asker)} asks you a favour: ${input.body}`,
 					messageId: message.id,
 					place,
-					thread: { root: message.id, to: 'helper' },
+					thread: { root: message.id, to: 'owner' },
 				},
 			],
 		}
 	}
 
-	// A reply in a side-thread, from the agent who asked or the one asked.
-	// The other one hears it; a closed thread wakes nobody.
+	// A post in a thread: the admin's or the owner's in the admin's thread,
+	// the asker's or the owner's in a favour (planPost). Whoever it is for
+	// hears it: the owner in the thread's conversation, as a user turn when
+	// the admin wrote; a favour's asker in the conversation that asked.
+	private postInThread(input: {
+		author: string
+		authorName: string
+		root: string
+		body: string
+		images?: Array<MessageImageType>
+		run?: RunKey
+		close?: boolean
+	}):
+		| { ok: true; message: CrewMessageType; wake: Array<Wake>; closed: boolean }
+		| { ok: false; status: 404 | 409; error: string } {
+		const sql = this.sql.bind(this)
+		const row = threadRow(sql, input.root)
+		const root = row && this.messageById(row.root)
+		if (!row || !root) {
+			return {
+				ok: false,
+				status: 404,
+				error: 'There is no thread with that id.',
+			}
+		}
+		const plan = planPost({
+			thread: row,
+			author: input.author,
+			replies: row.kind === 'favour' ? replyCount(sql, row.root) : 0,
+			close: input.close ?? false,
+		})
+		if (!plan.ok) return plan
+		const message = this.insertReply({ ...input, root: row.root })
+		if (plan.closing) this.endThread(row, input.author)
+		const wake: Array<Wake> = []
+		const owner = row.agent
+		const text = withImageLines(input.body, input.images ?? [])
+		if (plan.wakes === 'owner') {
+			wake.push(
+				...this.threadWake(
+					owner,
+					row.root,
+					message.id,
+					text,
+					isAdminAuthor(input.author),
+					row.place
+				)
+			)
+		} else if (plan.wakes === 'asker' && isCrewKey(row.started_by)) {
+			wake.push({
+				agent: row.started_by,
+				body: `${displayName(owner)} replied to your favour "${threadTitle(root)}" (thread ${root.id})${plan.closing ? ', and it is closed now' : ''}:\n\n${text}`,
+				messageId: message.id,
+				place: row.place,
+				thread: { root: root.id, to: 'asker', run: this.postedIn(root) },
+			})
+		}
+		return { ok: true, message, wake, closed: plan.closing }
+	}
+
+	// The admin's message in a thread.
+	postToThread(input: {
+		uid: string
+		name: string
+		root: string
+		body: string
+		images: Array<MessageImageType>
+	}):
+		| { ok: true; message: CrewMessageType; wake: Array<Wake> }
+		| { ok: false; status: 404 | 409; error: string } {
+		return this.postInThread({
+			author: adminAuthor(input.uid),
+			authorName: input.name,
+			root: input.root,
+			body: input.body,
+			images: input.images,
+		})
+	}
+
+	// An agent's post in a thread it owns or asked a favour in, from its
+	// tools: post_to_room in the thread's own run, or reply_in_thread.
 	replyInThread(input: {
 		agent: CrewKey
 		root: string
@@ -2054,57 +2189,14 @@ export class CrewRoom extends Agent<Env, RoomStateType> {
 				closed: boolean
 		  }
 		| { ok: false; error: string } {
-		const root = this.messageById(input.root)
-		const thread = root?.thread
-		if (
-			!root ||
-			!thread ||
-			!isCrewKey(root.author) ||
-			isThreadPlace(root.place)
-		) {
-			return { ok: false, error: 'There is no side-thread with that id.' }
-		}
-		const asker = root.author
-		const helper = thread.with
-		const plan = planReply({
-			agent: input.agent,
-			asker,
-			helper,
-			closedAt: thread.closedAt,
-			replies: this.threadReplies(root.id).filter((row) => !row.receipt).length,
-			close: input.close,
-		})
-		if (!plan.ok) return plan
-		const message = this.insert({
+		return this.postInThread({
 			author: input.agent,
 			authorName: displayName(input.agent),
+			root: input.root,
 			body: input.body,
-			routing: null,
-			card: null,
-			place: threadPlace(root.id),
-			parent: root.id,
 			run: input.run,
+			close: input.close,
 		})
-		if (plan.closing) this.closeThread(root)
-		const wake: Array<Wake> = []
-		if (plan.wakes === 'asker') {
-			wake.push({
-				agent: asker,
-				body: `${displayName(helper)} replied in your side-thread "${openingLines(root.body, 80)}" (thread ${root.id})${plan.closing ? ', and it is closed now' : ''}: ${input.body}`,
-				messageId: message.id,
-				place: root.place,
-				thread: { root: root.id, to: 'asker', run: this.postedIn(root) },
-			})
-		} else if (plan.wakes === 'helper') {
-			wake.push({
-				agent: helper,
-				body: input.body,
-				messageId: message.id,
-				place: root.place,
-				thread: { root: root.id, to: 'helper' },
-			})
-		}
-		return { ok: true, message, wake, closed: plan.closing }
 	}
 
 	// The conversation that hears what becomes of a message (conversationOf).
@@ -2112,89 +2204,67 @@ export class CrewRoom extends Agent<Env, RoomStateType> {
 		return conversationOf(this.sql.bind(this), message)
 	}
 
-	private closeThread(root: CrewMessageType) {
-		const closedAt = now()
-		this
-			.sql`update message set thread_closed_at = ${closedAt} where id = ${root.id}`
-		if (root.thread) {
-			this.push({
-				type: 'message',
-				message: { ...root, thread: { ...root.thread, closedAt } },
-			})
+	// Only the admin closes their thread with an agent. It turns read-only,
+	// and its conversation is left as it is.
+	closeThread(input: {
+		uid: string
+		root: string
+	}):
+		| { ok: true; thread: ThreadType }
+		| { ok: false; status: 404 | 409; error: string } {
+		const sql = this.sql.bind(this)
+		const row = threadRow(sql, input.root)
+		if (!row) return { ok: false, status: 404, error: 'No such thread' }
+		if (row.kind === 'favour') {
+			return {
+				ok: false,
+				status: 409,
+				error: 'A favour is closed by the agents in it',
+			}
 		}
+		const closed = this.endThread(row, adminAuthor(input.uid)) ?? row
+		return { ok: true, thread: this.toThread(closed, input.uid)! }
 	}
 
-	// What the helper knows in a side-thread: who it is and what it has
-	// learned, but not its room's timeline.
-	threadContext(agent: CrewKey, rootId: string) {
-		const root = this.messageById(rootId)
-		if (!root) return '(This side-thread is gone.)'
-		this.beginRun(agent, threadRun(rootId))
-		return threadBriefingText({
-			now: now(),
-			agent,
-			adminChanges: this.takeAdminChanges(agent, threadRun(rootId)),
-			commonKnowledge: this.commonKnowledge(),
-			projects: this.briefedProjects(),
-			focus: this.briefedFocus(),
-			sitrep: this.sitrep(),
-			plan: this.weeklyPlan(),
-			handbook: briefedHandbook(this.sql.bind(this), agent),
-			charter: this.charter(roomOf(agent)),
-			workspace: this.workspace(agent),
-			thread: { root, replies: this.threadReplies(rootId).map(toMessage) },
-		})
-	}
-
-	// The receipt for a run in a side-thread goes in the thread.
-	finishThreadRun(agent: CrewKey, rootId: string) {
-		const run = threadRun(rootId)
-		const since = this.runStart(agent, run)
-		if (since) {
-			this.postReceipt(
-				agent,
-				{ run, since },
-				{ place: threadPlace(rootId), parent: rootId }
-			)
+	// Notes the thread's conversation had not read go to `memory`. The
+	// closed row, or null when it was closed already.
+	private endThread(row: ThreadRow, by: string): ThreadRow | null {
+		const sql = this.sql.bind(this)
+		const at = now()
+		if (!closeThreadRow(sql, row.root, by, at)) return null
+		const closed = { ...row, closed_at: at, closed_by: by }
+		this.sql`
+			update admin_change set conversation = null
+			where agent = ${row.agent} and conversation = ${threadRun(row.root)}`
+		if (isFavour(row)) {
+			// A briefing's timeline, and the app, read a favour's state from its
+			// note, so the note changes before the thread is pushed with it.
+			this
+				.sql`update message set thread_closed_at = ${at} where id = ${row.root}`
+			const root = this.messageById(row.root)
+			if (root) this.pushMessage(root)
+		} else {
+			this.push({ type: 'command' })
 		}
-		this.endRun(agent, run)
+		this.push({ type: 'thread', thread: this.toThread(closed, null)! })
+		return closed
 	}
 
-	private threadReplies(rootId: string) {
-		return this.sql<MessageRow>`
-			select * from message where parent = ${rootId} order by at, id`
+	// A thread this call just wrote, which is there.
+	private threadById(root: string, uid: string | null): ThreadType {
+		return this.toThread(threadRow(this.sql.bind(this), root)!, uid)!
 	}
 
-	// ---- Threads in an agent's own room (worker/crew/dm-threads.ts) -----
-
-	// An agent's threads as the app shows them: every open one, those closed
-	// lately, and any closed one with a card that still waits, since the room
-	// counts that card. Newest first.
-	private dmThreads(agent: CrewKey, uid: string | null): Array<DmThreadType> {
-		const since = new Date(
-			Date.now() - CLOSED_SHOWN_DAYS * 86_400_000
-		).toISOString()
-		const waiting = this.openCards({ room: roomOf(agent) }).flatMap((card) =>
-			card.parent ? [card.parent] : []
-		)
-		const rows = dmThreadRows(this.sql.bind(this), agent, since, waiting)
-		return rows.flatMap((row) => {
-			const thread = this.toDmThread(row, uid)
-			return thread ? [thread] : []
-		})
-	}
-
-	private toDmThread(
-		row: DmThreadRow,
-		uid: string | null
-	): DmThreadType | null {
+	private toThread(row: ThreadRow, uid: string | null): ThreadType | null {
 		const root = this.messageById(row.root)
 		if (!root) return null
 		const source = row.source ? this.messageById(row.source) : null
 		const sourcePlace = sharedSource(source?.place)
 		return {
 			root,
+			place: row.place,
 			agent: row.agent,
+			kind: row.kind,
 			project: row.project,
 			source:
 				source && sourcePlace
@@ -2223,15 +2293,15 @@ export class CrewRoom extends Agent<Env, RoomStateType> {
 	// project's room. A thread from a project's room leaves a line there that
 	// links to it. The agent wakes in the thread's own conversation when
 	// there is something to answer.
-	startDmThread(input: {
+	startThread(input: {
 		uid: string
 		name: string
 		room: RoomKey
-		start: DmThreadStartType
+		start: ThreadStartType
 		body: string
 		images: Array<MessageImageType>
 	}):
-		| { ok: true; thread: DmThreadType; wake: Array<Wake> }
+		| { ok: true; thread: ThreadType; wake: Array<Wake> }
 		| { ok: false; status: 400 | 404 | 409; error: string } {
 		const agent = input.room
 		const place = placeOf(input.room)
@@ -2240,7 +2310,7 @@ export class CrewRoom extends Agent<Env, RoomStateType> {
 		const sql = this.sql.bind(this)
 		const at = now()
 		let root: CrewMessageType
-		let kind: DmThreadRow['kind'] = 'compose'
+		let kind: ThreadRow['kind'] = 'compose'
 		let project: string | null = null
 		let source: CrewMessageType | null = null
 		if (input.start.from === 'compose') {
@@ -2261,17 +2331,17 @@ export class CrewRoom extends Agent<Env, RoomStateType> {
 			if (!found || found.place !== place) {
 				return { ok: false, status: 404, error: 'No such message here' }
 			}
-			const existing = dmThreadRow(sql, found.id)
-			if (existing) {
-				const thread = this.toDmThread(existing, input.uid)
-				if (thread) return { ok: true, thread, wake: [] }
-			}
 			if (found.thread || found.receipt) {
 				return {
 					ok: false,
 					status: 409,
-					error: 'A side-thread or a receipt cannot start a thread',
+					error: 'A favour or a receipt cannot start a thread',
 				}
+			}
+			const existing = threadRow(sql, found.id)
+			if (existing) {
+				const thread = this.toThread(existing, input.uid)
+				if (thread) return { ok: true, thread, wake: [] }
 			}
 			root = found
 			kind = 'message'
@@ -2285,12 +2355,12 @@ export class CrewRoom extends Agent<Env, RoomStateType> {
 					error: 'No such message in a shared room',
 				}
 			}
-			const taken = dmThreadFrom(sql, agent, source.id)
+			const taken = threadFrom(sql, agent, source.id)
 			if (taken) {
-				const thread = this.toDmThread(taken, input.uid)
+				const thread = this.toThread(taken, input.uid)
 				if (thread) {
 					if (!text || thread.closedAt) return { ok: true, thread, wake: [] }
-					const reply = this.insertDmReply({
+					const reply = this.insertReply({
 						author,
 						authorName: input.name,
 						root: taken.root,
@@ -2300,7 +2370,7 @@ export class CrewRoom extends Agent<Env, RoomStateType> {
 					return {
 						ok: true,
 						thread,
-						wake: this.dmWake(agent, taken.root, reply.id, text),
+						wake: this.threadWake(agent, taken.root, reply.id, text),
 					}
 				}
 			}
@@ -2327,8 +2397,9 @@ export class CrewRoom extends Agent<Env, RoomStateType> {
 				place,
 			})
 		}
-		insertDmThread(sql, {
+		insertThread(sql, {
 			root: root.id,
+			place,
 			agent,
 			kind,
 			project,
@@ -2353,7 +2424,7 @@ export class CrewRoom extends Agent<Env, RoomStateType> {
 			kind !== 'message'
 				? root
 				: text
-					? this.insertDmReply({
+					? this.insertReply({
 							author,
 							authorName: input.name,
 							root: root.id,
@@ -2361,13 +2432,13 @@ export class CrewRoom extends Agent<Env, RoomStateType> {
 							images: input.images,
 						})
 					: null
-		const thread = this.toDmThread(dmThreadRow(sql, root.id)!, input.uid)!
-		this.push({ type: 'dm-thread', thread })
+		const thread = this.threadById(root.id, input.uid)
+		this.push({ type: 'thread', thread })
 		return {
 			ok: true,
 			thread,
 			wake: first
-				? this.dmWake(
+				? this.threadWake(
 						agent,
 						root.id,
 						first.id,
@@ -2375,62 +2446,6 @@ export class CrewRoom extends Agent<Env, RoomStateType> {
 					)
 				: [],
 		}
-	}
-
-	// The admin's message in a thread in an agent's room.
-	postToDmThread(input: {
-		uid: string
-		name: string
-		root: string
-		body: string
-		images: Array<MessageImageType>
-	}):
-		| { ok: true; message: CrewMessageType; wake: Array<Wake> }
-		| { ok: false; status: 404 | 409; error: string } {
-		const row = dmThreadRow(this.sql.bind(this), input.root)
-		if (!row) return { ok: false, status: 404, error: 'No such thread' }
-		if (row.closed_at) {
-			return { ok: false, status: 409, error: 'That thread is closed' }
-		}
-		const message = this.insertDmReply({
-			author: adminAuthor(input.uid),
-			authorName: input.name,
-			root: row.root,
-			body: input.body,
-			images: input.images,
-		})
-		return {
-			ok: true,
-			message,
-			wake: this.dmWake(
-				row.agent,
-				row.root,
-				message.id,
-				withImageLines(input.body, input.images)
-			),
-		}
-	}
-
-	// Only the admin closes a thread. It turns read-only, and its
-	// conversation is left as it is; notes it had not read go to `memory`.
-	closeDmThread(input: {
-		uid: string
-		root: string
-	}):
-		| { ok: true; thread: DmThreadType }
-		| { ok: false; status: 404; error: string } {
-		const sql = this.sql.bind(this)
-		const row = dmThreadRow(sql, input.root)
-		if (!row) return { ok: false, status: 404, error: 'No such thread' }
-		if (closeDmThread(sql, row.root, adminAuthor(input.uid), now())) {
-			this.sql`
-				update admin_change set conversation = null
-				where agent = ${row.agent} and conversation = ${dmRun(row.root)}`
-		}
-		const thread = this.toDmThread(dmThreadRow(sql, row.root)!, input.uid)!
-		this.push({ type: 'dm-thread', thread })
-		this.push({ type: 'command' })
-		return { ok: true, thread }
 	}
 
 	// An agent takes a shared room's message to a thread in its own room,
@@ -2454,7 +2469,7 @@ export class CrewRoom extends Agent<Env, RoomStateType> {
 				error: 'There is no message with that id in a shared room.',
 			}
 		}
-		const taken = dmThreadFrom(sql, agent, source.id)
+		const taken = threadFrom(sql, agent, source.id)
 		if (taken) {
 			return {
 				ok: false,
@@ -2478,8 +2493,9 @@ export class CrewRoom extends Agent<Env, RoomStateType> {
 			place: placeOf(room),
 			run: input.run,
 		})
-		insertDmThread(sql, {
+		insertThread(sql, {
 			root: root.id,
+			place: placeOf(room),
 			agent,
 			kind: 'project',
 			project: projectOfPlace(from),
@@ -2497,8 +2513,8 @@ export class CrewRoom extends Agent<Env, RoomStateType> {
 			receipt: true,
 		})
 		this.push({
-			type: 'dm-thread',
-			thread: this.toDmThread(dmThreadRow(sql, root.id)!, null)!,
+			type: 'thread',
+			thread: this.threadById(root.id, null),
 		})
 		return {
 			ok: true,
@@ -2509,43 +2525,14 @@ export class CrewRoom extends Agent<Env, RoomStateType> {
 					body: `You took this from ${this.sharedRoomName(from).replace(/^The /, 'the ')} to a thread in your own room. ${source.authorName} wrote: ${withImageLines(source.body, source.images)}`,
 					messageId: source.id,
 					place: placeOf(room),
-					dm: root.id,
+					thread: { root: root.id, to: 'owner' },
 					opensThread: true,
 				},
 			],
 		}
 	}
 
-	// The agent's own message in its thread, from its `post_to_room`.
-	replyInDmThread(input: {
-		agent: CrewKey
-		root: string
-		body: string
-		run: RunKey
-	}): { ok: true; message: CrewMessageType } | { ok: false; error: string } {
-		const row = dmThreadRow(this.sql.bind(this), input.root)
-		if (!row || row.agent !== input.agent) {
-			return {
-				ok: false,
-				error: 'There is no thread with that id in your room.',
-			}
-		}
-		if (row.closed_at) {
-			return { ok: false, error: 'The admin closed this thread.' }
-		}
-		return {
-			ok: true,
-			message: this.insertDmReply({
-				author: input.agent,
-				authorName: displayName(input.agent),
-				root: row.root,
-				body: input.body,
-				run: input.run,
-			}),
-		}
-	}
-
-	private insertDmReply(input: {
+	private insertReply(input: {
 		author: string
 		authorName: string
 		root: string
@@ -2566,14 +2553,17 @@ export class CrewRoom extends Agent<Env, RoomStateType> {
 		})
 	}
 
-	// The thread's agent hears the admin's message in the thread's
+	// The thread's owner hears the admin's message in the thread's
 	// conversation as a user turn. A planned agent hears nothing until it
 	// starts.
-	private dmWake(
+	private threadWake(
 		agent: CrewKey,
 		root: string,
 		messageId: string,
-		body: string
+		body: string,
+		// False for a favour's asker, whose post reaches the owner as a signal.
+		userTurn = true,
+		place: PlaceType = placeOf(roomOf(agent))
 	): Array<Wake> {
 		if (!crew[agent].active) return []
 		return [
@@ -2581,22 +2571,22 @@ export class CrewRoom extends Agent<Env, RoomStateType> {
 				agent,
 				body,
 				messageId,
-				place: placeOf(roomOf(agent)),
-				dm: root,
-				userTurn: true,
+				place,
+				thread: { root, to: 'owner' },
+				...(userTurn ? { userTurn: true as const } : {}),
 			},
 		]
 	}
 
 	// The <crew-context> section for a run in a thread: the thread, and on
 	// its first run, where it began.
-	private dmThreadSection(
+	private threadSection(
 		agent: CrewKey,
 		root: string,
 		turnMessage: string | null
 	) {
 		const sql = this.sql.bind(this)
-		const row = dmThreadRow(sql, root)
+		const row = threadRow(sql, root)
 		const rootMessage = this.messageById(root)
 		if (!row || !rootMessage) return '## This thread\n\n(This thread is gone.)'
 		const source = row.source ? this.messageById(row.source) : null
@@ -2604,7 +2594,7 @@ export class CrewRoom extends Agent<Env, RoomStateType> {
 		// Marked read when the run finishes, so a first run that fails leaves
 		// it for the next.
 		const seed = row.seeded ? null : this.seedOf(row, rootMessage, source)
-		return dmThreadText({
+		return threadText({
 			thread: row,
 			root: rootMessage,
 			sourceRoom: sourcePlace
@@ -2621,7 +2611,7 @@ export class CrewRoom extends Agent<Env, RoomStateType> {
 	// What led up to a thread: the messages before its first in the agent's
 	// room, or before and including the shared room's message it came from.
 	private seedOf(
-		row: DmThreadRow,
+		row: ThreadRow,
 		root: CrewMessageType,
 		source: CrewMessageType | null
 	) {
@@ -2634,7 +2624,7 @@ export class CrewRoom extends Agent<Env, RoomStateType> {
 				select * from message
 				where place = ${from.place} and receipt = 0
 					and (at < ${from.at} or (${including} = 1 and id = ${from.id}))
-					and id not in (select root from dm_thread where kind != 'message')
+					and id not in (select root from thread where kind not in ('message', 'favour'))
 				order by at desc, id desc limit ${SEED_MESSAGES}
 			) order by at, id`.map(toMessage)
 	}
@@ -2642,7 +2632,7 @@ export class CrewRoom extends Agent<Env, RoomStateType> {
 	// The open threads in the agent's room, for its `memory` conversation.
 	private openThreads(agent: CrewKey) {
 		return openThreadsText(
-			dmThreadRows(this.sql.bind(this), agent, now()).flatMap((row) => {
+			openThreadRows(this.sql.bind(this), agent).flatMap((row) => {
 				const root = this.messageById(row.root)
 				return root ? [{ row, root }] : []
 			})
@@ -2792,16 +2782,17 @@ export class CrewRoom extends Agent<Env, RoomStateType> {
 		if (agent !== COACH) {
 			return { ok: false, error: `${displayName(COACH)} holds the meeting.` }
 		}
-		if (placeOfRun(run) || threadOfRun(run)) {
+		const sql = this.sql.bind(this)
+		const inThread = threadOfRun(run)
+		const row = inThread ? threadRow(sql, inThread) : null
+		if (placeOfRun(run) || row?.kind === 'favour') {
 			return {
 				ok: false,
 				error:
 					'Hold the weekly meeting with the admin in your own room. Here, say so, and ask them to press "Start the weekly meeting".',
 			}
 		}
-		const sql = this.sql.bind(this)
-		const dm = dmOfRun(run)
-		if (dm && dmThreadRow(sql, dm)?.closed_at) {
+		if (row?.closed_at) {
 			return { ok: false, error: 'The admin closed this thread.' }
 		}
 		const { briefAt } = this.weekly()
@@ -2813,14 +2804,14 @@ export class CrewRoom extends Agent<Env, RoomStateType> {
 			}
 		}
 		const held = this.meetingThread()
-		if (held && held !== dm) {
+		if (held && held !== inThread) {
 			return {
 				ok: false,
 				error: `This week's meeting is under way in [its thread](${dmThreadHref(roomOf(COACH), held)}). Carry it on there.`,
 			}
 		}
 		const at = now()
-		if (!dm) {
+		if (!inThread) {
 			const asked = this.sql<{ body: string }>`
 				select body from message
 				where place = ${placeOf(roomOf(COACH))} and author like 'admin:%'
@@ -2834,8 +2825,9 @@ export class CrewRoom extends Agent<Env, RoomStateType> {
 				place: placeOf(roomOf(COACH)),
 				run,
 			})
-			insertDmThread(sql, {
+			insertThread(sql, {
 				root: root.id,
+				place: placeOf(roomOf(COACH)),
 				agent,
 				kind: 'meeting',
 				project: null,
@@ -2845,8 +2837,8 @@ export class CrewRoom extends Agent<Env, RoomStateType> {
 			})
 			insertSession(sql, { briefAt, thread: root.id, at })
 			this.push({
-				type: 'dm-thread',
-				thread: this.toDmThread(dmThreadRow(sql, root.id)!, null)!,
+				type: 'thread',
+				thread: this.threadById(root.id, null),
 			})
 			this.push({ type: 'command' })
 			const link = dmThreadHref(roomOf(COACH), root.id)
@@ -2859,15 +2851,15 @@ export class CrewRoom extends Agent<Env, RoomStateType> {
 						body: `You opened this week's meeting in this thread, because the admin asked for it in your room${asked ? `: ${asked}` : ''}. Open the meeting here with post_to_room; after that, the admin's messages here reach you directly.`,
 						messageId: root.id,
 						place: placeOf(roomOf(COACH)),
-						dm: root.id,
+						thread: { root: root.id, to: 'owner' },
 						opensThread: true,
 					},
 				],
 			}
 		}
 		const session =
-			sessionIn(sql, briefAt, dm) ??
-			insertSession(sql, { briefAt, thread: dm, at })
+			sessionIn(sql, briefAt, inThread) ??
+			insertSession(sql, { briefAt, thread: inThread, at })
 		takeSessionBriefing(sql, session.id, at)
 		this.push({ type: 'command' })
 		return { ok: true, text: await this.meetingBriefing(session), wake: [] }
@@ -3109,9 +3101,16 @@ export class CrewRoom extends Agent<Env, RoomStateType> {
 		const room = roomOf(agent)
 		const place = placeOf(room)
 		const shared = placeOfRun(run)
-		const dm = dmOfRun(run)
+		const inThread = threadOfRun(run)
+		const here = this.placeRead(agent, run)
+		// A check's outcome is read once, so a favour leaves it for a run that
+		// is the agent's own work.
 		const checks =
-			agent === VERIFY_AGENT && !shared ? this.checksBriefing() : null
+			agent === VERIFY_AGENT &&
+			!shared &&
+			!isFavourRun(this.sql.bind(this), run)
+				? this.checksBriefing()
+				: null
 		const briefing = briefingText({
 			now: now(),
 			agent,
@@ -3137,9 +3136,9 @@ export class CrewRoom extends Agent<Env, RoomStateType> {
 			cards: shared
 				? null
 				: {
-						thread: dm,
-						waiting: this.openCards(dm ? { thread: dm } : { room }),
-						answered: this.answeredCards(dm ? { thread: dm } : { room }),
+						thread: inThread,
+						waiting: this.openCards(here),
+						answered: this.answeredCards(here),
 					},
 			command:
 				agent === 'command-1' || agent === 'command-2'
@@ -3156,7 +3155,7 @@ export class CrewRoom extends Agent<Env, RoomStateType> {
 						timeline: this.unread(agent, one.place),
 					})),
 				own:
-					shared || dm
+					shared || inThread
 						? null
 						: this.withoutThreadStarts(
 								agent,
@@ -3166,17 +3165,14 @@ export class CrewRoom extends Agent<Env, RoomStateType> {
 								)
 							),
 			},
-			elsewhere: this.elsewhere(
-				agent,
-				dm ? threadPlace(dm) : (shared ?? place)
-			),
-			threads: dm
-				? this.dmThreadSection(agent, dm, userTurn ? messageId : null)
+			elsewhere: this.elsewhere(agent, here),
+			threads: inThread
+				? this.threadSection(agent, inThread, userTurn ? messageId : null)
 				: shared
 					? null
 					: this.openThreads(agent),
 		})
-		const meeting = dm ? await this.meetingSection(dm) : null
+		const meeting = inThread ? await this.meetingSection(inThread) : null
 		return [briefing, checks, meeting].filter(Boolean).join('\n\n')
 	}
 
@@ -3188,7 +3184,8 @@ export class CrewRoom extends Agent<Env, RoomStateType> {
 	): UnreadTimeline {
 		const starts = new Set(
 			this.sql<{ root: string }>`
-				select root from dm_thread where agent = ${agent} and kind != 'message'`.map(
+				select root from thread
+				where agent = ${agent} and kind not in ('message', 'favour')`.map(
 				(row) => row.root
 			)
 		)
@@ -3214,7 +3211,9 @@ export class CrewRoom extends Agent<Env, RoomStateType> {
 					select at, body from message
 					where author = ${agent} and place = ${one.place}
 						and receipt = 0 and at >= ${since}
-						and id not in (select root from dm_thread where kind != 'message')
+						and id not in (
+							select root from thread where kind not in ('message', 'favour')
+						)
 					order by at desc limit 2`,
 			}))
 		)
@@ -3222,8 +3221,10 @@ export class CrewRoom extends Agent<Env, RoomStateType> {
 
 	// The place whose timeline a run reads, and so whose cursor it moves.
 	private placeRead(agent: CrewKey, run: RunKey): MessagePlaceType {
-		const dm = dmOfRun(run)
-		return dm ? threadPlace(dm) : (placeOfRun(run) ?? placeOf(roomOf(agent)))
+		const inThread = threadOfRun(run)
+		return inThread
+			? threadPlace(inThread)
+			: (placeOfRun(run) ?? placeOf(roomOf(agent)))
 	}
 
 	finishRun(agent: CrewKey, run: RunKey = MAIN_RUN) {
@@ -3233,8 +3234,8 @@ export class CrewRoom extends Agent<Env, RoomStateType> {
 		this.runLog.noteTrigger(agent, this.runTrigger(agent, run), run)
 		const since = this.runStart(agent, run)
 		if (since) {
-			const dm = dmOfRun(run)
-			if (dm) takeSeed(this.sql.bind(this), dm)
+			const inThread = threadOfRun(run)
+			if (inThread) takeSeed(this.sql.bind(this), inThread)
 			this.recordOutcomes(agent, since, run)
 			this.postReceipt(agent, { run, since }, placeForRun(agent, run))
 		}
@@ -3243,9 +3244,11 @@ export class CrewRoom extends Agent<Env, RoomStateType> {
 
 	// A run that failed or was aborted never reaches finishRun.
 	private failRun(agent: CrewKey, run: RunKey) {
-		const dm = dmOfRun(run)
+		const inThread = threadOfRun(run)
 		const since = this.runStart(agent, run)
-		if (dm && since) returnSessionBriefing(this.sql.bind(this), dm, since)
+		if (inThread && since) {
+			returnSessionBriefing(this.sql.bind(this), inThread, since)
+		}
 		this.sql`
 			delete from run_message
 			where agent = ${agent} and conversation = ${run}`
@@ -3406,7 +3409,7 @@ export class CrewRoom extends Agent<Env, RoomStateType> {
 	// A thread's turn that came to no text, and no post_to_room either, says
 	// so in the thread, so the admin is not left waiting on nothing.
 	private noDmReply(turn: DmTurn) {
-		const dm = dmOfRun(turn.run)
+		const dm = threadOfRun(turn.run)
 		if (!dm) return null
 		const asked = this.sql<{ at: string }>`
 			select at from message where id = ${turn.messageId}`[0]?.at
@@ -3451,10 +3454,10 @@ export class CrewRoom extends Agent<Env, RoomStateType> {
 
 	private dmLiveEvents(): Array<RoomEvent> {
 		return [...this.dmLive.values()].map((live) => ({
-			type: 'dm-delta',
+			type: 'delta',
 			agent: live.agent,
 			messageId: live.messageId,
-			thread: dmOfRun(live.run),
+			place: placeForRun(live.agent, live.run).place,
 			text: live.text,
 		}))
 	}
@@ -3466,7 +3469,7 @@ export class CrewRoom extends Agent<Env, RoomStateType> {
 		await deliver(
 			turn.agent,
 			'room.note',
-			`Your last reply to the admin in ${dmOfRun(turn.run) ? 'this thread' : 'your own room'} could not be shown to them. Post it again with post_to_room.`,
+			`Your last reply to the admin in ${threadOfRun(turn.run) ? 'this thread' : 'your own room'} could not be shown to them. Post it again with post_to_room.`,
 			undefined,
 			turn.run
 		).catch((error: unknown) =>
@@ -3496,21 +3499,16 @@ export class CrewRoom extends Agent<Env, RoomStateType> {
 		this.runLog.step(key, change)
 	}
 
-	// Every submission settles, a completed one after finishRun or
-	// finishThreadRun.
+	// Every submission settles, a completed one after finishRun.
 	settleRun(
 		key: RunLogKey,
 		outcome: 'completed' | 'failed' | 'aborted',
 		error: string | null = null
 	) {
 		const failed = outcome !== 'completed'
-		const thread = threadOfRun(key.conversation)
-		const trigger =
-			thread ?? (failed ? this.runTrigger(key.agent, key.conversation) : null)
+		const trigger = failed ? this.runTrigger(key.agent, key.conversation) : null
 		this.runLog.settle(key, failed ? 'failed' : 'done', trigger, error)
-		if (!failed) return
-		if (thread) this.endRun(key.agent, key.conversation)
-		else this.failRun(key.agent, key.conversation)
+		if (failed) this.failRun(key.agent, key.conversation)
 	}
 
 	// The latest message delivered to the agent's current run in `run`.
@@ -3690,11 +3688,13 @@ export class CrewRoom extends Agent<Env, RoomStateType> {
 		return id
 	}
 
-	// `run` is the conversation that hears the note. A side-thread's ends with
-	// its favour, so its notes go to `memory`, which is also the default.
+	// `run` is the conversation that hears the note, `memory` by default.
+	// Callers pass conversationOf, so a closed thread's notes go to `memory`.
+	// So does a favour's: it wakes only for its asker, and may never run
+	// again once the asker has its answer.
 	private adminChanged(agent: CrewKey, what: string, run: RunKey = MAIN_RUN) {
 		const conversation =
-			run === MAIN_RUN || threadOfRun(run) !== null ? null : run
+			run === MAIN_RUN || isFavourRun(this.sql.bind(this), run) ? null : run
 		this.sql`
 			insert into admin_change (agent, what, at, conversation)
 			values (${agent}, ${what}, ${now()}, ${conversation})`
@@ -3707,7 +3707,6 @@ export class CrewRoom extends Agent<Env, RoomStateType> {
 		agent: CrewKey,
 		run: RunKey
 	): Array<AdminChangeType> {
-		if (threadOfRun(run)) return []
 		const conversation = run === MAIN_RUN ? null : run
 		return this.sql<AdminChangeType>`
 			delete from admin_change
@@ -4709,9 +4708,9 @@ export class CrewRoom extends Agent<Env, RoomStateType> {
 		if (!this.recordMeetingStart() || !briefAt) return null
 		const sql = this.sql.bind(this)
 		const held = this.meetingThread()
-		const open = held ? dmThreadRow(sql, held) : null
+		const open = held ? threadRow(sql, held) : null
 		if (open) {
-			const thread = this.toDmThread(open, input.uid)
+			const thread = this.toThread(open, input.uid)
 			if (thread) return { thread, wake: [] }
 		}
 		const at = now()
@@ -4724,8 +4723,9 @@ export class CrewRoom extends Agent<Env, RoomStateType> {
 			card: null,
 			place: placeOf(roomOf(COACH)),
 		})
-		insertDmThread(sql, {
+		insertThread(sql, {
 			root: root.id,
+			place: placeOf(roomOf(COACH)),
 			agent: COACH,
 			kind: 'meeting',
 			project: null,
@@ -4734,12 +4734,12 @@ export class CrewRoom extends Agent<Env, RoomStateType> {
 			at,
 		})
 		insertSession(sql, { briefAt, thread: root.id, at })
-		const thread = this.toDmThread(dmThreadRow(sql, root.id)!, input.uid)!
-		this.push({ type: 'dm-thread', thread })
+		const thread = this.threadById(root.id, input.uid)
+		this.push({ type: 'thread', thread })
 		this.push({ type: 'command' })
 		return {
 			thread,
-			wake: this.dmWake(COACH, root.id, root.id, MEETING_OPENING),
+			wake: this.threadWake(COACH, root.id, root.id, MEETING_OPENING),
 		}
 	}
 
@@ -4779,9 +4779,9 @@ export class CrewRoom extends Agent<Env, RoomStateType> {
 		}
 		const sql = this.sql.bind(this)
 		const { timezone, briefAt } = this.state.weekly
-		const dm = dmOfRun(run)
+		const dm = threadOfRun(run)
 		const session =
-			briefAt && !placeOfRun(run) && !threadOfRun(run)
+			briefAt && !placeOfRun(run) && !isFavourRun(sql, run)
 				? sessionIn(sql, briefAt, dm)
 				: null
 		if (!session) {
@@ -4999,7 +4999,7 @@ export class CrewRoom extends Agent<Env, RoomStateType> {
 			this.sql`
 				update admin_change set conversation = null
 				where conversation = ${sharedRun(projectPlace(key))}`
-			this.sql`update dm_thread set project = null where project = ${key}`
+			this.sql`update thread set project = null where project = ${key}`
 			forgetProjectRituals(this.sql.bind(this), key)
 			this.push({ type: 'rituals' })
 			forgetProjectChecks(this.sql.bind(this), key)
@@ -5293,8 +5293,10 @@ export class CrewRoom extends Agent<Env, RoomStateType> {
 	private wokenIn(messageId: string | null, run: RunKey = MAIN_RUN) {
 		const shared = placeOfRun(run)
 		if (shared) return projectOfPlace(shared)
-		const dm = dmOfRun(run)
-		if (dm) return dmThreadRow(this.sql.bind(this), dm)?.project ?? null
+		const inThread = threadOfRun(run)
+		if (inThread) {
+			return threadRow(this.sql.bind(this), inThread)?.project ?? null
+		}
 		return projectOfPlace(
 			(messageId && this.messageById(messageId)?.place) || ''
 		)
@@ -5596,7 +5598,7 @@ export class CrewRoom extends Agent<Env, RoomStateType> {
 				openItems: this.sql<CountRow>`
 					select count(*) as count from open_item
 					where agent = ${agent} and closed_at is null`[0].count,
-				cards: this.openCards({ room: roomOf(agent) }).length,
+				cards: this.openCards(placeOf(roomOf(agent))).length,
 				status: lines.get(agent) ?? null,
 			})),
 		})
@@ -6244,18 +6246,8 @@ export class CrewRoom extends Agent<Env, RoomStateType> {
 		return message
 	}
 
-	// A new or changed message. One in a thread goes to the app as a reply in
-	// the room the thread is in, since the app keeps threads apart from
-	// timelines and drops a `message` event whose place is a thread.
 	private pushMessage(message: CrewMessageType) {
-		const threadIn = message.parent
-			? this.messageById(message.parent)?.place
-			: null
-		this.push(
-			threadIn && !isThreadPlace(threadIn)
-				? { type: 'reply', place: threadIn, message }
-				: { type: 'message', message }
-		)
+		this.push({ type: 'message', message })
 	}
 
 	// The admin's "..." messages in this timeline since their last message
@@ -6298,17 +6290,6 @@ export class CrewRoom extends Agent<Env, RoomStateType> {
 					select * from message where place = ${place}
 					order by at desc, id desc limit ${limit}
 				) order by at, id`
-	}
-
-	// The side-thread replies to any of these rows, by thread, for the app.
-	private repliesTo(rows: Array<MessageRow>) {
-		const replies: Record<string, Array<CrewMessageType>> = {}
-		for (const row of rows) {
-			if (row.thread_with) {
-				replies[row.id] = this.threadReplies(row.id).map(toMessage)
-			}
-		}
-		return replies
 	}
 
 	// The messages the admin and the crew wrote in one timeline since the
@@ -6363,16 +6344,12 @@ export class CrewRoom extends Agent<Env, RoomStateType> {
 	// whether the run posted anything. "silent" is a weak sign that the
 	// message did not need the agent.
 	private recordOutcomes(agent: CrewKey, since: string, run: RunKey) {
-		// A post from before posts recorded their conversation counts for
-		// `memory`, as when every run was in it.
-		const posts = this.sql<PostRow>`
-			select message.place, root.author as threadAsker from message
-			left join message as root on root.id = message.parent
-			where message.author = ${agent} and message.receipt = 0
-				and message.at >= ${since}
-				and (message.run = ${run} or (message.run is null and ${run} = ${MAIN_RUN}))`
 		const posted =
-			run === MAIN_RUN ? mainRunPosted(agent, posts) : posts.length > 0
+			this.sql`
+				select 1 from message
+				where author = ${agent} and receipt = 0 and at >= ${since}
+					and (run = ${run} or (run is null and ${run} = ${MAIN_RUN}))
+				limit 1`.length > 0
 		const decisions = this.sql<{
 			message_id: string
 			outcomes: string
@@ -6540,12 +6517,12 @@ export class CrewRoom extends Agent<Env, RoomStateType> {
 
 	// Cards that wait on the admin's answer, in a room with its threads or
 	// in one thread (worker/crew/cards.ts).
-	private openCards(where: CardsIn) {
-		return cardsWaiting<MessageRow>(this.sql.bind(this), where).map(toMessage)
+	private openCards(place: MessagePlaceType) {
+		return cardsWaiting<MessageRow>(this.sql.bind(this), place).map(toMessage)
 	}
 
-	private answeredCards(where: CardsIn) {
-		return cardsAnswered<MessageRow>(this.sql.bind(this), where).map(toMessage)
+	private answeredCards(place: MessagePlaceType) {
+		return cardsAnswered<MessageRow>(this.sql.bind(this), place).map(toMessage)
 	}
 
 	private countOpenCards() {
@@ -6596,10 +6573,10 @@ const dmLiveKey = (turn: Pick<DmTurn, 'agent' | 'run'>) =>
 	`${turn.agent}/${turn.run}`
 
 const dmEnded = (turn: DmTurn): RoomEvent => ({
-	type: 'dm-delta',
+	type: 'delta',
 	agent: turn.agent,
 	messageId: turn.messageId,
-	thread: dmOfRun(turn.run),
+	place: placeForRun(turn.agent, turn.run).place,
 	text: null,
 })
 

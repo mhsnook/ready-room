@@ -20,10 +20,11 @@ import {
 	markSeen,
 	painterStylesQuery,
 	roomQuery,
-	threadQuery,
-	threadUnread,
+	agentRoomQuery,
+	threadsQuery,
 	workspaceQuery,
 } from '@/lib/crew'
+import { threadsInRoom } from '@/lib/open-threads'
 import {
 	StartThreadButton,
 	ThreadFooter,
@@ -55,7 +56,8 @@ export const Route = createFileRoute('/_admin/room/$room')({
 	},
 	loader: ({ context, params }) =>
 		Promise.all([
-			context.queryClient.ensureQueryData(threadQuery(params.room)),
+			context.queryClient.ensureQueryData(agentRoomQuery(params.room)),
+			context.queryClient.ensureQueryData(threadsQuery()),
 			context.queryClient.ensureQueryData(roomQuery()),
 			context.queryClient.ensureQueryData(charterQuery(params.room)),
 			...(params.room === 'command-1'
@@ -84,29 +86,30 @@ function SubjectRoomPage() {
 // card.
 function SubjectRoom({ room }: { room: RoomKey }) {
 	const { me } = Route.useRouteContext()
-	const { data: thread } = useSuspenseQuery(threadQuery(room))
+	const { data: timeline } = useSuspenseQuery(agentRoomQuery(room))
+	const { data: threadList } = useSuspenseQuery(threadsQuery())
 	const { data: crewRoom } = useSuspenseQuery(roomQuery())
-	const [newSince] = useState(thread.seenAt)
+	const [newSince] = useState(timeline.seenAt)
 	const details = useDetailsPanel()
 	const { thread: openThread } = Route.useSearch()
 	const openThreadIn = useOpenThread()
 	const [listOpen, setListOpen] = useState(false)
 	const members = [room]
-	const shown = conversationShownIn(null)
+	const myAuthor = adminAuthor(me.uid)
+	const rows = threadsInRoom(room, threadList, myAuthor)
+	const shown = conversationShownIn(
+		null,
+		rows.map((row) => row.root.id)
+	)
 	const working = members.filter((key) =>
 		isWorkingIn(crewRoom.statuses[key], shown)
 	)
-	const runs = useRunParts(thread.messages, members, shown)
+	const runs = useRunParts(timeline.messages, members, shown)
 	const liveSteps = runs.live.reduce((sum, run) => sum + run.steps.length, 0)
-	const myAuthor = adminAuthor(me.uid)
-	const streamed = useStreamingLength(room)
-	const threads = new Map(thread.threads.map((one) => [one.root.id, one]))
-	const threadsUnread = thread.threads.reduce(
-		(sum, one) =>
-			sum + threadUnread(one, thread.replies[one.root.id] ?? [], myAuthor),
-		0
-	)
-	const openCount = thread.threads.filter((one) => !one.closedAt).length
+	const streamed = useStreamingLength(room, placeOf(room))
+	const threads = new Map(rows.map((row) => [row.root.id, row]))
+	const threadsUnread = rows.reduce((sum, row) => sum + row.unread, 0)
+	const openCount = rows.filter((row) => !row.closedAt).length
 	// The details panel stays open under a thread or the thread list, hidden.
 	const detailsShown = details.open && !openThread && !listOpen
 
@@ -158,27 +161,18 @@ function SubjectRoom({ room }: { room: RoomKey }) {
 				<section className="@container flex min-w-0 flex-1 flex-col">
 					<MessageScroller
 						dependency={
-							thread.messages.length + working.length + liveSteps + streamed
+							timeline.messages.length + working.length + liveSteps + streamed
 						}
 					>
-						{thread.messages.length ? (
+						{timeline.messages.length ? (
 							<RoomTimeline
-								messages={thread.messages}
-								replies={thread.replies}
+								messages={timeline.messages}
 								myAuthor={myAuthor}
 								newSince={newSince}
 								runs={runs}
 								messageExtra={(message) => {
-									const one = threads.get(message.id)
-									if (one) {
-										return (
-											<ThreadFooter
-												thread={one}
-												replies={thread.replies[message.id] ?? []}
-												myAuthor={myAuthor}
-											/>
-										)
-									}
+									const row = threads.get(message.id)
+									if (row) return <ThreadFooter row={row} />
 									return message.thread || message.receipt ? null : (
 										<StartThreadButton room={room} message={message} />
 									)
@@ -189,7 +183,7 @@ function SubjectRoom({ room }: { room: RoomKey }) {
 						)}
 						<WorkingMarker agents={working} />
 						<LiveRuns runs={runs.live} />
-						<StreamingReply agent={room} />
+						<StreamingReply agent={room} place={placeOf(room)} />
 					</MessageScroller>
 					<RoomThreadCompose room={room} myAuthor={myAuthor} />
 				</section>

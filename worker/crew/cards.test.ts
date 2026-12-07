@@ -8,16 +8,15 @@ import {
 	conversationOf,
 	openCardCounts,
 } from './cards'
-import { closeDmThread, insertDmThread } from './dm-threads'
 import type { Sql } from './paintings'
 import {
-	dmRun,
 	MAIN_RUN,
 	placeForRun,
 	sharedRun,
 	threadRun,
 	type RunKey,
 } from './runs'
+import { closeThreadRow, insertThread } from './threads'
 
 const ROOT = 'mhw1-root'
 
@@ -36,17 +35,15 @@ const table = (source: string, name: string) =>
 function cardsRoom() {
 	const source = readFileSync('worker/crew/room.ts', 'utf8')
 	const db = new DatabaseSync(':memory:')
-	db.exec(
-		['message', 'dm_thread'].map((name) => table(source, name)).join('\n')
-	)
+	db.exec(['message', 'thread'].map((name) => table(source, name)).join('\n'))
 	db.exec('alter table message add column run text')
-	db.exec('alter table message add column thread_closed_at text')
 	const sql: Sql = <T>(
 		strings: TemplateStringsArray,
 		...values: Array<string | number | null>
 	) => db.prepare(strings.join('?')).all(...values) as Array<T>
-	insertDmThread(sql, {
+	insertThread(sql, {
 		root: ROOT,
+		place: 'room:product-2',
 		agent: 'product-2',
 		kind: 'compose',
 		project: null,
@@ -84,31 +81,31 @@ describe('a card brought from a thread', () => {
 	it('waits in the thread, and counts with its room', () => {
 		const { sql, card } = cardsRoom()
 		card('in-room', MAIN_RUN)
-		card('in-thread', dmRun(ROOT))
+		card('in-thread', threadRun(ROOT))
 		const [row] = sql<{ place: string; parent: string }>`
 			select place, parent from message where id = 'in-thread'`
 		expect(row).toEqual({ place: `thread:${ROOT}`, parent: ROOT })
-		expect(ids(cardsWaiting(sql, { room: 'product-2' }))).toEqual([
+		expect(ids(cardsWaiting(sql, 'room:product-2'))).toEqual([
 			'in-room',
 			'in-thread',
 		])
-		expect(ids(cardsWaiting(sql, { thread: ROOT }))).toEqual(['in-thread'])
+		expect(ids(cardsWaiting(sql, `thread:${ROOT}`))).toEqual(['in-thread'])
 		expect(counts(sql)['room:product-2']).toBe(2)
 		expect(counts(sql)['room:product-1']).toBe(0)
 	})
 
 	it("sends what becomes of it to the thread's conversation", () => {
 		const { sql, card } = cardsRoom()
-		card('sketches', dmRun(ROOT))
+		card('sketches', threadRun(ROOT))
 		expect(
 			conversationOf(sql, { id: 'sketches', place: `thread:${ROOT}` })
-		).toBe(dmRun(ROOT))
+		).toBe(threadRun(ROOT))
 	})
 
 	it('sends it to memory once the thread is closed, and still counts it', () => {
 		const { sql, card } = cardsRoom()
-		card('sketches', dmRun(ROOT))
-		closeDmThread(sql, ROOT, 'admin:u', '2026-12-01T11:00:00.000Z')
+		card('sketches', threadRun(ROOT))
+		closeThreadRow(sql, ROOT, 'admin:u', '2026-12-01T11:00:00.000Z')
 		expect(
 			conversationOf(sql, { id: 'sketches', place: `thread:${ROOT}` })
 		).toBe(MAIN_RUN)
@@ -118,31 +115,41 @@ describe('a card brought from a thread', () => {
 	it('lists the answered ones with the room and in the thread', () => {
 		const { sql, card } = cardsRoom()
 		card('a1', MAIN_RUN, {}, '{"actionId":"yes"}')
-		card('a2', dmRun(ROOT), {}, '{"actionId":"yes"}')
-		expect(ids(cardsAnswered(sql, { room: 'product-2' }))).toEqual(['a2', 'a1'])
-		expect(ids(cardsAnswered(sql, { thread: ROOT }))).toEqual(['a2'])
-		expect(cardsWaiting(sql, { room: 'product-2' })).toEqual([])
+		card('a2', threadRun(ROOT), {}, '{"actionId":"yes"}')
+		expect(ids(cardsAnswered(sql, 'room:product-2'))).toEqual(['a2', 'a1'])
+		expect(ids(cardsAnswered(sql, `thread:${ROOT}`))).toEqual(['a2'])
+		expect(cardsWaiting(sql, 'room:product-2')).toEqual([])
 	})
 })
 
-describe('a card a helper brings from a side-thread', () => {
-	it("waits in the helper's own room, and its answer follows the favour", () => {
+describe('a card a helper brings during a favour', () => {
+	it('waits in the favour, counts in its room, and its answer follows the favour', () => {
 		const { sql, card } = cardsRoom()
 		sql`
 			insert into message (id, at, author, author_name, body, place)
 			values ('favour', '2026-12-01T09:30:00.000Z', 'command-1', 'Janeway',
 				'One number, please', 'room:command-1')`
+		insertThread(sql, {
+			root: 'favour',
+			place: 'room:command-1',
+			agent: 'product-2',
+			kind: 'favour',
+			project: null,
+			source: null,
+			started_by: 'command-1',
+			at: '2026-12-01T09:30:00.000Z',
+		})
 		card('helped', threadRun('favour'))
-		const [row] = sql<{ place: string }>`
-			select place from message where id = 'helped'`
-		expect(row.place).toBe('room:product-2')
-		expect(counts(sql)['room:product-2']).toBe(1)
-		expect(conversationOf(sql, { id: 'helped', place: 'room:product-2' })).toBe(
+		const [row] = sql<{ place: string; parent: string }>`
+			select place, parent from message where id = 'helped'`
+		expect(row).toEqual({ place: 'thread:favour', parent: 'favour' })
+		expect(counts(sql)['room:command-1']).toBe(1)
+		expect(counts(sql)['room:product-2']).toBe(0)
+		expect(conversationOf(sql, { id: 'helped', place: 'thread:favour' })).toBe(
 			threadRun('favour')
 		)
-		sql`update message set thread_closed_at = '2026-12-01T11:00:00.000Z'
-			where id = 'favour'`
-		expect(conversationOf(sql, { id: 'helped', place: 'room:product-2' })).toBe(
+		closeThreadRow(sql, 'favour', 'product-2', '2026-12-01T11:00:00.000Z')
+		expect(conversationOf(sql, { id: 'helped', place: 'thread:favour' })).toBe(
 			MAIN_RUN
 		)
 	})
@@ -201,8 +208,8 @@ describe('which cards wait on the admin', () => {
 		'counts a card %s the same in the room and in the app',
 		(_name, extra, waits) => {
 			const { sql, card } = cardsRoom()
-			card('c', dmRun(ROOT), extra)
-			expect(cardsWaiting(sql, { thread: ROOT })).toHaveLength(waits ? 1 : 0)
+			card('c', threadRun(ROOT), extra)
+			expect(cardsWaiting(sql, `thread:${ROOT}`)).toHaveLength(waits ? 1 : 0)
 			const [row] = sql<{ card: string }>`select card from message`
 			const message = {
 				card: JSON.parse(row.card) as CrewMessageType['card'],

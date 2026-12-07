@@ -33,10 +33,10 @@ import { parseRef } from '@/lib/refs'
 import { projectTint, projectsQuery } from '@/lib/projects'
 import { useQuery } from '@tanstack/react-query'
 
-type AvatarSize = 'sm' | 'md' | 'lg'
+type AvatarSize = 'xs' | 'sm' | 'md' | 'lg'
 
-// A tinted square with a letter. `sm` is a sidebar row's, `md` a
-// message's, `lg` an empty room's.
+// A tinted square with a letter. `xs` sits in a line of text, `sm` is a
+// sidebar row's, `md` a message's, `lg` an empty room's.
 function LetterAvatar({
 	letters,
 	tint,
@@ -53,6 +53,7 @@ function LetterAvatar({
 			aria-hidden
 			className={cn(
 				'text-graphite-900/75 grid shrink-0 place-items-center rounded font-semibold select-none',
+				size === 'xs' && 'size-3.5 rounded-[3px] text-[8px]',
 				size === 'sm' && 'size-5 text-[10px]',
 				size === 'md' && 'text-meta size-8',
 				size === 'lg' && 'size-14 rounded-md text-xl',

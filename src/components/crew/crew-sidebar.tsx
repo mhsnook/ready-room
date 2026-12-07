@@ -7,6 +7,7 @@ import {
 	LogOut,
 	Menu,
 	MessageSquareText,
+	MessagesSquare,
 	Settings,
 } from 'lucide-react'
 import { signOut } from '@/lib/session'
@@ -35,23 +36,25 @@ import {
 } from '../../../shared/crew'
 import {
 	inOwnRoom,
-	threadUnread,
 	isNewFor,
 	isWorkingIn,
 	roomQuery,
-	threadQuery,
+	agentRoomQuery,
 } from '@/lib/crew'
 import { projectsQuery } from '@/lib/projects'
+import { threadCounts, useThreadRows } from '@/lib/open-threads'
+import { plural } from '../../../shared/standards'
 import { focusQuery } from '@/lib/focus'
 import { AdminAvatar, AgentAvatar, ProjectAvatar } from './crew-parts'
 
-// Zero until the admin first opens the timeline: a room they have never
-// read shows no count, however much is in it.
-const unreadCount = (
+// A blue count is of things with something new: a room's own timeline is
+// one, and each open thread in it another. A timeline the admin has never
+// opened has nothing new, however much is in it.
+const timelineIsNew = (
 	messages: Array<CrewMessageType>,
 	seenAt: string | null,
 	myAuthor: string
-) => messages.filter((m) => isNewFor(m, seenAt, myAuthor)).length
+) => messages.some((m) => isNewFor(m, seenAt, myAuthor))
 
 const previewOf = (message: CrewMessageType, myAuthor: string) =>
 	`${message.author === myAuthor ? 'You' : message.authorName}: ${message.card?.title ?? (message.body || imagesNote(message.images.length))}`
@@ -67,6 +70,7 @@ export function CrewSidebar({ onNavigate }: { onNavigate?: () => void }) {
 	const myAuthor = adminAuthor(me.uid)
 	const { data: projects } = useQuery(projectsQuery())
 	const { data: focus } = useQuery(focusQuery())
+	const threads = threadCounts(useThreadRows(myAuthor))
 	const pathname = useRouterState({
 		select: (state) => state.location.pathname,
 	})
@@ -91,6 +95,21 @@ export function CrewSidebar({ onNavigate }: { onNavigate?: () => void }) {
 						myAuthor={myAuthor}
 						onNavigate={onNavigate}
 					/>
+					<li>
+						<Link
+							to="/threads"
+							onClick={onNavigate}
+							data-testid="open-threads-link"
+							activeOptions={{ includeSearch: false }}
+							className={rowClass}
+						>
+							<span className="text-chrome-muted grid size-5 place-items-center [&_svg]:size-4">
+								<MessagesSquare />
+							</span>
+							<span className="min-w-0 flex-1 truncate">Open threads</span>
+							<CountPills unread={threads.unread} open={threads.open} />
+						</Link>
+					</li>
 				</ul>
 				<SidebarSection
 					title="Projects"
@@ -123,12 +142,23 @@ export function CrewSidebar({ onNavigate }: { onNavigate?: () => void }) {
 						/>
 					))}
 				</SidebarSection>
-				<SidebarSection title="Crew">
+				<SidebarSection
+					title="Crew"
+					action={
+						threads.open > 0 && (
+							<span className="text-chrome-muted text-[11px]">
+								{plural(threads.open, 'open thread', 'open threads')}
+							</span>
+						)
+					}
+				>
 					{roomKeys.map((room) => (
 						<AgentRoomItem
 							key={room}
 							agent={room}
 							here={pathname === `/room/${room}`}
+							open={threads.byRoom.get(room) ?? 0}
+							threadsUnread={threads.unreadByRoom.get(room) ?? 0}
 							myAuthor={myAuthor}
 							onNavigate={onNavigate}
 						/>
@@ -152,12 +182,16 @@ export function CrewSidebar({ onNavigate }: { onNavigate?: () => void }) {
 			</div>
 			<div className="text-chrome-muted flex flex-wrap gap-x-4 gap-y-1 px-5 pb-2.5 text-[11.5px]">
 				<span className="flex items-center gap-1.5">
-					<span className="bg-chrome-accent size-2.5 rounded-full" />
+					<span className={cn(countPill, 'bg-chrome-accent text-chrome')}>
+						{threads.unread}
+					</span>
 					unread
 				</span>
 				<span className="flex items-center gap-1.5">
-					<span className="border-chrome-muted size-2.5 rounded-full border" />
-					cards for you
+					<span className={cn(countPill, 'border-chrome-muted border')}>
+						{threads.open}
+					</span>
+					open {threads.open === 1 ? 'thread' : 'threads'}
 				</span>
 			</div>
 			<div className="border-chrome-border mx-2.5 flex items-center gap-2.5 border-t px-2.5 py-3">
@@ -272,7 +306,9 @@ function SharedRoomItem({
 			preview={
 				last ? previewOf(last, myAuthor) : 'Nobody has said anything yet'
 			}
-			unread={here ? 0 : unreadCount(messages, room?.seenAt ?? null, myAuthor)}
+			unread={
+				!here && timelineIsNew(messages, room?.seenAt ?? null, myAuthor) ? 1 : 0
+			}
 			note={parked ? 'parked' : undefined}
 			parked={parked}
 			cards={crewRoom?.openCards?.[place] ?? 0}
@@ -285,17 +321,21 @@ function SharedRoomItem({
 function AgentRoomItem({
 	agent,
 	here,
+	open,
+	threadsUnread,
 	myAuthor,
 	onNavigate,
 }: {
 	agent: CrewKey
 	here: boolean
+	open: number
+	threadsUnread: number
 	myAuthor: string
 	onNavigate?: () => void
 }) {
 	const { data: crewRoom } = useQuery(roomQuery())
-	const { data: thread } = useQuery(threadQuery(agent))
-	const last = thread?.messages.at(-1)
+	const { data: timeline } = useQuery(agentRoomQuery(agent))
+	const last = timeline?.messages.at(-1)
 	const { active } = crew[agent]
 	const working = isWorkingIn(crewRoom?.statuses[agent], inOwnRoom)
 	return (
@@ -314,17 +354,14 @@ function AgentRoomItem({
 			note={working ? 'working…' : active ? undefined : 'not started'}
 			working={working}
 			unread={
-				here || !thread
+				here || !timeline
 					? 0
-					: unreadCount(thread.messages, thread.seenAt, myAuthor) +
-						thread.threads.reduce(
-							(sum, one) =>
-								sum +
-								threadUnread(one, thread.replies[one.root.id] ?? [], myAuthor),
-							0
-						)
+					: Number(
+							timelineIsNew(timeline.messages, timeline.seenAt, myAuthor)
+						) + threadsUnread
 			}
 			cards={crewRoom?.openCards?.[placeOf(agent)] ?? 0}
+			open={open}
 			dim={!active}
 			target={agent}
 			onNavigate={onNavigate}
@@ -339,6 +376,7 @@ function SidebarItem({
 	note,
 	working = false,
 	unread,
+	open = 0,
 	cards = 0,
 	dim = false,
 	parked = false,
@@ -353,7 +391,9 @@ function SidebarItem({
 	note?: string
 	working?: boolean
 	unread: number
-	// Cards that wait on the admin.
+	// Open threads in the room.
+	open?: number
+	// Cards that wait on the admin in the room and its threads.
 	cards?: number
 	dim?: boolean
 	// A project's room whose project the admin has parked.
@@ -387,24 +427,43 @@ function SidebarItem({
 				)}
 				{cards > 0 && (
 					<span
-						className={cn(countPill, 'border-chrome-muted border')}
-						title={`${cards} ${cards === 1 ? 'card waits' : 'cards wait'} on you`}
+						className="size-2 shrink-0 rounded-full bg-amber-200"
+						title={`${plural(cards, 'card waits', 'cards wait')} on you`}
 						data-testid="crew-sidebar-cards"
-					>
-						{cards}
-					</span>
+					/>
 				)}
-				{unread > 0 && (
-					<span
-						className={cn(countPill, 'bg-chrome-accent text-chrome')}
-						title={`${unread} unread`}
-						data-testid="crew-sidebar-unread"
-					>
-						{unread}
-					</span>
-				)}
+				<CountPills unread={unread} open={open} />
 			</Link>
 		</li>
+	)
+}
+
+function CountPills({ unread, open }: { unread: number; open: number }) {
+	return (
+		<>
+			{unread > 0 && (
+				<span
+					className={cn(countPill, 'bg-chrome-accent text-chrome')}
+					title={plural(
+						unread,
+						'thing with something new',
+						'things with something new'
+					)}
+					data-testid="crew-sidebar-unread"
+				>
+					{unread}
+				</span>
+			)}
+			{open > 0 && (
+				<span
+					className={cn(countPill, 'border-chrome-muted border')}
+					title={plural(open, 'open thread', 'open threads')}
+					data-testid="crew-sidebar-open"
+				>
+					{open}
+				</span>
+			)}
+		</>
 	)
 }
 
