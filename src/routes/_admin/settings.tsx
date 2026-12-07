@@ -1,19 +1,15 @@
 import { createFileRoute, Link, Outlet } from '@tanstack/react-router'
 import { Download, FolderGit2 } from 'lucide-react'
 import { buttonVariants } from '@/components/ui/button'
-import {
-	Tooltip,
-	TooltipContent,
-	TooltipTrigger,
-} from '@/components/ui/tooltip'
+import { IconTip } from '@/components/ui/tooltip'
 import { cn } from '@/lib/utils'
 import { MobileSidebarButton } from '@/components/crew/crew-sidebar'
 
 const tabs = [
-	{ to: '/settings/memories', label: 'Memories', key: 'memories' },
-	{ to: '/settings/projects', label: 'Projects', key: 'projects' },
-	{ to: '/settings/general', label: 'General', key: 'general' },
-	{ to: '/settings/agents', label: 'Agents', key: 'agents' },
+	{ key: 'memories', label: 'Memories' },
+	{ key: 'projects', label: 'Projects' },
+	{ key: 'general', label: 'General' },
+	{ key: 'agents', label: 'Agents' },
 ] as const
 
 export const Route = createFileRoute('/_admin/settings')({
@@ -31,37 +27,32 @@ function SettingsLayout() {
 			<div className="flex items-center gap-3">
 				<MobileSidebarButton />
 				<h1 className="me-auto text-2xl font-semibold">Settings</h1>
-				<Tooltip>
-					<TooltipTrigger
-						render={
-							<Link
-								to="/projects"
-								aria-label="The Projects page"
-								className={iconLink}
-								data-testid="settings-projects-link"
-							/>
-						}
-					>
-						<FolderGit2 />
-					</TooltipTrigger>
-					<TooltipContent>Edit projects on the Projects page</TooltipContent>
-				</Tooltip>
-				<Tooltip>
-					<TooltipTrigger
-						render={
-							<a
-								href="/api/crew/export"
-								download
-								aria-label="Download everything as YAML"
-								className={iconLink}
-								data-testid="settings-export-link"
-							/>
-						}
-					>
-						<Download />
-					</TooltipTrigger>
-					<TooltipContent>Download everything as YAML</TooltipContent>
-				</Tooltip>
+				<IconTip
+					label="Edit projects on the Projects page"
+					render={
+						<Link
+							to="/projects"
+							className={iconLink}
+							data-testid="settings-projects-link"
+						/>
+					}
+				>
+					<FolderGit2 />
+				</IconTip>
+				<IconTip
+					label="Download everything as YAML"
+					render={
+						<a
+							href="/api/crew/export"
+							download
+							aria-label="Download everything as YAML"
+							className={iconLink}
+							data-testid="settings-export-link"
+						/>
+					}
+				>
+					<Download />
+				</IconTip>
 			</div>
 			<nav
 				aria-label="Settings"
@@ -70,7 +61,7 @@ function SettingsLayout() {
 				{tabs.map((tab) => (
 					<Link
 						key={tab.key}
-						to={tab.to}
+						to={`/settings/${tab.key}`}
 						className="text-muted-foreground hover:text-foreground data-[status=active]:border-primary-700 data-[status=active]:text-foreground -mb-px shrink-0 border-b-2 border-transparent pb-2 text-sm font-semibold whitespace-nowrap"
 						data-testid="settings-tab"
 						data-key={tab.key}

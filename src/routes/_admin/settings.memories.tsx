@@ -33,6 +33,7 @@ import { documentStatus } from '@/lib/documents'
 import { keptQuery } from '@/lib/kept'
 import { projectsQuery } from '@/lib/projects'
 import { AgentAvatar } from '@/components/crew/crew-parts'
+import { PickerRow } from '@/components/crew/settings-picker'
 import { CharacterEditor } from '@/components/crew/character-editor'
 import { DocumentLink } from '@/components/crew/document-link'
 import { parkedQuery, ritualsQuery } from '@/lib/rituals'
@@ -114,10 +115,7 @@ function MemoriesTab() {
 
 	return (
 		<div className="max-w-3xl space-y-5">
-			<nav
-				aria-label="What to show"
-				className="-mx-4 flex gap-1 overflow-x-auto px-4 pb-1"
-			>
+			<PickerRow label="What to show">
 				{kinds.map((option) => (
 					<Link
 						key={option.key}
@@ -139,7 +137,7 @@ function MemoriesTab() {
 						</span>
 					</Link>
 				))}
-			</nav>
+			</PickerRow>
 			<div className="flex flex-wrap gap-2">
 				<Select
 					value={search.owner ?? ''}

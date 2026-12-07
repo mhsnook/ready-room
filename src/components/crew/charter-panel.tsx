@@ -172,6 +172,11 @@ const timezones =
 	typeof Intl.supportedValuesOf === 'function'
 		? Intl.supportedValuesOf('timeZone')
 		: []
+const zoneOptions = timezones.map((zone) => (
+	<SelectItem key={zone} value={zone}>
+		{zone}
+	</SelectItem>
+))
 
 export function WeeklySettings() {
 	const { data: room } = useQuery(roomQuery())
@@ -179,11 +184,6 @@ export function WeeklySettings() {
 	const [draft, setDraft] = useState<string | null>(null)
 	const current = room?.weekly.timezone ?? ''
 	const value = draft ?? current
-	const zoneItems = (
-		!current || timezones.includes(current)
-			? timezones
-			: [current, ...timezones]
-	).map((zone) => ({ value: zone, label: zone }))
 	return (
 		<form
 			className="flex flex-wrap items-center gap-2 pt-2 text-sm"
@@ -201,11 +201,7 @@ export function WeeklySettings() {
 			<label htmlFor="brief-timezone" className="text-muted-foreground">
 				The weekly brief comes on Sunday at 04:00 in
 			</label>
-			<Select
-				value={value}
-				onValueChange={(zone) => setDraft(zone as string)}
-				items={zoneItems}
-			>
+			<Select value={value} onValueChange={(zone) => setDraft(zone as string)}>
 				<SelectTrigger
 					id="brief-timezone"
 					className="h-9 w-56 border"
@@ -214,11 +210,10 @@ export function WeeklySettings() {
 					<SelectValue />
 				</SelectTrigger>
 				<SelectContent>
-					{zoneItems.map((zone) => (
-						<SelectItem key={zone.value} value={zone.value}>
-							{zone.label}
-						</SelectItem>
-					))}
+					{current && !timezones.includes(current) && (
+						<SelectItem value={current}>{current}</SelectItem>
+					)}
+					{zoneOptions}
 				</SelectContent>
 			</Select>
 			{draft !== null && draft !== current && (

@@ -4,11 +4,7 @@ import { useQuery, useSuspenseQuery } from '@tanstack/react-query'
 import { CheckCheck, ExternalLink, FileText, Maximize2 } from 'lucide-react'
 import { Loader } from '@/components/ui/loader'
 import { buttonVariants } from '@/components/ui/button'
-import {
-	Tooltip,
-	TooltipContent,
-	TooltipTrigger,
-} from '@/components/ui/tooltip'
+import { IconTip } from '@/components/ui/tooltip'
 import {
 	Accordion,
 	AccordionContent,
@@ -56,6 +52,7 @@ import { MemoryList } from './memory-list'
 import { OverviewSection } from './overview-panel'
 import { dataReadersQuery } from '@/lib/project-data'
 import { hasActivity } from '../../../shared/project-data'
+import { ProjectDataForm } from '@/components/project-data-form'
 import { PainterStyles } from './painter-styles'
 import { ParkedList } from './parked-list'
 import { AgentRituals } from './rituals-panel'
@@ -80,9 +77,12 @@ const roomTitle = (room: DetailsRoom, project: ProjectType | null) =>
 // settings. The Ready Room: the Situation Report, the handbook, the focus,
 // the crew's charter and the standards. A project's room: the project, its
 // charter, and its activity when the activity queries fit its database.
+// A project's page on Settings also holds its database reader, which the
+// room's details leave to the Projects page.
 export function useDetailsSections(
 	room: DetailsRoom,
-	project: ProjectType | null = null
+	project: ProjectType | null = null,
+	{ page = false } = {}
 ): Array<DetailsSection> {
 	const { data: all } = useSuspenseQuery(documentsQuery())
 	const documents = roomDocuments(room, all)
@@ -162,6 +162,19 @@ export function useDetailsSections(
 								title: 'Overview',
 								wide: true,
 								content: <OverviewSection project={project.key} />,
+							},
+						]
+					: []),
+				...(page
+					? [
+							{
+								key: 'reader',
+								title: 'Database reader',
+								content: (
+									<Suspense fallback={loading}>
+										<ProjectDataForm project={project} />
+									</Suspense>
+								),
 							},
 						]
 					: []),
@@ -311,21 +324,18 @@ function FullDetailsLink({
 			? ({ to: '/settings/general' } as const)
 			: ({ to: '/settings/agents/$agent', params: { agent: room } } as const)
 	return (
-		<Tooltip>
-			<TooltipTrigger
-				render={
-					<Link
-						{...target}
-						aria-label="Open on Settings"
-						className={buttonVariants({ variant: 'ghost', size: 'icon' })}
-						data-testid="details-full"
-					/>
-				}
-			>
-				<Maximize2 />
-			</TooltipTrigger>
-			<TooltipContent>Open on Settings</TooltipContent>
-		</Tooltip>
+		<IconTip
+			label="Open on Settings"
+			render={
+				<Link
+					{...target}
+					className={buttonVariants({ variant: 'ghost', size: 'icon' })}
+					data-testid="details-full"
+				/>
+			}
+		>
+			<Maximize2 />
+		</IconTip>
 	)
 }
 

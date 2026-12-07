@@ -1,9 +1,5 @@
 import { createFileRoute } from '@tanstack/react-router'
-import { READY_ROOM } from '../../../shared/crew'
-import { focusQuery } from '@/lib/focus'
-import { handbookQuery } from '@/lib/handbook'
-import { sharedRoomLoader } from '@/lib/shared-room'
-import { standardsQuery } from '@/lib/standards'
+import { detailsLoader } from '@/lib/details'
 import { CREW } from '@/lib/documents'
 import {
 	DetailsPage,
@@ -11,13 +7,7 @@ import {
 } from '@/components/crew/details-panel'
 
 export const Route = createFileRoute('/_admin/settings/general')({
-	loader: ({ context }) =>
-		Promise.all([
-			sharedRoomLoader(context.queryClient, READY_ROOM),
-			context.queryClient.ensureQueryData(handbookQuery()),
-			context.queryClient.ensureQueryData(focusQuery()),
-			context.queryClient.ensureQueryData(standardsQuery()),
-		]),
+	loader: ({ context }) => detailsLoader(context.queryClient, CREW),
 	component: GeneralTab,
 })
 
