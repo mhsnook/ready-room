@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import type { CrewMessageType, DmThreadType } from '../../shared/crew'
+import type { CrewMessageType, ThreadType } from '../../shared/crew'
 import { threadsInRoom } from './open-threads'
 import { tabRows } from './room-tabs'
 
@@ -27,10 +27,12 @@ const message = (id: string, at: string, author = ME): CrewMessageType => ({
 
 const thread = (
 	root: CrewMessageType,
-	extra: Partial<DmThreadType> = {}
-): DmThreadType => ({
+	extra: Partial<ThreadType> = {}
+): ThreadType => ({
 	root,
+	place: 'room:product-1',
 	agent: 'product-1',
+	kind: 'compose',
 	project: null,
 	source: null,
 	startedBy: ME,
@@ -48,8 +50,6 @@ describe('tabRows', () => {
 	const rows = threadsInRoom(
 		'product-1',
 		{
-			messages: [],
-			seenAt: null,
 			threads: [
 				thread(older, { at: '2026-12-03T09:00:00.000Z' }),
 				thread(later),

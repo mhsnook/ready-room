@@ -1,10 +1,6 @@
-import { useEffect, useState } from 'react'
+import { useState } from 'react'
 import { Link, useNavigate, useRouter } from '@tanstack/react-router'
-import {
-	useQuery,
-	useQueryClient,
-	useSuspenseQuery,
-} from '@tanstack/react-query'
+import { useQuery, useSuspenseQuery } from '@tanstack/react-query'
 import { MessageSquare, MessageSquarePlus, MessagesSquare } from 'lucide-react'
 import { ComposeBar } from '@/components/ui/compose-bar'
 import { MessageScroller } from '@/components/ui/message-scroller'
@@ -26,11 +22,10 @@ import {
 } from '../../../shared/crew'
 import {
 	isWorkingIn,
-	markThreadSeen,
-	threadSeenHere,
+	useThreadSeen,
 	roomQuery,
 	threadConversation,
-	threadQuery,
+	threadsQuery,
 	usePostInThread,
 	useStartThread,
 } from '@/lib/crew'
@@ -184,18 +179,11 @@ export function ThreadBody({
 	root: string
 	myAuthor: string
 }) {
-	const queryClient = useQueryClient()
-	const { data } = useSuspenseQuery(threadQuery(room))
+	const { data } = useSuspenseQuery(threadsQuery())
 	const thread = data.threads.find((one) => one.root.id === root)
 	const replies = data.replies[root] ?? []
 	const [newSince] = useState(thread?.seenAt ?? null)
-	useEffect(() => {
-		void markThreadSeen(queryClient, room, root, false)
-		return () => void markThreadSeen(queryClient, room, root, true)
-	}, [queryClient, room, root])
-	useEffect(() => {
-		if (replies.length) threadSeenHere(queryClient, room, root)
-	}, [queryClient, room, root, replies.length])
+	useThreadSeen(root, replies.length)
 	if (!thread) {
 		return (
 			<p className="text-muted-foreground p-4 text-sm">
@@ -248,7 +236,7 @@ export function ThreadScroll({
 	const working = isWorkingIn(crewRoom?.statuses[agent], shown) ? [agent] : []
 	const runs = useRunParts(messages, [agent], shown)
 	const liveSteps = runs.live.reduce((sum, run) => sum + run.steps.length, 0)
-	const streamed = useStreamingLength(agent, root)
+	const streamed = useStreamingLength(agent, threadPlace(root))
 	return (
 		<MessageScroller
 			className="min-h-0 flex-1"
@@ -262,7 +250,7 @@ export function ThreadScroll({
 			/>
 			<WorkingMarker agents={working} />
 			<LiveRuns runs={runs.live} thread={root} />
-			<StreamingReply agent={agent} thread={root} />
+			<StreamingReply agent={agent} place={threadPlace(root)} />
 		</MessageScroller>
 	)
 }
@@ -276,7 +264,7 @@ function ThreadCompose({
 	root: string
 	myAuthor: string
 }) {
-	const post = usePostInThread(room, root, myAuthor)
+	const post = usePostInThread(root, myAuthor)
 	const composer = useComposer(threadPlace(root))
 	const send = (body: string) => {
 		const { images, onError } = composer.take(body)

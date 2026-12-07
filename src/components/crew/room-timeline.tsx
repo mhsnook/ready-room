@@ -1,5 +1,6 @@
 import { Fragment, useState, type ReactNode } from 'react'
 import { Link } from '@tanstack/react-router'
+import { useQuery } from '@tanstack/react-query'
 import { ChevronDown } from 'lucide-react'
 import { cn } from '@/lib/utils'
 import { Bubble } from '@/components/ui/bubble'
@@ -49,7 +50,9 @@ import {
 	isPendingMessage,
 	messageElementId,
 	threadConversation,
+	threadsQuery,
 	useCorrectRouting,
+	useThreadSeen,
 } from '@/lib/crew'
 import type { RunParts } from '@/lib/run-parts'
 
@@ -81,7 +84,6 @@ function groupMessages(messages: Array<CrewMessageType>) {
 
 export function RoomTimeline({
 	messages,
-	replies = {},
 	myAuthor,
 	newSince,
 	runs,
@@ -90,9 +92,6 @@ export function RoomTimeline({
 	readAloud = true,
 }: {
 	messages: Array<CrewMessageType>
-	// Favour replies, by the id of each favour's note. They
-	// fold under that message and are not in `messages`.
-	replies?: Record<string, Array<CrewMessageType>>
 	// "admin:<uid>" for the admin reading the room.
 	myAuthor: string
 	// Draw "New since …" before the first message from someone else after this.
@@ -111,7 +110,6 @@ export function RoomTimeline({
 			return agent ? [{ id: message.id, text: message.body, agent }] : []
 		})
 	)
-	const threads = new Map(Object.entries(replies))
 	const cardsByNote = new Map(
 		messages.flatMap((message) =>
 			message.answer?.noteId ? [[message.answer.noteId, message] as const] : []
@@ -149,7 +147,6 @@ export function RoomTimeline({
 								<AuthorGroup
 									messages={group.messages.slice(0, split)}
 									myAuthor={myAuthor}
-									threads={threads}
 									cardsByNote={cardsByNote}
 									answers={answers}
 									runs={runs}
@@ -159,7 +156,6 @@ export function RoomTimeline({
 								<AuthorGroup
 									messages={group.messages.slice(split)}
 									myAuthor={myAuthor}
-									threads={threads}
 									cardsByNote={cardsByNote}
 									answers={answers}
 									runs={runs}
@@ -172,7 +168,6 @@ export function RoomTimeline({
 								<AuthorGroup
 									messages={group.messages}
 									myAuthor={myAuthor}
-									threads={threads}
 									cardsByNote={cardsByNote}
 									answers={answers}
 									runs={runs}
@@ -190,7 +185,6 @@ export function RoomTimeline({
 function AuthorGroup({
 	messages,
 	myAuthor,
-	threads,
 	cardsByNote,
 	answers,
 	runs,
@@ -198,8 +192,6 @@ function AuthorGroup({
 }: {
 	messages: Array<CrewMessageType>
 	myAuthor: string
-	// Favour replies, by the id of the favour's note.
-	threads: Map<string, Array<CrewMessageType>>
 	// Cards, by the id of the note the admin wrote when answering each.
 	cardsByNote: Map<string, CrewMessageType>
 	// The answers agents posted side by side, by each answer's id.
@@ -306,7 +298,6 @@ function AuthorGroup({
 								<SideThread
 									root={message}
 									thread={message.thread}
-									replies={threads.get(message.id) ?? []}
 									myAuthor={myAuthor}
 								/>
 							)}
@@ -370,15 +361,17 @@ function RoutingCorrection({ message }: { message: CrewMessageType }) {
 function SideThread({
 	root,
 	thread,
-	replies,
 	myAuthor,
 }: {
 	root: CrewMessageType
 	thread: NonNullable<CrewMessageType['thread']>
-	replies: Array<CrewMessageType>
 	myAuthor: string
 }) {
 	const [open, setOpen] = useState(false)
+	const { data: replies = [] } = useQuery({
+		...threadsQuery(),
+		select: (data) => data.replies[root.id],
+	})
 	return (
 		<div className="space-y-2" data-testid="crew-thread" data-key={root.id}>
 			<Button
@@ -429,6 +422,7 @@ function FavourReplies({
 	myAuthor: string
 }) {
 	const runs = useRunParts(replies, [helper], threadConversation(root))
+	useThreadSeen(root, replies.length)
 	return (
 		<RoomTimeline
 			messages={replies}

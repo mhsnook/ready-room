@@ -89,31 +89,18 @@ export const threadFrom = (
 		select * from thread where agent = ${agent} and source = ${source}`[0] ??
 	null
 
-// A room's threads the admin takes part in: every open one, those closed
-// since `closedSince`, and the closed ones in `keep` (by root), newest first.
-export const threadRows = (
+// Every thread the app shows: every open one, those closed since
+// `closedSince`, and the closed ones in `keep` (by root), newest first.
+export const shownThreadRows = (
 	sql: Sql,
-	place: PlaceType,
 	closedSince: string,
 	keep: Array<string> = []
 ): Array<ThreadRow> =>
 	sql<ThreadRow>`
 		select * from thread
-		where place = ${place} and kind != 'favour'
-			and (
-				closed_at is null or closed_at >= ${closedSince}
-				or root in (select value from json_each(${JSON.stringify(keep)}))
-			)
+		where closed_at is null or closed_at >= ${closedSince}
+			or root in (select value from json_each(${JSON.stringify(keep)}))
 		order by at desc`
-
-// Which of these messages are the notes that asked a favour.
-export const favourRoots = (sql: Sql, ids: Array<string>): Array<string> =>
-	sql<{ root: string }>`
-		select root from thread
-		where kind = 'favour'
-			and root in (select value from json_each(${JSON.stringify(ids)}))`.map(
-		(row) => row.root
-	)
 
 // The open threads an agent owns with the admin, newest first.
 export const openThreadRows = (sql: Sql, agent: CrewKey): Array<ThreadRow> =>

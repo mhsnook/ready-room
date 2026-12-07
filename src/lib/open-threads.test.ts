@@ -1,8 +1,8 @@
 import { describe, expect, it } from 'vitest'
 import type {
 	CrewMessageType,
-	DmThreadType,
-	RoomThreadType,
+	ThreadType,
+	ThreadsType,
 } from '../../shared/crew'
 import {
 	closedThisWeek,
@@ -51,10 +51,12 @@ const decide = {
 
 const thread = (
 	root: CrewMessageType,
-	extra: Partial<DmThreadType> = {}
-): DmThreadType => ({
+	extra: Partial<ThreadType> = {}
+): ThreadType => ({
 	root,
+	place: 'room:product-1',
 	agent: 'product-1',
+	kind: 'compose',
 	project: 'sunlo',
 	source: null,
 	startedBy: ME,
@@ -64,11 +66,9 @@ const thread = (
 	...extra,
 })
 
-const room = (extra: Partial<RoomThreadType>): RoomThreadType => ({
-	messages: [],
-	replies: {},
-	seenAt: null,
+const list = (extra: Partial<ThreadsType>): ThreadsType => ({
 	threads: [],
+	replies: {},
 	...extra,
 })
 
@@ -79,44 +79,38 @@ describe('threadRows', () => {
 		thread: { with: 'command-2', closedAt: null },
 	})
 	const rows = threadRows(
-		[
-			[
-				'product-1',
-				room({
-					messages: [epic, favour],
-					threads: [thread(epic, { seenAt: '2026-12-05T10:00:00.000Z' })],
-					replies: {
-						epic: [
-							message('old', '2026-12-04T09:00:00.000Z', 'product-1'),
-							message('new', '2026-12-06T09:00:00.000Z', 'product-1'),
-							message('card', '2026-12-06T09:01:00.000Z', 'product-1', {
-								card: decide,
-							}),
-							message('mine', '2026-12-06T09:02:00.000Z', ME),
-							message('receipt', '2026-12-06T12:00:00.000Z', 'product-1', {
-								receipt: true,
-							}),
-						],
-						favour: [
-							message('answer', '2026-12-03T10:00:00.000Z', 'command-2'),
-						],
-					},
+		list({
+			threads: [
+				thread(epic, { seenAt: '2026-12-05T10:00:00.000Z' }),
+				thread(favour, {
+					agent: 'command-2',
+					kind: 'favour',
+					project: null,
+					startedBy: 'product-1',
+					seenAt: '2026-12-03T09:30:00.000Z',
+				}),
+				thread(brief, {
+					place: 'room:command-1',
+					agent: 'command-1',
+					project: null,
+					closedAt: '2026-12-05T10:00:00.000Z',
 				}),
 			],
-			[
-				'command-1',
-				room({
-					messages: [brief],
-					threads: [
-						thread(brief, {
-							agent: 'command-1',
-							project: null,
-							closedAt: '2026-12-05T10:00:00.000Z',
-						}),
-					],
-				}),
-			],
-		],
+			replies: {
+				epic: [
+					message('old', '2026-12-04T09:00:00.000Z', 'product-1'),
+					message('new', '2026-12-06T09:00:00.000Z', 'product-1'),
+					message('card', '2026-12-06T09:01:00.000Z', 'product-1', {
+						card: decide,
+					}),
+					message('mine', '2026-12-06T09:02:00.000Z', ME),
+					message('receipt', '2026-12-06T12:00:00.000Z', 'product-1', {
+						receipt: true,
+					}),
+				],
+				favour: [message('answer', '2026-12-03T10:00:00.000Z', 'command-2')],
+			},
+		}),
 		ME
 	)
 
@@ -136,11 +130,11 @@ describe('threadRows', () => {
 		expect(rows[0]).toMatchObject({ unread: 2, waiting: 1, room: 'product-1' })
 	})
 
-	it('gives a side-thread to the agent who asked, with the helper beside it', () => {
+	it('gives a favour to the agent who asked, with the helper beside it, and counts what is new in it', () => {
 		expect(rows[1]).toMatchObject({
 			owner: 'product-1',
 			helper: 'command-2',
-			unread: 0,
+			unread: 1,
 			project: null,
 		})
 	})
@@ -148,16 +142,8 @@ describe('threadRows', () => {
 	it('counts open threads by room, and those with something new', () => {
 		const counts = threadCounts(rows)
 		expect(counts.open).toBe(2)
-		expect(counts.unread).toBe(1)
+		expect(counts.unread).toBe(2)
 		expect([...counts.byRoom]).toEqual([['product-1', 1]])
-	})
-
-	it('does not list a thread twice when its first message was a side-thread', () => {
-		const both = threadRows(
-			[['product-1', room({ messages: [favour], threads: [thread(favour)] })]],
-			ME
-		)
-		expect(both.map((row) => row.kind)).toEqual(['thread'])
 	})
 })
 
@@ -165,21 +151,13 @@ describe('quiet and closed this week', () => {
 	// A Sunday evening.
 	const now = new Date(2026, 11, 6, 19, 0).getTime()
 	const [row] = threadRows(
-		[
-			[
-				'product-1',
-				room({
-					threads: [
-						thread(
-							message('t', new Date(2026, 11, 3, 18, 0).toISOString(), ME),
-							{
-								closedAt: new Date(2026, 10, 30, 0, 30).toISOString(),
-							}
-						),
-					],
+		list({
+			threads: [
+				thread(message('t', new Date(2026, 11, 3, 18, 0).toISOString(), ME), {
+					closedAt: new Date(2026, 10, 30, 0, 30).toISOString(),
 				}),
 			],
-		],
+		}),
 		ME
 	)
 

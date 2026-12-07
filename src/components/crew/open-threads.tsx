@@ -27,7 +27,7 @@ import {
 	crew,
 	displayName,
 	projectOfPlace,
-	type DmThreadType,
+	type ThreadType,
 	type RoomKey,
 } from '../../../shared/crew'
 import { plural } from '../../../shared/standards'
@@ -35,6 +35,7 @@ import {
 	messageElementId,
 	threadConversation,
 	useCloseThread,
+	useThreadSeen,
 } from '@/lib/crew'
 import { dayLabel, shortWhen } from '@/lib/format'
 import { projectName, projectsQuery, sharedRoomName } from '@/lib/projects'
@@ -447,11 +448,7 @@ export function ThreadAddressBar({
 }
 
 // The message in a shared room the thread was taken from.
-function SourceLink({
-	source,
-}: {
-	source: NonNullable<DmThreadType['source']>
-}) {
+function SourceLink({ source }: { source: NonNullable<ThreadType['source']> }) {
 	const project = projectOfPlace(source.place)
 	const label = `Where it began: ${source.excerpt}`
 	const link = {
@@ -584,6 +581,7 @@ function SideThreadBody({
 	row: Extract<ThreadRow, { kind: 'side-thread' }>
 	myAuthor: string
 }) {
+	useThreadSeen(row.root.id, row.replies.length)
 	return (
 		<>
 			<ThreadScroll
