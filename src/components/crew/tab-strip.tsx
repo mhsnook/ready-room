@@ -2,6 +2,7 @@ import { Fragment, useEffect, useRef, type ReactNode } from 'react'
 import { Link } from '@tanstack/react-router'
 import { Plus, X } from 'lucide-react'
 import { cn } from '@/lib/utils'
+import { arrowKeys, choosingByKeyboard } from '@/lib/keyboard'
 import {
 	Tooltip,
 	TooltipContent,
@@ -43,7 +44,10 @@ export function TabStrip({
 			data-testid="tab-strip"
 		>
 			<MobileSidebarButton className="hover:bg-chrome-active hover:text-chrome-foreground ms-1 mb-1 size-8 shrink-0" />
-			<div className="flex min-w-0 [scrollbar-width:none] items-end overflow-x-auto px-2 md:ps-3">
+			<div
+				className="flex min-w-0 [scrollbar-width:none] items-end overflow-x-auto px-2 md:ps-3"
+				data-arrow-list
+			>
 				{tabs.map((tab, index) => {
 					const before = tabs[index - 1]
 					return (
@@ -89,10 +93,13 @@ export function TabStrip({
 
 function Tab({ tab }: { tab: TabItem }) {
 	const ref = useRef<HTMLDivElement>(null)
+	const link = useRef<HTMLAnchorElement>(null)
 	useEffect(() => {
-		if (tab.selected) {
-			ref.current?.scrollIntoView({ block: 'nearest', inline: 'nearest' })
-		}
+		if (!tab.selected) return
+		ref.current?.scrollIntoView({ block: 'nearest', inline: 'nearest' })
+		// A thread chosen from the keyboard, from a list that closes or a
+		// link in the timeline, leaves the cursor on its tab.
+		if (choosingByKeyboard()) link.current?.focus()
 	}, [tab.selected])
 	return (
 		<div
@@ -111,10 +118,14 @@ function Tab({ tab }: { tab: TabItem }) {
 				{tab.favicon}
 			</span>
 			<Link
+				ref={link}
 				to="."
 				search={tab.search}
 				title={tab.title}
 				aria-current={tab.selected ? 'page' : undefined}
+				tabIndex={tab.selected ? 0 : -1}
+				data-arrow-item
+				onKeyDown={arrowKeys('horizontal')}
 				className="focus-visible:after:ring-ring min-w-0 flex-1 truncate outline-none after:absolute after:inset-0 after:rounded-t-lg focus-visible:after:ring-2"
 			>
 				{tab.title}

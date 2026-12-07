@@ -2,6 +2,7 @@ import * as React from 'react'
 import { Send } from 'lucide-react'
 
 import { cn } from '@/lib/utils'
+import { choosingByKeyboard } from '@/lib/keyboard'
 import { Button } from '@/components/ui/button'
 
 /**
@@ -40,7 +41,7 @@ type ComposeBarProps = Omit<
 	inputLabel?: string
 	inputTestId?: string
 	sendTestId?: string
-	/** Focuses the box whenever this turns true, except on a touch screen, where focus opens the keyboard. */
+	/** Focuses the box whenever this turns true, except on a touch screen, where focus opens the keyboard, and after a choice made with the keyboard, which keeps focus where it was. */
 	focusWhen?: boolean
 }
 
@@ -82,7 +83,11 @@ const ComposeBar = ({
 	}, [value, maxRows])
 
 	React.useEffect(() => {
-		if (focusWhen && !window.matchMedia('(pointer: coarse)').matches) {
+		if (
+			focusWhen &&
+			!choosingByKeyboard() &&
+			!window.matchMedia('(pointer: coarse)').matches
+		) {
 			textareaRef.current?.focus()
 		}
 	}, [focusWhen])

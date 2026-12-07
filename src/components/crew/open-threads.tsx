@@ -40,6 +40,7 @@ import {
 import { dayLabel, shortWhen } from '@/lib/format'
 import { projectName, projectsQuery, sharedRoomName } from '@/lib/projects'
 import { withThread } from '@/lib/room-tabs'
+import { arrowKeys } from '@/lib/keyboard'
 import {
 	byLatest,
 	closedRows,
@@ -143,13 +144,16 @@ export function OpenThreadsList({
 			</header>
 			<div className="min-h-0 flex-1 overflow-y-auto">
 				{shown.length ? (
-					<ul className="bg-card divide-y border-y">
+					<ul className="bg-card divide-y border-y" data-arrow-list>
 						{shown.map((row) => (
 							<ThreadRowItem
 								key={row.root.id}
 								row={row}
 								now={now}
 								selected={row.root.id === search.thread}
+								tabbable={
+									row === (selectedIn(shown, search.thread) ?? shown[0])
+								}
 							/>
 						))}
 					</ul>
@@ -214,15 +218,21 @@ function RoomPicker({
 	)
 }
 
+const selectedIn = (rows: Array<ThreadRow>, root: string | undefined) =>
+	rows.find((row) => row.root.id === root)
+
 function ThreadRowItem({
 	row,
 	now,
 	selected,
+	tabbable,
 	showRoom = true,
 }: {
 	row: ThreadRow
 	now: number
 	selected: boolean
+	// The one row Tab reaches; the arrow keys move between the rest.
+	tabbable: boolean
 	showRoom?: boolean
 }) {
 	const quiet = !row.closedAt && isQuiet(row, now)
@@ -244,6 +254,9 @@ function ThreadRowItem({
 						to="."
 						search={withThread(row.root.id)}
 						aria-current={selected || undefined}
+						tabIndex={tabbable ? 0 : -1}
+						data-arrow-item
+						onKeyDown={arrowKeys('vertical')}
 						className="min-w-0 truncate text-sm font-semibold after:absolute after:inset-0"
 					>
 						{threadTitle(row.root)}
@@ -299,6 +312,8 @@ function CloseItButton({ root }: { root: string }) {
 		<button
 			type="button"
 			className="text-primary-700 relative z-10 shrink-0 font-semibold hover:underline"
+			// Tab leaves the list; Close thread is in the thread's address bar.
+			tabIndex={-1}
 			disabled={close.isPending}
 			data-testid="open-thread-close"
 			onClick={() => close.mutate(root)}
@@ -550,13 +565,14 @@ export function RoomThreadList({
 			bodyClassName="p-0"
 		>
 			{open.length ? (
-				<ul className="bg-card divide-y border-b">
+				<ul className="bg-card divide-y border-b" data-arrow-list>
 					{open.map((row) => (
 						<ThreadRowItem
 							key={row.root.id}
 							row={row}
 							now={now}
 							selected={row.root.id === selected}
+							tabbable={row === (selectedIn(open, selected) ?? open[0])}
 							showRoom={false}
 						/>
 					))}
