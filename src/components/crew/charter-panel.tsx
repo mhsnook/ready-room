@@ -181,7 +181,8 @@ const zoneOptions = timezones.map((zone) => (
 	</SelectItem>
 ))
 
-export function WeeklySettings() {
+// The admin's time zone, which the weekly brief and meeting keep time in.
+export function TimeZoneSetting() {
 	const { data: room } = useQuery(roomQuery())
 	const setTimezone = useSetTimezone()
 	const [draft, setDraft] = useState<string | null>(null)
@@ -224,7 +225,6 @@ export function WeeklySettings() {
 					Save
 				</Button>
 			)}
-			<BriefNow />
 		</form>
 	)
 }
@@ -281,7 +281,7 @@ export function OpenWorkCap() {
 
 // A brief outside the schedule, such as on a preview, which runs no crons.
 // It is a paid run, so it asks once per click.
-function BriefNow() {
+export function BriefNow() {
 	const request = useRequestBrief()
 	const firstOfficer = displayName('command-1')
 	return (

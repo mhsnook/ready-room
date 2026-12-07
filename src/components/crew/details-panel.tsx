@@ -12,7 +12,6 @@ import {
 	AccordionTrigger,
 } from '@/components/ui/accordion'
 import { useIsMobile } from '@/hooks/use-mobile'
-import { cn } from '@/lib/utils'
 import {
 	crew,
 	displayName,
@@ -35,10 +34,11 @@ import { CREW, roomDocuments, type DetailsRoom } from '@/lib/documents'
 import { dayLabel } from '@/lib/format'
 import { CharacterEditor } from './character-editor'
 import {
+	BriefNow,
 	CharterPanel,
 	OpenWorkCap,
 	ProjectRulesPanel,
-	WeeklySettings,
+	TimeZoneSetting,
 } from './charter-panel'
 import { CrewCharterSection } from './common-knowledge-panel'
 import { DocumentLink } from './document-link'
@@ -53,6 +53,7 @@ import { OverviewSection } from './overview-panel'
 import { dataReadersQuery } from '@/lib/project-data'
 import { hasActivity } from '../../../shared/project-data'
 import { ProjectDataForm } from '@/components/project-data-form'
+import { ProjectForm } from '@/components/project-form'
 import { PainterStyles } from './painter-styles'
 import { ParkedList } from './parked-list'
 import { AgentRituals } from './rituals-panel'
@@ -63,8 +64,6 @@ export type DetailsSection = {
 	key: string
 	title: string
 	content: ReactNode
-	// Takes the whole row on the settings page, as a grid or a chart does.
-	wide?: boolean
 }
 
 const roomTitle = (room: DetailsRoom, project: ProjectType | null) =>
@@ -77,8 +76,9 @@ const roomTitle = (room: DetailsRoom, project: ProjectType | null) =>
 // settings. The Ready Room: the Situation Report, the handbook, the focus,
 // the crew's charter and the standards. A project's room: the project, its
 // charter, and its activity when the activity queries fit its database.
-// A project's page on Settings also holds its database reader, which the
-// room's details leave to the Projects page.
+// A project's page on Settings edits the project in place, and holds its
+// database reader, both of which the room's details leave to the Projects
+// page.
 export function useDetailsSections(
 	room: DetailsRoom,
 	project: ProjectType | null = null,
@@ -99,7 +99,11 @@ export function useDetailsSections(
 				{
 					key: 'project',
 					title: project.name,
-					content: <ProjectFacts project={project} />,
+					content: page ? (
+						<ProjectForm project={project} />
+					) : (
+						<ProjectFacts project={project} />
+					),
 				},
 				{
 					key: 'focus',
@@ -122,7 +126,6 @@ export function useDetailsSections(
 				{
 					key: 'standards',
 					title: 'Fleet standards',
-					wide: true,
 					content: (
 						<Suspense fallback={loading}>
 							<ProjectStandardsPanel project={project} />
@@ -160,7 +163,6 @@ export function useDetailsSections(
 							{
 								key: 'overview',
 								title: 'Overview',
-								wide: true,
 								content: <OverviewSection project={project.key} />,
 							},
 						]
@@ -206,9 +208,17 @@ export function useDetailsSections(
 						content: <CrewCharterSection />,
 					},
 					{
+						key: 'timezone',
+						title: 'Time zone',
+						content: (
+							<Section title="Time zone">
+								<TimeZoneSetting />
+							</Section>
+						),
+					},
+					{
 						key: 'standards',
 						title: 'Fleet standards',
-						wide: true,
 						content: (
 							<Suspense fallback={loading}>
 								<StandardsPanel />
@@ -230,7 +240,7 @@ export function useDetailsSections(
 									title: 'Weekly meeting',
 									content: (
 										<Section title="Weekly meeting">
-											<WeeklySettings />
+											<BriefNow />
 											<OpenWorkCap />
 										</Section>
 									),
@@ -340,19 +350,17 @@ function FullDetailsLink({
 }
 
 // The details at full width, for the settings page: two newspaper columns
-// on a wide screen, so a long section does not leave a hole beside it, with
-// a grid or a chart across both.
+// on a wide screen, so a long section does not leave a hole beside it. Each
+// section keeps a reading width and clear space on its right, so a card in
+// one column never runs up against the next column's heading.
 export function DetailsPage({ sections }: { sections: Array<DetailsSection> }) {
 	return (
 		<div className="@container">
-			<div className="@4xl:columns-2 @4xl:gap-x-10">
+			<div className="@4xl:columns-2 @4xl:gap-x-8">
 				{sections.map((section) => (
 					<div
 						key={section.key}
-						className={cn(
-							'mb-8 min-w-0 break-inside-avoid',
-							section.wide && '@4xl:[column-span:all]'
-						)}
+						className="mb-8 max-w-2xl min-w-0 break-inside-avoid @4xl:pe-10"
 						data-testid="details-section"
 						data-key={section.key}
 					>

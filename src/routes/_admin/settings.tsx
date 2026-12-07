@@ -4,12 +4,16 @@ import { buttonVariants } from '@/components/ui/button'
 import { IconTip } from '@/components/ui/tooltip'
 import { cn } from '@/lib/utils'
 import { MobileSidebarButton } from '@/components/crew/crew-sidebar'
+import { useActiveInView } from '@/components/crew/settings-picker'
 
+// By room first, then one kind across every room.
 const tabs = [
-	{ key: 'memories', label: 'Memories' },
-	{ key: 'projects', label: 'Projects' },
 	{ key: 'general', label: 'General' },
+	{ key: 'projects', label: 'Projects' },
 	{ key: 'agents', label: 'Agents' },
+	{ key: 'memories', label: 'All memories' },
+	{ key: 'documents', label: 'All documents' },
+	{ key: 'rituals', label: 'All rituals' },
 ] as const
 
 export const Route = createFileRoute('/_admin/settings')({
@@ -22,13 +26,14 @@ const iconLink = cn(
 )
 
 function SettingsLayout() {
+	const tabRow = useActiveInView<HTMLElement>()
 	return (
 		<div className="w-full space-y-5 px-4 pt-6 pb-8 md:px-8">
 			<div className="flex items-center gap-3">
 				<MobileSidebarButton />
 				<h1 className="me-auto text-2xl font-semibold">Settings</h1>
 				<IconTip
-					label="Edit projects on the Projects page"
+					label="Add a project on the Projects page"
 					render={
 						<Link
 							to="/projects"
@@ -55,6 +60,7 @@ function SettingsLayout() {
 				</IconTip>
 			</div>
 			<nav
+				ref={tabRow}
 				aria-label="Settings"
 				className="-mx-4 flex gap-5 overflow-x-auto border-b px-4 md:-mx-8 md:px-8"
 			>

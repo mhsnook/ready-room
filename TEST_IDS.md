@@ -44,33 +44,33 @@ here.
 
 ## Settings at `/settings`
 
-| ID                                                                                   | What it marks                                                                                                    |
-| ------------------------------------------------------------------------------------ | ---------------------------------------------------------------------------------------------------------------- |
-| `settings-link`                                                                      | The gear in the sidebar footer                                                                                   |
-| `settings-tab` + `data-key=<memories\|projects\|general\|agents>`                    | One tab of Settings                                                                                              |
-| `settings-project` + `data-key=<project key>`, `settings-agent` + `data-key=<agent>` | One project, or one agent, to show on its tab                                                                    |
-| `settings-projects-link`                                                             | Link to the Projects page                                                                                        |
-| `settings-export-link`                                                               | Downloads everything as YAML                                                                                     |
-| `settings-kind` + `data-key=<kind>`                                                  | On Memories, what to show: `memory`, `todo`, `open-item`, `charter`, `document`, `character`, `ritual`, `parked` |
-| `settings-owner`                                                                     | Whose: an agent, a charter or a room                                                                             |
-| `settings-search`                                                                    | Search box                                                                                                       |
-| `settings-memory-kind` + `data-key`                                                  | Memory filter: `all`, `fact`, `style` or `playbook`                                                              |
-| `settings-list`                                                                      | The rows shown                                                                                                   |
-| `settings-entry` + `data-key=<id>`                                                   | One row: a memory, to-do, open item or charter entry                                                             |
-| `settings-select`                                                                    | A row's selection box                                                                                            |
-| `settings-select-all`                                                                | Selects every row shown, or none                                                                                 |
-| `settings-todo-done`                                                                 | Marks a to-do done, or not done                                                                                  |
-| `settings-bulk-bar`                                                                  | The bar of bulk actions, while rows are selected                                                                 |
-| `settings-move-to`                                                                   | Where to move the selected rows                                                                                  |
-| `settings-move-target` + `data-key=<agent or charter>`                               | One place to move them to                                                                                        |
-| `settings-move-kind`                                                                 | What a rule or crew entry becomes in an agent's charter: a principle or a lesson                                 |
-| `settings-move`                                                                      | Moves the selected rows                                                                                          |
-| `settings-delete`                                                                    | Deletes, closes or drops the selected rows, after a confirmation                                                 |
-| `settings-delete-dialog`                                                             | The confirmation                                                                                                 |
-| `settings-delete-confirm`                                                            | Confirms it                                                                                                      |
-| `settings-documents`                                                                 | The documents shown                                                                                              |
-| `settings-document` + `data-key=<id>`                                                | One document, which opens in the document dialog                                                                 |
-| `settings-character` + `data-key=<agent>`                                            | One agent's character                                                                                            |
+| ID                                                                                    | What it marks                                                                                  |
+| ------------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------- |
+| `settings-link`                                                                       | The gear in the sidebar footer                                                                 |
+| `settings-tab` + `data-key=<general\|projects\|agents\|memories\|documents\|rituals>` | One tab of Settings                                                                            |
+| `settings-project` + `data-key=<project key>`, `settings-agent` + `data-key=<agent>`  | One project, or one agent, to show on its tab                                                  |
+| `settings-projects-link`                                                              | Link to the Projects page                                                                      |
+| `settings-export-link`                                                                | Downloads everything as YAML                                                                   |
+| `settings-kind` + `data-key=<kind>`                                                   | On All memories, what to show: `memory`, `todo`, `open-item`, `charter`, `character`, `parked` |
+| `settings-owner`                                                                      | Whose: an agent, a charter, a project or a room                                                |
+| `settings-search`                                                                     | Search box                                                                                     |
+| `settings-memory-kind` + `data-key`                                                   | Memory filter: `all`, `fact`, `style` or `playbook`                                            |
+| `settings-list`                                                                       | The rows shown                                                                                 |
+| `settings-entry` + `data-key=<id>`                                                    | One row: a memory, to-do, open item or charter entry                                           |
+| `settings-select`                                                                     | A row's selection box                                                                          |
+| `settings-select-all`                                                                 | Selects every row shown, or none                                                               |
+| `settings-todo-done`                                                                  | Marks a to-do done, or not done                                                                |
+| `settings-bulk-bar`                                                                   | The bar of bulk actions, while rows are selected                                               |
+| `settings-move-to`                                                                    | Where to move the selected rows                                                                |
+| `settings-move-target` + `data-key=<agent or charter>`                                | One place to move them to                                                                      |
+| `settings-move-kind`                                                                  | What a rule or crew entry becomes in an agent's charter: a principle or a lesson               |
+| `settings-move`                                                                       | Moves the selected rows                                                                        |
+| `settings-delete`                                                                     | Deletes, closes or drops the selected rows, after a confirmation                               |
+| `settings-delete-dialog`                                                              | The confirmation                                                                               |
+| `settings-delete-confirm`                                                             | Confirms it                                                                                    |
+| `settings-documents`                                                                  | The documents shown, on All documents                                                          |
+| `settings-document` + `data-key=<id>`                                                 | One document, which opens in the document dialog                                               |
+| `settings-character` + `data-key=<agent>`                                             | One agent's character                                                                          |
 
 ## Rituals and parked items
 
@@ -215,7 +215,7 @@ In an agent's room's details (Rituals), a project's room's details (Parked), and
 | `crew-answer-liked` + `data-key=<message id>`, `crew-answer-unlike`                                                                                            | The note under the answer you liked, and its Take back                                                                                      |
 | `details-button`, `details-panel` + `data-key=<room\|crew\|project:<key>>`                                                                                     | The Details toggle in a room header, and its panel; `crew` is the Ready Room                                                                |
 | `details-full`                                                                                                                                                 | The button in the details' title bar that opens the same on Settings                                                                        |
-| `details-section` + `data-key=<documents\|charter\|weekly\|github\|painter-styles\|agent key\|project\|project-rules\|overview>`                               | One section of the details; on a phone, one fold of the accordion                                                                           |
+| `details-section` + `data-key=<documents\|charter\|weekly\|timezone\|github\|painter-styles\|agent key\|project\|project-rules\|overview\|reader>`             | One section of the details; on a phone, one fold of the accordion                                                                           |
 | `project-facts` + `data-key=<project key>`, `project-facts-edit`                                                                                               | A project's fields in its room's details, and the link to the Projects page                                                                 |
 | `details-section` + `data-key=focus`                                                                                                                           | The focus section of the Ready Room's or a project's room's details                                                                         |
 | `focus-panel`, `focus-card` + `data-key=<project key>`, `data-state=<active\|parked>`                                                                          | The focus in the details, and one project's card                                                                                            |
@@ -290,4 +290,4 @@ In an agent's room's details (Rituals), a project's room's details (Parked), and
 | `project-rules` + `data-key=<project key>`, `project-rules-over`                                                                                               | A project's charter in its room's details, and the note that its rules run past what a briefing carries                                     |
 | `project-rules-add`, `project-rules-add-input`, `project-rules-add-button` + `data-key=Add a rule`                                                             | The box that writes a project's rule; each rule is a `charter-entry`                                                                        |
 | `open-work-cap`, `open-work-cap-save`                                                                                                                          | The cap on open milestones and epics in Janeway's weekly settings, and its Save                                                             |
-| `brief-timezone`                                                                                                                                               | The time zone of the Sunday brief                                                                                                           |
+| `brief-timezone`                                                                                                                                               | The admin's time zone, which the Sunday brief keeps, in the Ready Room's details                                                            |

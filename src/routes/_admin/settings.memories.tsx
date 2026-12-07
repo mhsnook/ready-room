@@ -1,25 +1,12 @@
 import type { ReactNode } from 'react'
 import { createFileRoute, Link, useNavigate } from '@tanstack/react-router'
 import { useQuery, useSuspenseQuery } from '@tanstack/react-query'
-import { FileText } from 'lucide-react'
-import { Input } from '@/components/ui/input'
-import {
-	Select,
-	SelectContent,
-	SelectItem,
-	SelectTrigger,
-	SelectValue,
-} from '@/components/ui/select'
 import { cn } from '@/lib/utils'
 import {
 	crew,
 	crewKeys,
 	displayName,
-	documentRoomName,
 	projectPlace,
-	READY_ROOM,
-	roomKeys,
-	roomNames,
 	type CrewKey,
 	type MemoryType,
 } from '../../../shared/crew'
@@ -28,17 +15,18 @@ import {
 	CREW_CHARTER,
 	type KeptType,
 } from '../../../shared/kept'
-import { documentsQuery, workspaceQuery } from '@/lib/crew'
-import { documentStatus } from '@/lib/documents'
+import { workspaceQuery } from '@/lib/crew'
 import { keptQuery } from '@/lib/kept'
 import { projectsQuery } from '@/lib/projects'
 import { AgentAvatar } from '@/components/crew/crew-parts'
-import { PickerRow } from '@/components/crew/settings-picker'
+import {
+	OwnerFilter,
+	PickerRow,
+	SearchFilter,
+} from '@/components/crew/settings-picker'
 import { CharacterEditor } from '@/components/crew/character-editor'
-import { DocumentLink } from '@/components/crew/document-link'
-import { parkedQuery, ritualsQuery } from '@/lib/rituals'
+import { parkedQuery } from '@/lib/rituals'
 import { ParkedList } from '@/components/crew/parked-list'
-import { RitualList } from '@/components/crew/rituals-panel'
 import {
 	KeptList,
 	type KeptRow,
@@ -50,9 +38,7 @@ const kinds = [
 	{ key: 'todo', label: 'To-dos' },
 	{ key: 'open-item', label: 'Open items' },
 	{ key: 'charter', label: 'Charters' },
-	{ key: 'document', label: 'Documents' },
 	{ key: 'character', label: 'Characters' },
-	{ key: 'ritual', label: 'Rituals' },
 	{ key: 'parked', label: 'Parked' },
 ] as const
 type Kind = (typeof kinds)[number]['key']
@@ -88,7 +74,6 @@ export const Route = createFileRoute('/_admin/settings/memories')({
 		Promise.all([
 			context.queryClient.ensureQueryData(keptQuery()),
 			context.queryClient.ensureQueryData(projectsQuery()),
-			context.queryClient.ensureQueryData(ritualsQuery()),
 			context.queryClient.ensureQueryData(parkedQuery()),
 		]),
 	component: MemoriesTab,
@@ -139,40 +124,13 @@ function MemoriesTab() {
 				))}
 			</PickerRow>
 			<div className="flex flex-wrap gap-2">
-				<Select
-					value={search.owner ?? ''}
-					onValueChange={(value) =>
-						setSearch({ owner: (value as string) || undefined })
-					}
-					items={owners}
-				>
-					<SelectTrigger
-						className="h-9 w-full border sm:w-56"
-						aria-label="Whose"
-						data-testid="settings-owner"
-					>
-						<SelectValue />
-					</SelectTrigger>
-					<SelectContent>
-						{owners.map((owner) => (
-							<SelectItem key={owner.value} value={owner.value}>
-								{owner.label}
-							</SelectItem>
-						))}
-					</SelectContent>
-				</Select>
-				{kind !== 'character' && kind !== 'ritual' && kind !== 'parked' && (
-					<Input
-						type="search"
-						value={search.q ?? ''}
-						onChange={(event) =>
-							setSearch({ q: event.target.value || undefined })
-						}
-						placeholder="Search"
-						aria-label="Search"
-						className="h-9 min-w-40 flex-1"
-						data-testid="settings-search"
-					/>
+				<OwnerFilter
+					value={search.owner}
+					options={owners}
+					onChange={(owner) => setSearch({ owner })}
+				/>
+				{kind !== 'character' && kind !== 'parked' && (
+					<SearchFilter value={search.q} onChange={(q) => setSearch({ q })} />
 				)}
 			</div>
 			{kind === 'memory' && (
@@ -196,12 +154,8 @@ function MemoriesTab() {
 				</div>
 			)}
 			<div>
-				{kind === 'document' ? (
-					<DocumentList owner={search.owner} q={search.q} />
-				) : kind === 'character' ? (
+				{kind === 'character' ? (
 					<CharacterList owner={search.owner} />
-				) : kind === 'ritual' ? (
-					<SettingsRituals owner={search.owner} />
 				) : kind === 'parked' ? (
 					<ParkedList key={search.owner} project={search.owner} />
 				) : (
@@ -256,13 +210,6 @@ function ownersFor(kind: Kind, projects: Projects): Array<MoveTarget> {
 				value: project.key,
 				label: project.name,
 			})),
-		]
-	}
-	if (kind === 'document') {
-		return [
-			{ value: '', label: 'Every room' },
-			...roomKeys.map((room) => ({ value: room, label: roomNames[room] })),
-			{ value: READY_ROOM, label: documentRoomName(READY_ROOM) },
 		]
 	}
 	return [all, ...agentOptions(displayName)]
@@ -357,53 +304,6 @@ function filtered(rows: Array<KeptRow>, search: SettingsSearch) {
 					: row.memoryKind === search.memory)) &&
 			(!q ||
 				`${row.text} ${row.ownerName} ${row.label}`.toLowerCase().includes(q))
-	)
-}
-
-function DocumentList({ owner, q }: { owner?: string; q?: string }) {
-	const { data: documents } = useSuspenseQuery(documentsQuery())
-	const shown = documents.filter(
-		(doc) =>
-			(!owner || doc.room === owner) &&
-			(!q || doc.name.toLowerCase().includes(q.toLowerCase()))
-	)
-	if (!shown.length) {
-		return (
-			<p className="text-muted-foreground text-sm">
-				{owner || q ? 'Nothing matches.' : 'No documents yet.'}
-			</p>
-		)
-	}
-	return (
-		<ul className="space-y-2" data-testid="settings-documents">
-			{shown.map((doc) => (
-				<li key={doc.id}>
-					<DocumentLink
-						doc={doc.id}
-						className="bg-card flex items-start gap-3 rounded border p-3 hover:bg-neutral-50"
-						data-testid="settings-document"
-						data-key={doc.id}
-					>
-						<FileText className="text-muted-foreground mt-0.5 size-4 shrink-0" />
-						<span className="min-w-0 text-sm">
-							<span className="font-semibold">{doc.name}</span>
-							<span className="text-muted-foreground block text-xs">
-								{documentRoomName(doc.room)} · {documentStatus(doc)}
-							</span>
-						</span>
-					</DocumentLink>
-				</li>
-			))}
-		</ul>
-	)
-}
-
-function SettingsRituals({ owner }: { owner?: string }) {
-	const { data: rituals } = useSuspenseQuery(ritualsQuery())
-	return (
-		<RitualList
-			rituals={rituals.filter((ritual) => !owner || ritual.agent === owner)}
-		/>
 	)
 }
 

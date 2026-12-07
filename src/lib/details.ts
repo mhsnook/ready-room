@@ -43,6 +43,7 @@ export const detailsLoader = (
 			ensure(focusQuery()),
 			ensure(handbookQuery()),
 			ensure(commonKnowledgeQuery()),
+			ensure(roomQuery()),
 		])
 	}
 	return Promise.all([
