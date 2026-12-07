@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react'
 import { useQuery } from '@tanstack/react-query'
 import { openingLines } from '../../shared/blocks'
+import { plural } from '../../shared/standards'
 import {
 	crew,
 	isCrewKey,
@@ -33,6 +34,8 @@ export type ThreadRow = {
 	| { kind: 'thread'; thread: ThreadType }
 	| { kind: 'side-thread'; helper: CrewKey }
 )
+
+export type RoomThreadRow = Extract<ThreadRow, { kind: 'thread' }>
 
 export const threadTitle = (root: CrewMessageType) =>
 	openingLines(root.body, 80) || 'Images'
@@ -68,7 +71,7 @@ export const threadsInRoom = (
 	myAuthor: string
 ) =>
 	threadRows(data, myAuthor).filter(
-		(row) => row.room === room && row.kind === 'thread'
+		(row): row is RoomThreadRow => row.room === room && row.kind === 'thread'
 	)
 
 function toRow(
@@ -105,7 +108,7 @@ function written(root: CrewMessageType, replies: Array<CrewMessageType>) {
 	return { replyCount: said.length, lastAt: (said.at(-1) ?? root).at }
 }
 
-export const DAY = 86_400_000
+const DAY = 86_400_000
 
 // A thread nobody has written in for this many days is quiet, and Open
 // threads offers to close it.
@@ -161,15 +164,22 @@ export const matchesFilter = (
 			? isQuiet(row, now)
 			: true
 
-// What a filter lists: open threads, and under Waiting on you also a closed
-// thread whose card still waits, as the sidebar's amber dot counts it.
+// Open, or closed with a card that still waits on the admin, which the
+// sidebar's amber dot still counts.
+export const stillOpen = (row: ThreadRow) => !row.closedAt || row.waiting > 0
+
+// What a filter lists: open threads, and under Waiting on you also those
+// still open for a card.
 export const listedUnder = (
 	row: ThreadRow,
 	filter: ThreadFilter | undefined,
 	now: number
 ) =>
-	(!row.closedAt || (filter === 'waiting' && row.waiting > 0)) &&
+	(filter === 'waiting' ? stillOpen(row) : !row.closedAt) &&
 	matchesFilter(row, filter, now)
+
+export const cardsWaitingText = (count: number) =>
+	plural(count, 'card waiting', 'cards waiting')
 
 // Every room's threads, from the one list the live socket keeps current.
 export function useThreadRows(myAuthor: string) {

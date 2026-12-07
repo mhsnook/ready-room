@@ -2,14 +2,14 @@ import { Fragment, useEffect, useRef, type ReactNode } from 'react'
 import { Link } from '@tanstack/react-router'
 import { Plus, X } from 'lucide-react'
 import { cn } from '@/lib/utils'
-import { arrowKeys, choosingByKeyboard } from '@/lib/keyboard'
+import { Toolbar, ToolbarLink } from '@/components/ui/toolbar'
 import {
 	Tooltip,
 	TooltipContent,
 	TooltipTrigger,
 } from '@/components/ui/tooltip'
 import { chromeIconButton, MobileSidebarButton } from './crew-sidebar'
-import { WaitingDot } from './crew-parts'
+import { Dot } from './crew-parts'
 
 type SearchUpdate = (prev: Record<string, unknown>) => Record<string, unknown>
 
@@ -44,10 +44,7 @@ export function TabStrip({
 			data-testid="tab-strip"
 		>
 			<MobileSidebarButton className="hover:bg-chrome-active hover:text-chrome-foreground ms-1 mb-1 size-8 shrink-0" />
-			<div
-				className="flex min-w-0 [scrollbar-width:none] items-end overflow-x-auto px-2 md:ps-3"
-				data-arrow-list
-			>
+			<Toolbar className="flex min-w-0 [scrollbar-width:none] items-end overflow-x-auto px-2 md:ps-3">
 				{tabs.map((tab, index) => {
 					const before = tabs[index - 1]
 					return (
@@ -65,7 +62,7 @@ export function TabStrip({
 						</Fragment>
 					)
 				})}
-			</div>
+			</Toolbar>
 			{newTab && (
 				<Tooltip>
 					<TooltipTrigger
@@ -93,18 +90,9 @@ export function TabStrip({
 
 function Tab({ tab }: { tab: TabItem }) {
 	const ref = useRef<HTMLDivElement>(null)
-	const link = useRef<HTMLAnchorElement>(null)
 	useEffect(() => {
-		if (!tab.selected) return
-		ref.current?.scrollIntoView({ block: 'nearest', inline: 'nearest' })
-		// A thread chosen from the keyboard by a link that is now hidden, as one
-		// in General's timeline is, leaves the cursor on its tab, not nowhere.
-		const active = document.activeElement
-		if (
-			choosingByKeyboard() &&
-			(!active || active === document.body || !active.checkVisibility())
-		) {
-			link.current?.focus()
+		if (tab.selected) {
+			ref.current?.scrollIntoView({ block: 'nearest', inline: 'nearest' })
 		}
 	}, [tab.selected])
 	return (
@@ -123,29 +111,20 @@ function Tab({ tab }: { tab: TabItem }) {
 			<span className="flex size-4 shrink-0 items-center justify-center [&_svg]:size-3.5">
 				{tab.favicon}
 			</span>
-			<Link
-				ref={link}
-				to="."
-				search={tab.search}
+			<ToolbarLink
+				render={<Link to="." search={tab.search} />}
 				title={tab.title}
 				aria-current={tab.selected ? 'page' : undefined}
-				tabIndex={tab.selected ? 0 : -1}
-				data-arrow-item
-				onKeyDown={arrowKeys('horizontal')}
 				className="focus-visible:after:ring-ring min-w-0 flex-1 truncate outline-none after:absolute after:inset-0 after:rounded-t-lg focus-visible:after:ring-2"
 			>
 				{tab.title}
-			</Link>
+			</ToolbarLink>
 			{tab.dot && !tab.selected && (
-				<span data-testid="tab-dot" data-key={tab.dot} className="flex">
-					{tab.dot === 'waiting' ? (
-						<WaitingDot title="Waiting on you" testId="tab-waiting" />
-					) : (
-						<span className="bg-chrome-accent size-2 shrink-0 rounded-full">
-							<span className="sr-only">Something new</span>
-						</span>
-					)}
-				</span>
+				<Dot
+					kind={tab.dot}
+					title={tab.dot === 'waiting' ? 'Waiting on you' : 'Something new'}
+					testId="tab-dot"
+				/>
 			)}
 			{tab.onDismiss && (
 				<button

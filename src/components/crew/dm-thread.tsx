@@ -1,6 +1,6 @@
 import { useState } from 'react'
 import { Link, useNavigate, useRouter } from '@tanstack/react-router'
-import { useQuery, useSuspenseQuery } from '@tanstack/react-query'
+import { useQuery } from '@tanstack/react-query'
 import { MessageSquare, MessageSquarePlus, MessagesSquare } from 'lucide-react'
 import { ComposeBar } from '@/components/ui/compose-bar'
 import { MessageScroller } from '@/components/ui/message-scroller'
@@ -15,23 +15,28 @@ import {
 import {
 	activeCrew,
 	displayName,
+	roomOfPlace,
 	threadPlace,
 	type CrewKey,
 	type CrewMessageType,
 	type RoomKey,
+	type ThreadType,
 } from '../../../shared/crew'
 import {
 	isWorkingIn,
 	useThreadSeen,
 	roomQuery,
 	threadConversation,
-	threadsQuery,
 	usePostInThread,
 	useStartThread,
 } from '@/lib/crew'
 import { newThreadDraft } from '@/lib/drafts'
 import { withThread } from '@/lib/room-tabs'
-import type { ThreadRow } from '@/lib/open-threads'
+import {
+	cardsWaitingText,
+	type RoomThreadRow,
+	type ThreadRow,
+} from '@/lib/open-threads'
 import { plural } from '../../../shared/standards'
 import { WorkingMarker } from './crew-parts'
 import { LiveRuns, useRunParts } from './run-steps'
@@ -41,9 +46,6 @@ import { AddressBar } from './address-bar'
 import { useComposer } from './composer'
 
 const repliesText = (count: number) => plural(count, 'reply', 'replies')
-
-const cardsWaitingText = (count: number) =>
-	plural(count, 'card waiting', 'cards waiting')
 
 // Opens a thread beside its room, by the URL, so a thread has an address
 // and the back button closes it.
@@ -56,6 +58,24 @@ export function useOpenThread() {
 			search: withThread(root),
 			replace,
 		})
+}
+
+// Opens a thread once it has started, unless the admin has gone to another
+// room or tab while it started.
+function useOpenWhenStarted() {
+	const router = useRouter()
+	const open = useOpenThread()
+	const here = () => {
+		const { pathname, search } = router.state.location
+		return `${pathname}#${(search as { thread?: string }).thread ?? ''}`
+	}
+	return (started: Promise<ThreadType>, replace = false) => {
+		const from = here()
+		return started.then((thread) => {
+			if (here() !== from) return
+			open(roomOfPlace(thread.place) ?? thread.agent, thread.root.id, replace)
+		})
+	}
 }
 
 // Under a thread's first message in the room's timeline.
@@ -95,7 +115,7 @@ export function StartThreadButton({
 	message: CrewMessageType
 }) {
 	const start = useStartThread()
-	const open = useOpenThread()
+	const openWhenStarted = useOpenWhenStarted()
 	return (
 		<button
 			type="button"
@@ -106,17 +126,14 @@ export function StartThreadButton({
 			onClick={() =>
 				// The message gets the thread's footer in place of this button,
 				// which unmounts it before a mutate callback would run.
-				void start
-					.mutateAsync({
+				void openWhenStarted(
+					start.mutateAsync({
 						room,
 						start: { from: 'message', messageId: message.id },
 						body: '',
 						images: [],
 					})
-					.then(
-						(thread) => open(room, thread.root.id),
-						(error: Error) => toastError(error.message)
-					)
+				).catch((error: Error) => toastError(error.message))
 			}
 		>
 			<MessageSquare className="size-3" /> Start a thread
@@ -128,19 +145,16 @@ export function StartThreadButton({
 // agent's room, linked back to the message.
 export function TakeToThreadMenu({ message }: { message: CrewMessageType }) {
 	const start = useStartThread()
-	const open = useOpenThread()
+	const openWhenStarted = useOpenWhenStarted()
 	const take = (room: CrewKey) =>
-		void start
-			.mutateAsync({
+		void openWhenStarted(
+			start.mutateAsync({
 				room,
 				start: { from: 'project', messageId: message.id },
 				body: '',
 				images: [],
 			})
-			.then(
-				(thread) => open(thread.agent, thread.root.id),
-				(error: Error) => toastError(error.message)
-			)
+		).catch((error: Error) => toastError(error.message))
 	return (
 		<DropdownMenu>
 			<DropdownMenuTrigger
@@ -171,37 +185,26 @@ export function TakeToThreadMenu({ message }: { message: CrewMessageType }) {
 // A thread's messages and its compose bar. While it is open, the thread
 // counts as read.
 export function ThreadBody({
-	room,
-	root,
+	row,
 	myAuthor,
 }: {
-	room: RoomKey
-	root: string
+	row: RoomThreadRow
 	myAuthor: string
 }) {
-	const { data } = useSuspenseQuery(threadsQuery())
-	const thread = data.threads.find((one) => one.root.id === root)
-	const replies = data.replies[root] ?? []
-	const [newSince] = useState(thread?.seenAt ?? null)
-	useThreadSeen(root, replies.length)
-	if (!thread) {
-		return (
-			<p className="text-muted-foreground p-4 text-sm">
-				This thread is not in {displayName(room)}&apos;s room.
-			</p>
-		)
-	}
+	const root = row.root.id
+	const [newSince] = useState(row.thread.seenAt)
+	useThreadSeen(root, row.replies.length)
 	return (
 		<>
 			<ThreadScroll
-				agent={room}
-				messages={[thread.root, ...replies]}
+				agent={row.owner}
+				messages={[row.root, ...row.replies]}
 				shown={threadConversation(root)}
 				myAuthor={myAuthor}
 				newSince={newSince}
 				root={root}
 			/>
-			{thread.closedAt ? (
+			{row.closedAt ? (
 				<p
 					className="text-muted-foreground border-t px-4 py-3 text-center text-sm"
 					data-testid="crew-dm-thread-closed"
@@ -209,7 +212,7 @@ export function ThreadBody({
 					This thread is closed.
 				</p>
 			) : (
-				<ThreadCompose room={room} root={root} myAuthor={myAuthor} />
+				<ThreadCompose agent={row.owner} root={root} myAuthor={myAuthor} />
 			)}
 		</>
 	)
@@ -256,27 +259,24 @@ export function ThreadScroll({
 }
 
 function ThreadCompose({
-	room,
+	agent,
 	root,
 	myAuthor,
 }: {
-	room: RoomKey
+	agent: CrewKey
 	root: string
 	myAuthor: string
 }) {
 	const post = usePostInThread(root, myAuthor)
-	const composer = useComposer(threadPlace(root))
-	const send = (body: string) => {
-		const { images, onError } = composer.take(body)
-		void post.mutateAsync({ body, images }).catch(onError)
-	}
+	const composer = useComposer(threadPlace(root), (body, images) =>
+		post.mutateAsync({ body, images })
+	)
 	return (
 		<div className="mx-auto w-full max-w-3xl px-4 pt-2 pb-4 md:px-7">
 			<ComposeBar
 				{...composer.barProps}
-				onSend={send}
 				focusWhen
-				placeholder={`Reply in this thread with ${displayName(room)}`}
+				placeholder={`Reply in this thread with ${displayName(agent)}`}
 				inputTestId="thread-compose-input"
 				sendTestId="thread-compose-send"
 			/>
@@ -285,26 +285,16 @@ function ThreadCompose({
 }
 
 // The tab + opens. Its first message starts a thread with the room's agent.
-export function NewThreadPane({
-	room,
-	onStarted,
-}: {
-	room: RoomKey
-	onStarted: (root: string) => void
-}) {
+export function NewThreadPane({ room }: { room: RoomKey }) {
 	const start = useStartThread()
-	const router = useRouter()
-	const composer = useComposer(newThreadDraft(room))
-	const send = (body: string) => {
-		const { images, onError } = composer.take(body)
-		const sentFrom = router.state.location.href
-		void start
-			.mutateAsync({ room, start: { from: 'compose' }, body, images })
-			.then((thread) => {
-				// The admin may have gone elsewhere while it started.
-				if (router.state.location.href === sentFrom) onStarted(thread.root.id)
-			}, onError)
-	}
+	const openWhenStarted = useOpenWhenStarted()
+	const composer = useComposer(newThreadDraft(room), (body, images) =>
+		openWhenStarted(
+			start.mutateAsync({ room, start: { from: 'compose' }, body, images }),
+			// Back then skips the empty tab.
+			true
+		)
+	)
 	return (
 		<>
 			<AddressBar
@@ -324,7 +314,6 @@ export function NewThreadPane({
 			<div className="mx-auto w-full max-w-3xl px-4 pt-2 pb-4 md:px-7">
 				<ComposeBar
 					{...composer.barProps}
-					onSend={send}
 					busy={composer.barProps.busy || start.isPending}
 					focusWhen
 					placeholder={`Start a thread with ${displayName(room)}`}

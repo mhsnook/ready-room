@@ -45,12 +45,7 @@ import { projectsQuery } from '@/lib/projects'
 import { threadCounts, useThreadRows } from '@/lib/open-threads'
 import { plural } from '../../../shared/standards'
 import { focusQuery } from '@/lib/focus'
-import {
-	AdminAvatar,
-	AgentAvatar,
-	ProjectAvatar,
-	WaitingDot,
-} from './crew-parts'
+import { AdminAvatar, AgentAvatar, ProjectAvatar, Dot } from './crew-parts'
 
 // A blue count is of things with something new: a room's own timeline is
 // one, and each open thread in it another. A timeline the admin has never
@@ -409,7 +404,7 @@ function SidebarItem({
 	return (
 		<li>
 			<Link
-				{...sidebarLink(target)}
+				{...placeLink(target)}
 				onClick={onNavigate}
 				data-testid="crew-sidebar-item"
 				data-key={target}
@@ -431,7 +426,8 @@ function SidebarItem({
 					</span>
 				)}
 				{cards > 0 && (
-					<WaitingDot
+					<Dot
+						kind="waiting"
 						title={`${plural(cards, 'card waits', 'cards wait')} on you`}
 						testId="crew-sidebar-cards"
 					/>
@@ -482,7 +478,8 @@ export function CountPills({
 const countPill =
 	'grid h-[18px] min-w-[18px] shrink-0 place-items-center rounded-full px-1 text-[11px] leading-none font-semibold'
 
-const sidebarLink = (target: RoomKey | SharedPlaceType) => {
+// The link props for a room, by its key or its place.
+export const placeLink = (target: RoomKey | SharedPlaceType) => {
 	if (target === READY_ROOM) return { to: '/' as const }
 	const project = projectOfPlace(target)
 	return project && isSharedPlace(target)

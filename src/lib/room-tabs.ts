@@ -1,4 +1,4 @@
-import { browserRecord, keptSince } from './browser-record'
+import { browserRecord } from './browser-record'
 import type { ThreadRow } from './open-threads'
 
 // The tab of a new thread, before its first message makes it one.
@@ -14,28 +14,20 @@ export const withThread =
 // For each thread whose tab the admin took off the strip, by its first
 // message: its latest activity then, by the server's clock, so a later
 // message brings the tab back. Which tabs show is this browser's alone.
-const useHiddenTabs = browserRecord<string>('ready-room-hidden-tabs')
+const hiddenTabs = browserRecord<string>(
+	'ready-room-hidden-tabs',
+	(lastAt) => lastAt
+)
 
-export function hideTab(row: ThreadRow) {
-	const since = keptSince()
-	useHiddenTabs.setState(
-		(hidden) => ({
-			...Object.fromEntries(
-				Object.entries(hidden).filter(([, lastAt]) => lastAt > since)
-			),
-			[row.root.id]: row.lastAt,
-		}),
-		true
-	)
-}
+export const hideTab = (row: ThreadRow) =>
+	hiddenTabs.set(row.root.id, row.lastAt)
 
 export function showTab(root: string) {
-	if (!(root in useHiddenTabs.getState())) return
-	useHiddenTabs.setState(({ [root]: _, ...rest }) => rest, true)
+	if (root in hiddenTabs.use.getState()) hiddenTabs.set(root, undefined)
 }
 
 export const useTabRows = (rows: Array<ThreadRow>, selected: string | null) =>
-	tabRows(rows, useHiddenTabs(), selected)
+	tabRows(rows, hiddenTabs.use(), selected)
 
 // A room's open threads in the order they started, as tabs. A tab taken off
 // the strip comes back when someone writes in its thread, and the selected

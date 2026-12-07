@@ -1,15 +1,13 @@
 import { useQuery } from '@tanstack/react-query'
-import { plural } from '../../../shared/standards'
 import { documentsQuery } from '@/lib/crew'
-import type { ThreadRow } from '@/lib/open-threads'
+import { cardsWaitingText, type ThreadRow } from '@/lib/open-threads'
+import { documentIds } from '@/lib/refs'
 import { SidePanel } from './side-panel'
 import { DocumentList } from './details-panel'
-import { ProjectChip, useOpenedLine } from './open-threads'
+import { ProjectChip } from './crew-parts'
+import { useOpenedLine } from './open-threads'
 import { Section } from './workspace-parts'
 
-const DOCUMENT_LINK = /\]\(doc:(\d+)\)/g
-
-// A thread's own sidebar, beside it as a room's details are beside General.
 export function ThreadDetailsPanel({
 	row,
 	onClose,
@@ -19,9 +17,7 @@ export function ThreadDetailsPanel({
 }) {
 	const opened = useOpenedLine(row)
 	const linked = new Set(
-		[row.root, ...row.replies].flatMap((message) =>
-			[...message.body.matchAll(DOCUMENT_LINK)].map(([, id]) => Number(id))
-		)
+		[row.root, ...row.replies].flatMap((message) => documentIds(message.body))
 	)
 	const { data: documents = [] } = useQuery({
 		...documentsQuery(),
@@ -47,9 +43,7 @@ export function ThreadDetailsPanel({
 								<ProjectChip project={row.project} />
 							</div>
 						)}
-						{row.waiting > 0 && (
-							<p>{plural(row.waiting, 'card waits', 'cards wait')} on you</p>
-						)}
+						{row.waiting > 0 && <p>{cardsWaitingText(row.waiting)}</p>}
 					</div>
 				</Section>
 				<DocumentList

@@ -17,17 +17,14 @@ export function RoomThreadCompose({
 	focusWhen: boolean
 }) {
 	const post = usePostToThread(room, myAuthor)
-	const composer = useComposer(placeOf(room))
-	const send = (body: string) => {
-		const { images, onError } = composer.take(body)
-		void post.mutateAsync({ body, images }).catch(onError)
-	}
+	const composer = useComposer(placeOf(room), (body, images) =>
+		post.mutateAsync({ body, images })
+	)
 	return (
 		<div className="mx-auto w-full max-w-3xl space-y-2 px-4 pt-2 pb-4 md:px-7">
 			{room === COACH && !composer.draft.trim() && <StartMeeting />}
 			<ComposeBar
 				{...composer.barProps}
-				onSend={send}
 				focusWhen={focusWhen}
 				placeholder={`Message ${displayName(room)}`}
 				inputTestId="room-compose-input"

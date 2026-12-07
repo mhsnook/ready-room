@@ -1,32 +1,22 @@
-import { browserRecord, keptSince } from './browser-record'
-
-type Draft = { text: string; at: string }
+import { browserRecord } from './browser-record'
 
 // What the admin has typed and not sent, by where it would go: a room's
 // place, a thread's place, or a new thread's tab. Kept in this browser only.
-const useDrafts = browserRecord<Draft>('ready-room-drafts')
+const drafts = browserRecord<{ text: string; at: string }>(
+	'ready-room-drafts',
+	(draft) => draft.at
+)
 
 export const newThreadDraft = (room: string) => `new-thread:${room}`
 
 export function useDraft(key: string) {
-	const draft = useDrafts((drafts) => drafts[key]?.text ?? '')
-	const setDraft = (update: string | ((draft: string) => string)) =>
-		useDrafts.setState(
-			(drafts) => {
-				const since = keptSince()
-				const kept = Object.fromEntries(
-					Object.entries(drafts).filter(
-						([other, { at }]) => other !== key && at > since
-					)
-				)
-				const text =
-					typeof update === 'string' ? update : update(drafts[key]?.text ?? '')
-				return text
-					? { ...kept, [key]: { text, at: new Date().toISOString() } }
-					: kept
-			},
-			// Replaced whole, so an emptied or stale draft leaves no key behind.
-			true
-		)
+	const draft = drafts.use((record) => record[key]?.text ?? '')
+	const setDraft = (update: string | ((draft: string) => string)) => {
+		const text =
+			typeof update === 'string'
+				? update
+				: update(drafts.use.getState()[key]?.text ?? '')
+		drafts.set(key, text ? { text, at: new Date().toISOString() } : undefined)
+	}
 	return [draft, setDraft] as const
 }

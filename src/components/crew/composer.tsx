@@ -1,29 +1,34 @@
 import { toastError } from '@/components/ui/sonner'
+import type { DraftImage } from '@/lib/crew'
 import { useDraft } from '@/lib/drafts'
 import { VoiceControls } from './voice-controls'
 import { AttachImageButton, DraftImageStrip, useDraftImages } from './images'
 
-// A compose bar's draft, kept per `draftKey`, and its images. `take` clears
-// the box at once and gives back what to send; a refused message comes back
-// into the box through `onError`, unless the admin has started the next one.
-// Pass `onError` to a promise's catch, not to `mutate`: mutate's callbacks
-// do not run once the bar has unmounted, as it does when the admin switches
-// tabs mid-send, and the draft is kept outside the bar for that case.
-export function useComposer(draftKey: string) {
+// A compose bar's draft, kept per `draftKey`, and its images. Sending clears
+// the box at once and hands the text and images to `post`; if it rejects,
+// the text comes back into the box with the error, unless the admin has
+// started the next one. The draft outlives the bar, so that still works
+// after the admin switches tabs mid-send; the images go with the bar.
+// `post` returns a promise rather than taking mutate's callbacks, which do
+// not run once the bar has unmounted.
+export function useComposer(
+	draftKey: string,
+	post: (body: string, images: Array<DraftImage>) => Promise<unknown>
+) {
 	const [draft, setDraft] = useDraft(draftKey)
 	const draftImages = useDraftImages()
-	const take = (body: string) => {
+	const onSend = (body: string) => {
 		const images = draftImages.take()
 		setDraft('')
-		const onError = (error: Error) => {
+		void post(body, images).catch((error: Error) => {
 			toastError(error.message)
 			setDraft((current) => current || body)
 			draftImages.restore(images)
-		}
-		return { images, onError }
+		})
 	}
 	const barProps = {
 		value: draft,
+		onSend,
 		onValueChange: setDraft,
 		...draftImages.formProps,
 		busy: draftImages.adding > 0,
@@ -41,5 +46,5 @@ export function useComposer(draftKey: string) {
 			</>
 		),
 	}
-	return { draft, take, barProps }
+	return { draft, barProps }
 }

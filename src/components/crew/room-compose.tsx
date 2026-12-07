@@ -34,20 +34,17 @@ export function RoomCompose({
 	// The admin's own choice from the chip, which CLEF learns from.
 	const [override, setOverride] = useState<RoutingType | null>(null)
 	const post = usePostToRoom(place, myAuthor)
-	const composer = useComposer(place)
+	const composer = useComposer(place, (body, images) => {
+		const chosen = override && !locked ? override : null
+		setOverride(null)
+		return post.mutateAsync({ body, images, routing: chosen })
+	})
 
 	const text = composer.draft.trim()
 	const rule = text ? fixedRouting(text) : null
 	// "..." always stacks; the chip cannot change that.
 	const locked = rule?.kind === 'stack'
 	const routing = locked ? rule : (override ?? rule)
-
-	const send = (body: string) => {
-		const chosen = override && !locked ? override : null
-		const { images, onError } = composer.take(body)
-		setOverride(null)
-		void post.mutateAsync({ body, images, routing: chosen }).catch(onError)
-	}
 
 	return (
 		<div className="mx-auto w-full max-w-3xl space-y-1.5 px-4 pt-2 pb-4 md:px-7">
@@ -94,7 +91,6 @@ export function RoomCompose({
 					composer.barProps.onValueChange(value)
 					if (!value.trim()) setOverride(null)
 				}}
-				onSend={send}
 				focusWhen
 				placeholder="Message the crew, or @ someone"
 				inputTestId="crew-compose-input"

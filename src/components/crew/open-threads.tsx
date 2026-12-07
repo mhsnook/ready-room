@@ -26,7 +26,6 @@ import {
 import {
 	crew,
 	displayName,
-	projectOfPlace,
 	type ThreadType,
 	type RoomKey,
 } from '../../../shared/crew'
@@ -38,12 +37,13 @@ import {
 	useThreadSeen,
 } from '@/lib/crew'
 import { dayLabel, shortWhen } from '@/lib/format'
-import { projectName, projectsQuery, sharedRoomName } from '@/lib/projects'
+import { projectsQuery, sharedRoomName } from '@/lib/projects'
 import { withThread } from '@/lib/room-tabs'
-import { arrowKeys } from '@/lib/keyboard'
+import { Toolbar, ToolbarLink } from '@/components/ui/toolbar'
 import {
 	byLatest,
 	closedRows,
+	stillOpen,
 	isQuiet,
 	listedUnder,
 	quietDays,
@@ -53,9 +53,9 @@ import {
 	type ThreadFilter,
 	type ThreadRow,
 } from '@/lib/open-threads'
-import { AgentAvatar, ProjectAvatar } from './crew-parts'
+import { AgentAvatar, ProjectChip } from './crew-parts'
 import { AddressBar } from './address-bar'
-import { MobileSidebarButton } from './crew-sidebar'
+import { MobileSidebarButton, placeLink } from './crew-sidebar'
 import { ThreadBody, ThreadScroll } from './dm-thread'
 import { SidePanel } from './side-panel'
 
@@ -144,19 +144,12 @@ export function OpenThreadsList({
 			</header>
 			<div className="min-h-0 flex-1 overflow-y-auto">
 				{shown.length ? (
-					<ul className="bg-card divide-y border-y" data-arrow-list>
-						{shown.map((row) => (
-							<ThreadRowItem
-								key={row.root.id}
-								row={row}
-								now={now}
-								selected={row.root.id === search.thread}
-								tabbable={
-									row === (selectedIn(shown, search.thread) ?? shown[0])
-								}
-							/>
-						))}
-					</ul>
+					<ThreadRowList
+						rows={shown}
+						now={now}
+						selected={search.thread}
+						className="border-y"
+					/>
 				) : (
 					<p className="text-muted-foreground px-4 py-6 text-sm">
 						{!open.length
@@ -218,21 +211,47 @@ function RoomPicker({
 	)
 }
 
-const selectedIn = (rows: Array<ThreadRow>, root: string | undefined) =>
-	rows.find((row) => row.root.id === root)
+// The arrow keys move through the rows, and choosing one keeps the cursor
+// on it.
+function ThreadRowList({
+	rows,
+	now,
+	selected,
+	showRoom,
+	className,
+}: {
+	rows: Array<ThreadRow>
+	now: number
+	selected: string | undefined
+	showRoom?: boolean
+	className: string
+}) {
+	return (
+		<Toolbar orientation="vertical">
+			<ul className={cn('bg-card divide-y', className)}>
+				{rows.map((row) => (
+					<ThreadRowItem
+						key={row.root.id}
+						row={row}
+						now={now}
+						selected={row.root.id === selected}
+						showRoom={showRoom}
+					/>
+				))}
+			</ul>
+		</Toolbar>
+	)
+}
 
 function ThreadRowItem({
 	row,
 	now,
 	selected,
-	tabbable,
 	showRoom = true,
 }: {
 	row: ThreadRow
 	now: number
 	selected: boolean
-	// The one row Tab reaches; the arrow keys move between the rest.
-	tabbable: boolean
 	showRoom?: boolean
 }) {
 	const quiet = !row.closedAt && isQuiet(row, now)
@@ -250,17 +269,13 @@ function ThreadRowItem({
 			<AgentAvatar agent={row.owner} />
 			<div className="min-w-0 flex-1">
 				<div className="flex items-baseline gap-2">
-					<Link
-						to="."
-						search={withThread(row.root.id)}
+					<ToolbarLink
+						render={<Link to="." search={withThread(row.root.id)} />}
 						aria-current={selected || undefined}
-						tabIndex={tabbable ? 0 : -1}
-						data-arrow-item
-						onKeyDown={arrowKeys('vertical')}
 						className="min-w-0 truncate text-sm font-semibold after:absolute after:inset-0"
 					>
 						{threadTitle(row.root)}
-					</Link>
+					</ToolbarLink>
 					{row.waiting > 0 && <WaitingChip />}
 					<span className="text-muted-foreground text-meta ms-auto shrink-0">
 						{shortWhen(row.lastAt)}
@@ -330,26 +345,6 @@ function WaitingChip() {
 			data-testid="open-thread-waiting"
 		>
 			Waiting on you
-		</span>
-	)
-}
-
-const useProjectName = (project: string) =>
-	useQuery({
-		...projectsQuery(),
-		select: (projects) => projectName(projects, project),
-	}).data ?? project
-
-export function ProjectFavicon({ project }: { project: string }) {
-	const name = useProjectName(project)
-	return <ProjectAvatar project={{ key: project, name }} size="xs" />
-}
-
-export function ProjectChip({ project }: { project: string }) {
-	return (
-		<span className="flex shrink-0 items-center gap-1">
-			<ProjectFavicon project={project} />
-			{useProjectName(project)}
 		</span>
 	)
 }
@@ -464,13 +459,7 @@ export function ThreadAddressBar({
 
 // The message in a shared room the thread was taken from.
 function SourceLink({ source }: { source: NonNullable<ThreadType['source']> }) {
-	const project = projectOfPlace(source.place)
 	const label = `Where it began: ${source.excerpt}`
-	const link = {
-		hash: messageElementId(source.id),
-		'aria-label': label,
-		children: <CornerUpLeft />,
-	}
 	return (
 		<Button
 			asChild
@@ -479,11 +468,10 @@ function SourceLink({ source }: { source: NonNullable<ThreadType['source']> }) {
 			title={label}
 			data-testid="crew-dm-thread-source"
 		>
-			{project ? (
-				<Link to="/project/$key" params={{ key: project }} {...link} />
-			) : (
-				<Link to="/" {...link} />
-			)}
+			<Link {...placeLink(source.place)} hash={messageElementId(source.id)}>
+				<span className="sr-only">{label}</span>
+				<CornerUpLeft />
+			</Link>
 		</Button>
 	)
 }
@@ -533,7 +521,7 @@ export function OpenThreadPane({
 				</Button>
 			</ThreadAddressBar>
 			{row.kind === 'thread' ? (
-				<ThreadBody room={row.room} root={row.root.id} myAuthor={myAuthor} />
+				<ThreadBody row={row} myAuthor={myAuthor} />
 			) : (
 				<SideThreadBody row={row} myAuthor={myAuthor} />
 			)}
@@ -553,10 +541,11 @@ export function RoomThreadList({
 	onClose: () => void
 }) {
 	const now = useMinuteClock()
-	const open = rows
-		.filter((row) => !row.closedAt || row.waiting > 0)
-		.toSorted(byLatest)
-	const closed = closedRows(rows, now).filter((row) => !open.includes(row))
+	const open = rows.filter(stillOpen).toSorted(byLatest)
+	const closed = closedRows(
+		rows.filter((row) => !stillOpen(row)),
+		now
+	)
 	return (
 		<SidePanel
 			title="Threads in this room"
@@ -565,18 +554,13 @@ export function RoomThreadList({
 			bodyClassName="p-0"
 		>
 			{open.length ? (
-				<ul className="bg-card divide-y border-b" data-arrow-list>
-					{open.map((row) => (
-						<ThreadRowItem
-							key={row.root.id}
-							row={row}
-							now={now}
-							selected={row.root.id === selected}
-							tabbable={row === (selectedIn(open, selected) ?? open[0])}
-							showRoom={false}
-						/>
-					))}
-				</ul>
+				<ThreadRowList
+					rows={open}
+					now={now}
+					selected={selected}
+					showRoom={false}
+					className="border-b"
+				/>
 			) : (
 				<p className="text-muted-foreground px-4 py-6 text-sm">
 					No open threads. Start one with +, or from a message.
