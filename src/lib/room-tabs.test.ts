@@ -1,0 +1,86 @@
+import { describe, expect, it } from 'vitest'
+import type { CrewMessageType, DmThreadType } from '../../shared/crew'
+import { threadsInRoom } from './open-threads'
+import { tabRows } from './room-tabs'
+
+const ME = 'admin:dev'
+
+const message = (id: string, at: string, author = ME): CrewMessageType => ({
+	id,
+	at,
+	author,
+	authorName: author,
+	body: id,
+	images: [],
+	routing: null,
+	card: null,
+	answer: null,
+	place: 'room:product-1',
+	corrected: null,
+	receipt: false,
+	parent: null,
+	thread: null,
+	github: null,
+	wokenBy: null,
+	pick: null,
+})
+
+const thread = (
+	root: CrewMessageType,
+	extra: Partial<DmThreadType> = {}
+): DmThreadType => ({
+	root,
+	agent: 'product-1',
+	project: null,
+	source: null,
+	startedBy: ME,
+	at: root.at,
+	closedAt: null,
+	seenAt: null,
+	...extra,
+})
+
+describe('tabRows', () => {
+	// An older message made into a thread after `later` started.
+	const older = message('older', '2026-12-01T09:00:00.000Z')
+	const later = message('later', '2026-12-02T09:00:00.000Z')
+	const closed = message('closed', '2026-12-02T10:00:00.000Z')
+	const rows = threadsInRoom(
+		'product-1',
+		{
+			messages: [],
+			seenAt: null,
+			threads: [
+				thread(older, { at: '2026-12-03T09:00:00.000Z' }),
+				thread(later),
+				thread(closed, { closedAt: '2026-12-02T11:00:00.000Z' }),
+			],
+			replies: {
+				later: [message('reply', '2026-12-04T09:00:00.000Z', 'product-1')],
+			},
+		},
+		ME
+	)
+	const keys = (hidden: Record<string, string>, selected: string | null) =>
+		tabRows(rows, hidden, selected).map((row) => row.root.id)
+
+	it('shows open threads in the order they started', () => {
+		expect(keys({}, null)).toEqual(['later', 'older'])
+	})
+
+	it('leaves off a tab taken off the strip until someone writes there', () => {
+		expect(keys({ older: '2026-12-05T09:00:00.000Z' }, null)).toEqual(['later'])
+		expect(keys({ later: '2026-12-03T09:00:00.000Z' }, null)).toEqual([
+			'later',
+			'older',
+		])
+	})
+
+	it('always shows the selected thread, closed or taken off', () => {
+		expect(keys({ older: '2026-12-05T09:00:00.000Z' }, 'older')).toEqual([
+			'later',
+			'older',
+		])
+		expect(keys({}, 'closed')).toEqual(['later', 'closed', 'older'])
+	})
+})

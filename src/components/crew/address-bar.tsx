@@ -8,16 +8,19 @@ export function AddressBar({
 	icon,
 	title,
 	about,
+	menu = true,
 	children,
 }: {
 	icon: ReactNode
 	title: string
 	about: string
+	// The phone's button to the crew list, which a tab strip carries instead.
+	menu?: boolean
 	children?: ReactNode
 }) {
 	return (
 		<header className="flex shrink-0 items-center gap-1 px-2 pt-2 pb-1 md:px-3">
-			<MobileSidebarButton />
+			{menu && <MobileSidebarButton />}
 			<div className="bg-card @container flex h-9 min-w-0 flex-1 items-center gap-2.5 rounded-lg border ps-3 pe-1">
 				<span className="text-muted-foreground flex shrink-0 [&_svg]:size-4">
 					{icon}

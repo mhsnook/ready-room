@@ -1,3 +1,4 @@
+import { useEffect, useState } from 'react'
 import { useQueries } from '@tanstack/react-query'
 import { openingLines } from '../../shared/blocks'
 import {
@@ -136,6 +137,22 @@ export function startOfWeek(now: number) {
 
 export const closedThisWeek = (row: ThreadRow, now: number) =>
 	!!row.closedAt && Date.parse(row.closedAt) >= startOfWeek(now)
+
+// The threads closed this week, latest first.
+export const closedRows = (rows: Array<ThreadRow>, now: number) =>
+	rows
+		.filter((row) => closedThisWeek(row, now))
+		.toSorted((a, b) => (b.closedAt ?? '').localeCompare(a.closedAt ?? ''))
+
+// Quiet days and the week's start move with the clock, not with the data.
+export function useMinuteClock() {
+	const [now, setNow] = useState(Date.now)
+	useEffect(() => {
+		const tick = setInterval(() => setNow(Date.now()), 60_000)
+		return () => clearInterval(tick)
+	}, [])
+	return now
+}
 
 export const threadFilters = ['waiting', 'quiet'] as const
 export type ThreadFilter = (typeof threadFilters)[number]

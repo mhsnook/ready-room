@@ -5,8 +5,7 @@ import {
 	useQueryClient,
 	useSuspenseQuery,
 } from '@tanstack/react-query'
-import { MessageSquare, MessagesSquare, X } from 'lucide-react'
-import { Button } from '@/components/ui/button'
+import { MessageSquare, MessageSquarePlus, MessagesSquare } from 'lucide-react'
 import { ComposeBar } from '@/components/ui/compose-bar'
 import { MessageScroller } from '@/components/ui/message-scroller'
 import { toastError } from '@/components/ui/sonner'
@@ -20,11 +19,9 @@ import {
 import {
 	activeCrew,
 	displayName,
-	projectOfPlace,
-	READY_ROOM,
+	threadPlace,
 	type CrewKey,
 	type CrewMessageType,
-	type DmThreadType,
 	type RoomKey,
 } from '../../../shared/crew'
 import {
@@ -34,20 +31,18 @@ import {
 	roomQuery,
 	threadConversation,
 	threadQuery,
-	useCloseThread,
 	usePostInThread,
 	useStartThread,
 } from '@/lib/crew'
-import { shortWhen } from '@/lib/format'
-import { projectName, projectsQuery } from '@/lib/projects'
-import { threadsInRoom, threadTitle, type ThreadRow } from '@/lib/open-threads'
+import { newThreadDraft } from '@/lib/drafts'
+import type { ThreadRow } from '@/lib/open-threads'
 import { plural } from '../../../shared/standards'
 import { WorkingMarker } from './crew-parts'
 import { LiveRuns, useRunParts } from './run-steps'
 import { RoomTimeline } from './room-timeline'
 import { StreamingReply, useStreamingLength } from './streaming-reply'
-import { VoiceControls } from './voice-controls'
-import { AttachImageButton, DraftImageStrip, useDraftImages } from './images'
+import { AddressBar } from './address-bar'
+import { useComposer } from './composer'
 
 const repliesText = (count: number) => plural(count, 'reply', 'replies')
 
@@ -182,141 +177,6 @@ export function TakeToThreadMenu({ message }: { message: CrewMessageType }) {
 	)
 }
 
-// The room's threads, open ones first.
-export function ThreadList({
-	room,
-	myAuthor,
-	onClose,
-}: {
-	room: RoomKey
-	myAuthor: string
-	onClose: () => void
-}) {
-	const { data } = useSuspenseQuery(threadQuery(room))
-	const open = useOpenThread()
-	const rows = threadsInRoom(room, data, myAuthor).toSorted(
-		(a, b) => Number(!!a.closedAt) - Number(!!b.closedAt)
-	)
-	return (
-		<aside
-			aria-label="Threads"
-			data-testid="crew-thread-list"
-			className="bg-background flex h-full w-full flex-col border-s md:w-96"
-		>
-			<div className="flex items-center gap-2 border-b px-4 py-3">
-				<h2 className="me-auto font-semibold">Threads</h2>
-				<Button
-					variant="ghost"
-					size="icon"
-					aria-label="Close Threads"
-					onClick={onClose}
-				>
-					<X />
-				</Button>
-			</div>
-			<div className="flex-1 overflow-y-auto">
-				{rows.length ? (
-					<ul className="divide-y">
-						{rows.map((row) => (
-							<li key={row.root.id}>
-								<button
-									type="button"
-									className="hover:bg-muted/50 w-full px-4 py-3 text-start"
-									data-testid="crew-thread-list-item"
-									data-key={row.root.id}
-									onClick={() => open(room, row.root.id)}
-								>
-									<span className="flex items-baseline gap-2">
-										<span
-											className={`min-w-0 flex-1 truncate text-sm ${row.unread ? 'font-semibold' : ''}`}
-										>
-											{threadTitle(row.root)}
-										</span>
-										<span className="text-muted-foreground shrink-0 text-xs">
-											{shortWhen(row.lastAt)}
-										</span>
-									</span>
-									<span className="text-muted-foreground mt-0.5 flex gap-2 text-xs">
-										{row.project && <span>{row.project}</span>}
-										<span>{repliesText(row.replyCount)}</span>
-										{row.unread > 0 && (
-											<span className="text-primary-700 font-semibold">
-												{row.unread} new
-											</span>
-										)}
-										{row.waiting > 0 && (
-											<span>{cardsWaitingText(row.waiting)}</span>
-										)}
-										{row.closedAt && <span>closed</span>}
-									</span>
-								</button>
-							</li>
-						))}
-					</ul>
-				) : (
-					<p className="text-muted-foreground p-4 text-sm">
-						No threads yet. Start one from the compose bar, or from a message.
-					</p>
-				)}
-			</div>
-		</aside>
-	)
-}
-
-// One thread, beside its room on a wide screen and over it on a phone.
-export function ThreadPanel({
-	room,
-	root,
-	myAuthor,
-	onClose,
-}: {
-	room: RoomKey
-	root: string
-	myAuthor: string
-	onClose: () => void
-}) {
-	const { data } = useSuspenseQuery(threadQuery(room))
-	const thread = data.threads.find((one) => one.root.id === root)
-	const close = useCloseThread()
-	return (
-		<aside
-			aria-label="Thread"
-			data-testid="crew-dm-thread"
-			data-key={root}
-			className="bg-card flex h-full w-full flex-col border-s md:w-xl"
-		>
-			<div className="flex items-center gap-2 border-b px-4 py-3">
-				<div className="me-auto min-w-0">
-					<h2 className="truncate font-semibold">
-						{thread ? threadTitle(thread.root) : 'Thread'}
-					</h2>
-					{thread && <ThreadOrigin thread={thread} />}
-				</div>
-				{thread && !thread.closedAt && (
-					<Button
-						variant="ghost"
-						size="sm"
-						disabled={close.isPending}
-						data-testid="crew-dm-thread-close"
-						onClick={() => close.mutate(root)}
-					>
-						Close thread
-					</Button>
-				)}
-				<Button
-					variant="ghost"
-					size="icon"
-					aria-label="Close Thread"
-					onClick={onClose}
-				>
-					<X />
-				</Button>
-			</div>
-			<ThreadBody room={room} root={root} myAuthor={myAuthor} />
-		</aside>
-	)
-}
-
 // A thread's messages and its compose bar. While it is open, the thread
 // counts as read.
 export function ThreadBody({
@@ -411,39 +271,6 @@ export function ThreadScroll({
 	)
 }
 
-function ThreadOrigin({ thread }: { thread: DmThreadType }) {
-	const { data: projects = [] } = useQuery(projectsQuery())
-	const source = thread.source
-	if (!source) {
-		return thread.project ? (
-			<p className="text-muted-foreground truncate text-xs">{thread.project}</p>
-		) : null
-	}
-	const project = projectOfPlace(source.place)
-	return (
-		<p
-			className="text-muted-foreground truncate text-xs"
-			data-testid="crew-dm-thread-source"
-		>
-			From{' '}
-			{project ? (
-				<Link
-					to="/project/$key"
-					params={{ key: project }}
-					className="underline"
-				>
-					{projectName(projects, project)}&apos;s room
-				</Link>
-			) : (
-				<Link to="/" className="underline">
-					the {source.place === READY_ROOM ? 'Ready Room' : 'room'}
-				</Link>
-			)}
-			: {source.excerpt}
-		</p>
-	)
-}
-
 function ThreadCompose({
 	room,
 	root,
@@ -453,48 +280,72 @@ function ThreadCompose({
 	root: string
 	myAuthor: string
 }) {
-	const [draft, setDraft] = useState('')
 	const post = usePostInThread(room, root, myAuthor)
-	const draftImages = useDraftImages()
+	const composer = useComposer(threadPlace(root))
 	const send = (body: string) => {
-		const images = draftImages.take()
-		setDraft('')
-		post.mutate(
-			{ body, images },
-			{
-				onError: (error) => {
-					toastError(error.message)
-					setDraft((current) => current || body)
-					draftImages.restore(images)
-				},
-			}
-		)
+		const { images, onError } = composer.take(body)
+		post.mutate({ body, images }, { onError })
 	}
 	return (
 		<div className="w-full px-4 pt-2 pb-3">
 			<ComposeBar
-				value={draft}
-				onValueChange={setDraft}
+				{...composer.barProps}
 				onSend={send}
-				{...draftImages.formProps}
-				busy={draftImages.adding > 0}
-				canSendEmpty={draftImages.images.length > 0}
-				topSlot={
-					<DraftImageStrip
-						slots={draftImages.slots}
-						onRemove={draftImages.remove}
-					/>
-				}
-				startSlot={
-					<>
-						<AttachImageButton onFiles={draftImages.add} />
-						<VoiceControls setDraft={setDraft} />
-					</>
-				}
+				startSlot={composer.tools}
+				focusWhen
 				placeholder={`Reply in this thread with ${displayName(room)}`}
 				inputTestId="thread-compose-input"
 				sendTestId="thread-compose-send"
 			/>
 		</div>
+	)
+}
+
+// The tab + opens. Its first message starts a thread with the room's agent.
+export function NewThreadPane({
+	room,
+	onStarted,
+}: {
+	room: RoomKey
+	onStarted: (root: string) => void
+}) {
+	const start = useStartThread()
+	const composer = useComposer(newThreadDraft(room))
+	const send = (body: string) => {
+		const { images, onError } = composer.take(body)
+		start.mutate(
+			{ room, start: { from: 'compose' }, body, images },
+			{ onSuccess: (thread) => onStarted(thread.root.id), onError }
+		)
+	}
+	return (
+		<>
+			<AddressBar
+				icon={<MessageSquarePlus />}
+				title="New thread"
+				about={`with ${displayName(room)}`}
+				menu={false}
+			/>
+			<div
+				className="text-muted-foreground m-auto flex max-w-sm flex-col items-center gap-2 p-6 text-center text-sm"
+				data-testid="new-thread"
+			>
+				<MessagesSquare className="size-6" />
+				Work that needs its own back-and-forth. Your first message starts the
+				thread, and {displayName(room)} answers here.
+			</div>
+			<div className="w-full px-4 pt-2 pb-3">
+				<ComposeBar
+					{...composer.barProps}
+					onSend={send}
+					startSlot={composer.tools}
+					busy={composer.barProps.busy || start.isPending}
+					focusWhen
+					placeholder={`Start a thread with ${displayName(room)}`}
+					inputTestId="new-thread-input"
+					sendTestId="new-thread-send"
+				/>
+			</div>
+		</>
 	)
 }

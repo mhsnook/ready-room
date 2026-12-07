@@ -478,7 +478,7 @@ const sidebarLink = (target: RoomKey | SharedPlaceType) => {
 
 // The sidebar folds away below the md breakpoint; page headers show this
 // button instead.
-export function MobileSidebarButton() {
+export function MobileSidebarButton({ className }: { className?: string }) {
 	const [open, setOpen] = useState(false)
 	return (
 		<Sheet open={open} onOpenChange={setOpen}>
@@ -488,7 +488,7 @@ export function MobileSidebarButton() {
 						variant="ghost"
 						size="icon"
 						aria-label="Open the crew list"
-						className="md:hidden"
+						className={cn('md:hidden', className)}
 					/>
 				}
 			>

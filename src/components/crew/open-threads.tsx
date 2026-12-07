@@ -1,3 +1,4 @@
+import type { ComponentProps, ReactNode } from 'react'
 import { Link, useNavigate } from '@tanstack/react-router'
 import { useQuery } from '@tanstack/react-query'
 import {
@@ -27,12 +28,13 @@ import { useCloseThread } from '@/lib/crew'
 import { dayLabel, shortWhen } from '@/lib/format'
 import { projectName, projectsQuery, sharedRoomName } from '@/lib/projects'
 import {
-	closedThisWeek,
+	closedRows,
 	isQuiet,
 	matchesFilter,
 	quietDays,
 	roomLabel,
 	threadTitle,
+	useMinuteClock,
 	type ThreadFilter,
 	type ThreadRow,
 } from '@/lib/open-threads'
@@ -40,6 +42,7 @@ import { AgentAvatar, ProjectAvatar } from './crew-parts'
 import { AddressBar } from './address-bar'
 import { MobileSidebarButton } from './crew-sidebar'
 import { ThreadBody, ThreadScroll } from './dm-thread'
+import { SidePanel } from './side-panel'
 
 export type OpenThreadsSearch = {
 	thread?: string
@@ -77,9 +80,7 @@ export function OpenThreadsList({
 	const picked = rows.filter((row) => !search.room || row.room === search.room)
 	const inRoom = picked.filter((row) => !row.closedAt)
 	const shown = inRoom.filter((row) => matchesFilter(row, search.show, now))
-	const closed = picked
-		.filter((row) => closedThisWeek(row, now))
-		.toSorted((a, b) => (b.closedAt ?? '').localeCompare(a.closedAt ?? ''))
+	const closed = closedRows(picked, now)
 	return (
 		<section
 			aria-label="Open threads"
@@ -200,14 +201,43 @@ function RoomPicker({
 	)
 }
 
+// A thread's link opens it beside the list it is in: Open threads', or its
+// room's.
+function ThreadLink({
+	row,
+	inRoom,
+	...props
+}: { row: ThreadRow; inRoom: boolean } & Omit<
+	ComponentProps<'a'>,
+	'href' | 'ref'
+>) {
+	return inRoom ? (
+		<Link
+			to="/room/$room"
+			params={{ room: row.room }}
+			search={{ thread: row.root.id }}
+			{...props}
+		/>
+	) : (
+		<Link
+			to="/threads"
+			search={(prev) => ({ ...prev, thread: row.root.id })}
+			{...props}
+		/>
+	)
+}
+
 function ThreadRowItem({
 	row,
 	now,
 	selected,
+	inRoom = false,
 }: {
 	row: ThreadRow
 	now: number
 	selected: boolean
+	// In its room's list, which needs no room name.
+	inRoom?: boolean
 }) {
 	const quiet = isQuiet(row, now)
 	return (
@@ -224,25 +254,27 @@ function ThreadRowItem({
 			<AgentAvatar agent={row.owner} />
 			<div className="min-w-0 flex-1">
 				<div className="flex items-baseline gap-2">
-					<Link
-						to="/threads"
-						search={(prev) => ({ ...prev, thread: row.root.id })}
+					<ThreadLink
+						row={row}
+						inRoom={inRoom}
 						aria-current={selected || undefined}
 						className="min-w-0 truncate text-sm font-semibold after:absolute after:inset-0"
 					>
 						{threadTitle(row.root)}
-					</Link>
+					</ThreadLink>
 					{row.waiting > 0 && <WaitingChip />}
 					<span className="text-muted-foreground text-meta ms-auto shrink-0">
 						{shortWhen(row.lastAt)}
 					</span>
 				</div>
 				<div className="text-muted-foreground text-meta mt-0.5 flex min-w-0 items-center gap-1.5">
-					<span className="truncate">
-						{roomLabel(row.room)}
-						{row.kind === 'side-thread' &&
-							`, a favour from ${displayName(row.helper)}`}
-					</span>
+					{!inRoom && (
+						<span className="truncate">
+							{roomLabel(row.room)}
+							{row.kind === 'side-thread' &&
+								`, a favour from ${displayName(row.helper)}`}
+						</span>
+					)}
 					{row.project && <ProjectChip project={row.project} />}
 					{quiet && (
 						<span
@@ -312,9 +344,11 @@ function ProjectChip({ project }: { project: string }) {
 function ClosedThisWeek({
 	rows,
 	selected,
+	inRoom = false,
 }: {
 	rows: Array<ThreadRow>
 	selected: string | undefined
+	inRoom?: boolean
 }) {
 	return (
 		<Collapsible className="px-4 py-3" data-testid="open-threads-closed">
@@ -332,9 +366,9 @@ function ClosedThisWeek({
 				<ul className="mt-1.5 space-y-1 ps-5">
 					{rows.map((row) => (
 						<li key={row.root.id}>
-							<Link
-								to="/threads"
-								search={(prev) => ({ ...prev, thread: row.root.id })}
+							<ThreadLink
+								row={row}
+								inRoom={inRoom}
 								aria-current={row.root.id === selected || undefined}
 								className="text-muted-foreground hover:text-foreground aria-[current]:text-foreground text-meta flex gap-2"
 								data-testid="open-threads-closed-item"
@@ -346,7 +380,7 @@ function ClosedThisWeek({
 								<span className="shrink-0">
 									{shortWhen(row.closedAt ?? '')}
 								</span>
-							</Link>
+							</ThreadLink>
 						</li>
 					))}
 				</ul>
@@ -373,6 +407,48 @@ function useOpenedLine(row: ThreadRow) {
 	return `Opened ${onDay(row.thread.at)} from ${from} · ${plural(row.replyCount + 1, 'message', 'messages')}`
 }
 
+// The bar over a thread: its title, who it is with, where it began, its
+// project, and closing it. `children` are the icons before the close.
+export function ThreadAddressBar({
+	row,
+	menu,
+	children,
+}: {
+	row: ThreadRow
+	menu?: boolean
+	children?: ReactNode
+}) {
+	const close = useCloseThread()
+	return (
+		<AddressBar
+			icon={<AgentAvatar agent={row.owner} size="sm" />}
+			title={threadTitle(row.root)}
+			about={useOpenedLine(row)}
+			menu={menu}
+		>
+			{row.project && (
+				<span className="text-muted-foreground text-meta me-1">
+					<ProjectChip project={row.project} />
+				</span>
+			)}
+			{children}
+			{row.kind === 'thread' && !row.closedAt && (
+				<Button
+					variant="ghost"
+					size="icon"
+					title="Close thread"
+					disabled={close.isPending}
+					data-testid="crew-dm-thread-close"
+					onClick={() => close.mutate(row.root.id)}
+				>
+					<span className="sr-only">Close thread</span>
+					<CircleCheckBig />
+				</Button>
+			)}
+		</AddressBar>
+	)
+}
+
 // The selected thread, read and answered here as in its room.
 export function OpenThreadPane({
 	row,
@@ -381,16 +457,10 @@ export function OpenThreadPane({
 	row: ThreadRow
 	myAuthor: string
 }) {
-	const close = useCloseThread()
-	const about = useOpenedLine(row)
 	const openInRoom = `Open in ${roomLabel(row.room)}`
 	return (
 		<>
-			<AddressBar
-				icon={<AgentAvatar agent={row.owner} size="sm" />}
-				title={threadTitle(row.root)}
-				about={about}
-			>
+			<ThreadAddressBar row={row}>
 				<Button
 					asChild
 					variant="ghost"
@@ -407,19 +477,6 @@ export function OpenThreadPane({
 						<ExternalLink />
 					</Link>
 				</Button>
-				{row.kind === 'thread' && !row.closedAt && (
-					<Button
-						variant="ghost"
-						size="icon"
-						title="Close thread"
-						disabled={close.isPending}
-						data-testid="crew-dm-thread-close"
-						onClick={() => close.mutate(row.root.id)}
-					>
-						<span className="sr-only">Close thread</span>
-						<CircleCheckBig />
-					</Button>
-				)}
 				<Button
 					asChild
 					variant="ghost"
@@ -435,13 +492,60 @@ export function OpenThreadPane({
 						<ArrowLeft />
 					</Link>
 				</Button>
-			</AddressBar>
+			</ThreadAddressBar>
 			{row.kind === 'thread' ? (
 				<ThreadBody room={row.room} root={row.root.id} myAuthor={myAuthor} />
 			) : (
 				<SideThreadBody row={row} myAuthor={myAuthor} />
 			)}
 		</>
+	)
+}
+
+// "Threads in this room": its open threads, newest activity first, and the
+// ones closed this week.
+export function RoomThreadList({
+	rows,
+	selected,
+	onClose,
+}: {
+	rows: Array<ThreadRow>
+	selected: string | undefined
+	onClose: () => void
+}) {
+	const now = useMinuteClock()
+	const open = rows
+		.filter((row) => !row.closedAt)
+		.toSorted((a, b) => b.lastAt.localeCompare(a.lastAt))
+	const closed = closedRows(rows, now)
+	return (
+		<SidePanel
+			title="Threads in this room"
+			testId="crew-thread-list"
+			onClose={onClose}
+			bodyClassName="p-0"
+		>
+			{open.length ? (
+				<ul className="bg-card divide-y border-b">
+					{open.map((row) => (
+						<ThreadRowItem
+							key={row.root.id}
+							row={row}
+							now={now}
+							selected={row.root.id === selected}
+							inRoom
+						/>
+					))}
+				</ul>
+			) : (
+				<p className="text-muted-foreground px-4 py-6 text-sm">
+					No open threads. Start one with +, or from a message.
+				</p>
+			)}
+			{closed.length > 0 && (
+				<ClosedThisWeek rows={closed} selected={selected} inRoom />
+			)}
+		</SidePanel>
 	)
 }
 

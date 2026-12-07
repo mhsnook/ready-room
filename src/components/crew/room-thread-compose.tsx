@@ -1,98 +1,36 @@
-import { useState } from 'react'
-import { MessageSquarePlus } from 'lucide-react'
-import { cn } from '@/lib/utils'
-import { Button } from '@/components/ui/button'
 import { ComposeBar } from '@/components/ui/compose-bar'
-import { toastError } from '@/components/ui/sonner'
-import { displayName, type RoomKey } from '../../../shared/crew'
+import { displayName, placeOf, type RoomKey } from '../../../shared/crew'
 import { COACH } from '../../../shared/weekly-plan'
 import { StartMeeting } from './meeting-banner'
-import { usePostToThread, useStartThread } from '@/lib/crew'
-import { useOpenThread } from './dm-thread'
-import { VoiceControls } from './voice-controls'
-import { AttachImageButton, DraftImageStrip, useDraftImages } from './images'
+import { usePostToThread } from '@/lib/crew'
+import { useComposer } from './composer'
 
 // The officer who runs the room answers unless the message names someone
 // who works there with them.
 export function RoomThreadCompose({
 	room,
 	myAuthor,
+	focusWhen,
 }: {
 	room: RoomKey
 	myAuthor: string
+	focusWhen: boolean
 }) {
-	const [draft, setDraft] = useState('')
-	// The next message starts a thread instead of going in the room.
-	const [threadMode, setThreadMode] = useState(false)
 	const post = usePostToThread(room, myAuthor)
-	const startThread = useStartThread()
-	const openThread = useOpenThread()
-	const draftImages = useDraftImages()
-	// The box clears at once; a refused message comes back into it, unless
-	// the admin has started the next one.
+	const composer = useComposer(placeOf(room))
 	const send = (body: string) => {
-		const images = draftImages.take()
-		setDraft('')
-		const onError = (error: Error) => {
-			toastError(error.message)
-			setDraft((current) => current || body)
-			draftImages.restore(images)
-		}
-		if (threadMode) {
-			startThread.mutate(
-				{ room, start: { from: 'compose' }, body, images },
-				{
-					onSuccess: (thread) => {
-						setThreadMode(false)
-						openThread(room, thread.root.id)
-					},
-					onError,
-				}
-			)
-			return
-		}
+		const { images, onError } = composer.take(body)
 		post.mutate({ body, images }, { onError })
 	}
 	return (
 		<div className="mx-auto w-full max-w-3xl space-y-2 px-4 pt-2 pb-4 md:px-7">
-			{room === COACH && !draft.trim() && <StartMeeting />}
+			{room === COACH && !composer.draft.trim() && <StartMeeting />}
 			<ComposeBar
-				value={draft}
-				onValueChange={setDraft}
+				{...composer.barProps}
 				onSend={send}
-				{...draftImages.formProps}
-				busy={draftImages.adding > 0}
-				canSendEmpty={draftImages.images.length > 0}
-				topSlot={
-					<DraftImageStrip
-						slots={draftImages.slots}
-						onRemove={draftImages.remove}
-					/>
-				}
-				startSlot={
-					<>
-						<AttachImageButton onFiles={draftImages.add} />
-						<VoiceControls setDraft={setDraft} />
-						<Button
-							type="button"
-							variant="ghost"
-							size="icon"
-							aria-label="Start a thread"
-							aria-pressed={threadMode}
-							title="Start a thread"
-							data-testid="room-compose-thread"
-							className={cn(threadMode && 'bg-primary-100 text-primary-700')}
-							onClick={() => setThreadMode((on) => !on)}
-						>
-							<MessageSquarePlus />
-						</Button>
-					</>
-				}
-				placeholder={
-					threadMode
-						? `Start a thread with ${displayName(room)}`
-						: `Message ${displayName(room)}`
-				}
+				startSlot={composer.tools}
+				focusWhen={focusWhen}
+				placeholder={`Message ${displayName(room)}`}
 				inputTestId="room-compose-input"
 				sendTestId="room-compose-send"
 			/>
