@@ -31,12 +31,12 @@ export function useComposer(draftKey: string) {
 				onRemove={draftImages.remove}
 			/>
 		),
+		startSlot: (
+			<>
+				<AttachImageButton onFiles={draftImages.add} />
+				<VoiceControls setDraft={setDraft} />
+			</>
+		),
 	}
-	const tools = (
-		<>
-			<AttachImageButton onFiles={draftImages.add} />
-			<VoiceControls setDraft={setDraft} />
-		</>
-	)
-	return { draft, take, barProps, tools }
+	return { draft, take, barProps }
 }

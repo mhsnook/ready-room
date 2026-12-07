@@ -44,8 +44,11 @@ export function threadRows(
 ): Array<ThreadRow> {
 	return rooms
 		.flatMap(([room, data]) => roomRows(room, data, myAuthor))
-		.toSorted((a, b) => b.lastAt.localeCompare(a.lastAt))
+		.toSorted(byLatest)
 }
+
+export const byLatest = (a: ThreadRow, b: ThreadRow) =>
+	b.lastAt.localeCompare(a.lastAt)
 
 // The threads in an agent's room, without the side-threads in it.
 export const threadsInRoom = (
@@ -112,7 +115,7 @@ function written(root: CrewMessageType, replies: Array<CrewMessageType>) {
 	return { replyCount: said.length, lastAt: (said.at(-1) ?? root).at }
 }
 
-const DAY = 86_400_000
+export const DAY = 86_400_000
 
 // A thread nobody has written in for this many days is quiet, and Open
 // threads offers to close it.

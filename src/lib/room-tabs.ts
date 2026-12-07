@@ -1,9 +1,16 @@
 import { create } from 'zustand'
 import { persist } from 'zustand/middleware'
-import type { ThreadRow } from './open-threads'
+import { DAY, type ThreadRow } from './open-threads'
 
 // The tab of a new thread, before its first message makes it one.
 export const NEW_THREAD = 'new'
+
+// Selects a tab on whichever room's route is showing; null selects General.
+export const withThread =
+	(root: string | null) => (prev: Record<string, unknown>) => ({
+		...prev,
+		thread: root ?? undefined,
+	})
 
 // When the admin took each thread's tab off the strip, by its first message.
 // Which tabs show is a convenience of this browser, so it is not synced.
@@ -11,17 +18,17 @@ const useHiddenTabs = create<Record<string, string>>()(
 	persist(() => ({}), { name: 'ready-room-hidden-tabs' })
 )
 
-const KEPT_DAYS = 30
+// What a browser keeps for itself, hidden tabs and drafts, goes after this.
+export const keptSince = () => new Date(Date.now() - 30 * DAY).toISOString()
 
 export function hideTab(root: string) {
-	const now = Date.now()
-	const since = new Date(now - KEPT_DAYS * 86_400_000).toISOString()
+	const since = keptSince()
 	useHiddenTabs.setState(
 		(hidden) => ({
 			...Object.fromEntries(
 				Object.entries(hidden).filter(([, at]) => at > since)
 			),
-			[root]: new Date(now).toISOString(),
+			[root]: new Date().toISOString(),
 		}),
 		true
 	)

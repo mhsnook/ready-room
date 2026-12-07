@@ -2,31 +2,29 @@ import { Fragment, useEffect, useRef, type ReactNode } from 'react'
 import { Link } from '@tanstack/react-router'
 import { Plus, X } from 'lucide-react'
 import { cn } from '@/lib/utils'
-import { Button } from '@/components/ui/button'
 import {
 	Tooltip,
 	TooltipContent,
 	TooltipTrigger,
 } from '@/components/ui/tooltip'
-import { NEW_THREAD } from '@/lib/room-tabs'
-import { MobileSidebarButton } from './crew-sidebar'
+import { chromeIconButton, MobileSidebarButton } from './crew-sidebar'
+import { WaitingDot } from './crew-parts'
+
+type SearchUpdate = (prev: Record<string, unknown>) => Record<string, unknown>
 
 export type TabItem = {
 	key: string
-	// The `thread` search param the tab selects; none for General.
-	thread?: string
+	// Applied to the search of the route that shows the strip.
+	search: SearchUpdate
 	title: string
 	favicon: ReactNode
 	selected: boolean
 	dot?: 'unread' | 'waiting' | null
-	onSelect?: () => void
 	// Without it the tab is pinned.
 	onDismiss?: () => void
 }
 
-// A room's tabs, as a browser's: dark like the sidebar, with the selected
-// tab in the page's colour, joined to the page. Each tab sets `thread` in
-// the current route's search, so any room whose route takes it can use one.
+// A room's tabs, as a browser's, joined to the page by the selected tab.
 export function TabStrip({
 	label,
 	tabs,
@@ -35,8 +33,7 @@ export function TabStrip({
 }: {
 	label: string
 	tabs: Array<TabItem>
-	// What + says; without it there is no +.
-	newTab?: string
+	newTab?: { label: string; search: SearchUpdate }
 	actions?: ReactNode
 }) {
 	return (
@@ -71,19 +68,16 @@ export function TabStrip({
 						render={
 							<Link
 								to="."
-								search={(prev: Record<string, unknown>) => ({
-									...prev,
-									thread: NEW_THREAD,
-								})}
-								aria-label={newTab}
-								className="text-chrome-muted hover:bg-chrome-active hover:text-chrome-foreground mb-1 grid size-7 shrink-0 place-items-center rounded-md [&_svg]:size-4"
+								search={newTab.search}
+								aria-label={newTab.label}
+								className={cn(chromeIconButton, 'mb-1')}
 								data-testid="tab-new"
 							/>
 						}
 					>
 						<Plus />
 					</TooltipTrigger>
-					<TooltipContent side="bottom">{newTab}</TooltipContent>
+					<TooltipContent side="bottom">{newTab.label}</TooltipContent>
 				</Tooltip>
 			)}
 			<div className="ms-auto mb-1 flex shrink-0 items-center gap-0.5">
@@ -111,36 +105,29 @@ function Tab({ tab }: { tab: TabItem }) {
 					: 'hover:bg-chrome-active/70'
 			)}
 			data-testid="tab"
-			data-key={tab.thread ?? 'general'}
+			data-key={tab.key}
 		>
 			<span className="flex size-4 shrink-0 items-center justify-center [&_svg]:size-3.5">
 				{tab.favicon}
 			</span>
 			<Link
 				to="."
-				search={(prev: Record<string, unknown>) => {
-					const { thread: _, ...rest } = prev
-					return tab.thread ? { ...rest, thread: tab.thread } : rest
-				}}
+				search={tab.search}
 				title={tab.title}
 				aria-current={tab.selected ? 'page' : undefined}
-				onClick={tab.onSelect}
 				className="focus-visible:after:ring-ring min-w-0 flex-1 truncate outline-none after:absolute after:inset-0 after:rounded-t-lg focus-visible:after:ring-2"
 			>
 				{tab.title}
 			</Link>
 			{tab.dot && !tab.selected && (
-				<span
-					className={cn(
-						'size-2 shrink-0 rounded-full',
-						tab.dot === 'waiting' ? 'bg-amber-200' : 'bg-chrome-accent'
+				<span data-testid="tab-dot" data-key={tab.dot} className="flex">
+					{tab.dot === 'waiting' ? (
+						<WaitingDot title="Waiting on you" testId="tab-waiting" />
+					) : (
+						<span className="bg-chrome-accent size-2 shrink-0 rounded-full">
+							<span className="sr-only">Something new</span>
+						</span>
 					)}
-					data-testid="tab-dot"
-					data-key={tab.dot}
-				>
-					<span className="sr-only">
-						{tab.dot === 'waiting' ? 'Waiting on you' : 'Something new'}
-					</span>
 				</span>
 			)}
 			{tab.onDismiss && (
@@ -151,7 +138,7 @@ function Tab({ tab }: { tab: TabItem }) {
 					className={cn(
 						'relative z-10 grid size-5 shrink-0 place-items-center rounded-sm [&_svg]:size-3.5',
 						tab.selected
-							? 'text-muted-foreground hover:bg-neutral-200 hover:text-foreground'
+							? 'text-muted-foreground hover:text-foreground hover:bg-neutral-200'
 							: 'text-chrome-muted hover:bg-chrome-border hover:text-chrome-foreground'
 					)}
 					data-testid="tab-dismiss"
@@ -161,40 +148,5 @@ function Tab({ tab }: { tab: TabItem }) {
 				</button>
 			)}
 		</div>
-	)
-}
-
-// An icon button at the strip's end, with its count beside the icon.
-export function StripButton({
-	label,
-	pressed,
-	onClick,
-	testId,
-	children,
-}: {
-	label: string
-	pressed: boolean
-	onClick: () => void
-	testId: string
-	children: ReactNode
-}) {
-	return (
-		<Tooltip>
-			<TooltipTrigger
-				render={
-					<Button
-						variant="ghost"
-						aria-pressed={pressed}
-						data-testid={testId}
-						className="text-chrome-foreground hover:bg-chrome-active hover:text-chrome-foreground aria-pressed:bg-chrome-active aria-pressed:text-chrome-accent h-7 min-w-7 gap-1 px-1.5"
-						onClick={onClick}
-					/>
-				}
-			>
-				<span className="sr-only">{label}</span>
-				{children}
-			</TooltipTrigger>
-			<TooltipContent side="bottom">{label}</TooltipContent>
-		</Tooltip>
 	)
 }

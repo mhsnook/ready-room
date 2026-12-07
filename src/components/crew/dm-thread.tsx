@@ -35,6 +35,7 @@ import {
 	useStartThread,
 } from '@/lib/crew'
 import { newThreadDraft } from '@/lib/drafts'
+import { withThread } from '@/lib/room-tabs'
 import type { ThreadRow } from '@/lib/open-threads'
 import { plural } from '../../../shared/standards'
 import { WorkingMarker } from './crew-parts'
@@ -53,14 +54,12 @@ const cardsWaitingText = (count: number) =>
 // and the back button closes it.
 export function useOpenThread() {
 	const navigate = useNavigate()
-	return (room: RoomKey, root: string | null) =>
+	return (room: RoomKey, root: string | null, replace = false) =>
 		void navigate({
 			to: '/room/$room',
 			params: { room },
-			search: (prev: Record<string, unknown>) => {
-				const { thread: _, ...rest } = prev
-				return root ? { ...rest, thread: root } : rest
-			},
+			search: withThread(root),
+			replace,
 		})
 }
 
@@ -70,10 +69,7 @@ export function ThreadFooter({ row }: { row: ThreadRow }) {
 		<Link
 			to="/room/$room"
 			params={{ room: row.room }}
-			search={(prev: Record<string, unknown>) => ({
-				...prev,
-				thread: row.root.id,
-			})}
+			search={withThread(row.root.id)}
 			className="text-muted-foreground hover:text-foreground inline-flex items-center gap-1.5 text-xs"
 			data-testid="crew-dm-thread-footer"
 			data-key={row.root.id}
@@ -291,7 +287,6 @@ function ThreadCompose({
 			<ComposeBar
 				{...composer.barProps}
 				onSend={send}
-				startSlot={composer.tools}
 				focusWhen
 				placeholder={`Reply in this thread with ${displayName(room)}`}
 				inputTestId="thread-compose-input"
@@ -338,7 +333,6 @@ export function NewThreadPane({
 				<ComposeBar
 					{...composer.barProps}
 					onSend={send}
-					startSlot={composer.tools}
 					busy={composer.barProps.busy || start.isPending}
 					focusWhen
 					placeholder={`Start a thread with ${displayName(room)}`}

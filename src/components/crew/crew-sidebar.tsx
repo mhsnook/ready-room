@@ -45,7 +45,12 @@ import { projectsQuery } from '@/lib/projects'
 import { threadCounts, threadsInRoom, useThreadRows } from '@/lib/open-threads'
 import { plural } from '../../../shared/standards'
 import { focusQuery } from '@/lib/focus'
-import { AdminAvatar, AgentAvatar, ProjectAvatar } from './crew-parts'
+import {
+	AdminAvatar,
+	AgentAvatar,
+	ProjectAvatar,
+	WaitingDot,
+} from './crew-parts'
 
 // A blue count is of things with something new: a room's own timeline is
 // one, and each open thread in it another. A timeline the admin has never
@@ -220,7 +225,7 @@ export function CrewSidebar({ onNavigate }: { onNavigate?: () => void }) {
 	)
 }
 
-const chromeIconButton =
+export const chromeIconButton =
 	'text-chrome-muted hover:bg-chrome-active hover:text-chrome-foreground data-[status=active]:bg-chrome-active data-[status=active]:text-chrome-accent grid size-7 shrink-0 cursor-pointer place-items-center rounded-md [&_svg]:size-4'
 
 const rowClass =
@@ -424,10 +429,9 @@ function SidebarItem({
 					</span>
 				)}
 				{cards > 0 && (
-					<span
-						className="size-2 shrink-0 rounded-full bg-amber-200"
+					<WaitingDot
 						title={`${plural(cards, 'card waits', 'cards wait')} on you`}
-						data-testid="crew-sidebar-cards"
+						testId="crew-sidebar-cards"
 					/>
 				)}
 				<CountPills unread={unread} open={open} />
@@ -436,7 +440,15 @@ function SidebarItem({
 	)
 }
 
-function CountPills({ unread, open }: { unread: number; open: number }) {
+export function CountPills({
+	unread,
+	open,
+	testId = 'crew-sidebar',
+}: {
+	unread: number
+	open: number
+	testId?: string
+}) {
 	return (
 		<>
 			{unread > 0 && (
@@ -447,7 +459,7 @@ function CountPills({ unread, open }: { unread: number; open: number }) {
 						'thing with something new',
 						'things with something new'
 					)}
-					data-testid="crew-sidebar-unread"
+					data-testid={`${testId}-unread`}
 				>
 					{unread}
 				</span>
@@ -456,7 +468,7 @@ function CountPills({ unread, open }: { unread: number; open: number }) {
 				<span
 					className={cn(countPill, 'border-chrome-muted border')}
 					title={plural(open, 'open thread', 'open threads')}
-					data-testid="crew-sidebar-open"
+					data-testid={`${testId}-open`}
 				>
 					{open}
 				</span>

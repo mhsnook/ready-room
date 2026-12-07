@@ -1,4 +1,4 @@
-import type { ComponentProps, ReactNode } from 'react'
+import type { ReactNode } from 'react'
 import { Link, useNavigate } from '@tanstack/react-router'
 import { useQuery } from '@tanstack/react-query'
 import {
@@ -27,7 +27,9 @@ import { plural } from '../../../shared/standards'
 import { useCloseThread } from '@/lib/crew'
 import { dayLabel, shortWhen } from '@/lib/format'
 import { projectName, projectsQuery, sharedRoomName } from '@/lib/projects'
+import { withThread } from '@/lib/room-tabs'
 import {
+	byLatest,
 	closedRows,
 	isQuiet,
 	matchesFilter,
@@ -201,43 +203,16 @@ function RoomPicker({
 	)
 }
 
-// A thread's link opens it beside the list it is in: Open threads', or its
-// room's.
-function ThreadLink({
-	row,
-	inRoom,
-	...props
-}: { row: ThreadRow; inRoom: boolean } & Omit<
-	ComponentProps<'a'>,
-	'href' | 'ref'
->) {
-	return inRoom ? (
-		<Link
-			to="/room/$room"
-			params={{ room: row.room }}
-			search={{ thread: row.root.id }}
-			{...props}
-		/>
-	) : (
-		<Link
-			to="/threads"
-			search={(prev) => ({ ...prev, thread: row.root.id })}
-			{...props}
-		/>
-	)
-}
-
 function ThreadRowItem({
 	row,
 	now,
 	selected,
-	inRoom = false,
+	showRoom = true,
 }: {
 	row: ThreadRow
 	now: number
 	selected: boolean
-	// In its room's list, which needs no room name.
-	inRoom?: boolean
+	showRoom?: boolean
 }) {
 	const quiet = isQuiet(row, now)
 	return (
@@ -254,21 +229,21 @@ function ThreadRowItem({
 			<AgentAvatar agent={row.owner} />
 			<div className="min-w-0 flex-1">
 				<div className="flex items-baseline gap-2">
-					<ThreadLink
-						row={row}
-						inRoom={inRoom}
+					<Link
+						to="."
+						search={withThread(row.root.id)}
 						aria-current={selected || undefined}
 						className="min-w-0 truncate text-sm font-semibold after:absolute after:inset-0"
 					>
 						{threadTitle(row.root)}
-					</ThreadLink>
+					</Link>
 					{row.waiting > 0 && <WaitingChip />}
 					<span className="text-muted-foreground text-meta ms-auto shrink-0">
 						{shortWhen(row.lastAt)}
 					</span>
 				</div>
 				<div className="text-muted-foreground text-meta mt-0.5 flex min-w-0 items-center gap-1.5">
-					{!inRoom && (
+					{showRoom && (
 						<span className="truncate">
 							{roomLabel(row.room)}
 							{row.kind === 'side-thread' &&
@@ -328,15 +303,22 @@ function WaitingChip() {
 	)
 }
 
-function ProjectChip({ project }: { project: string }) {
-	const { data: name = project } = useQuery({
+const useProjectName = (project: string) =>
+	useQuery({
 		...projectsQuery(),
 		select: (projects) => projectName(projects, project),
-	})
+	}).data ?? project
+
+export function ProjectFavicon({ project }: { project: string }) {
+	const name = useProjectName(project)
+	return <ProjectAvatar project={{ key: project, name }} size="xs" />
+}
+
+function ProjectChip({ project }: { project: string }) {
 	return (
 		<span className="flex shrink-0 items-center gap-1">
-			<ProjectAvatar project={{ key: project, name }} size="xs" />
-			{name}
+			<ProjectFavicon project={project} />
+			{useProjectName(project)}
 		</span>
 	)
 }
@@ -344,11 +326,9 @@ function ProjectChip({ project }: { project: string }) {
 function ClosedThisWeek({
 	rows,
 	selected,
-	inRoom = false,
 }: {
 	rows: Array<ThreadRow>
 	selected: string | undefined
-	inRoom?: boolean
 }) {
 	return (
 		<Collapsible className="px-4 py-3" data-testid="open-threads-closed">
@@ -366,9 +346,9 @@ function ClosedThisWeek({
 				<ul className="mt-1.5 space-y-1 ps-5">
 					{rows.map((row) => (
 						<li key={row.root.id}>
-							<ThreadLink
-								row={row}
-								inRoom={inRoom}
+							<Link
+								to="."
+								search={withThread(row.root.id)}
 								aria-current={row.root.id === selected || undefined}
 								className="text-muted-foreground hover:text-foreground aria-[current]:text-foreground text-meta flex gap-2"
 								data-testid="open-threads-closed-item"
@@ -380,7 +360,7 @@ function ClosedThisWeek({
 								<span className="shrink-0">
 									{shortWhen(row.closedAt ?? '')}
 								</span>
-							</ThreadLink>
+							</Link>
 						</li>
 					))}
 				</ul>
@@ -407,8 +387,7 @@ function useOpenedLine(row: ThreadRow) {
 	return `Opened ${onDay(row.thread.at)} from ${from} · ${plural(row.replyCount + 1, 'message', 'messages')}`
 }
 
-// The bar over a thread: its title, who it is with, where it began, its
-// project, and closing it. `children` are the icons before the close.
+// `children` are icons that go before Close thread.
 export function ThreadAddressBar({
 	row,
 	menu,
@@ -514,9 +493,7 @@ export function RoomThreadList({
 	onClose: () => void
 }) {
 	const now = useMinuteClock()
-	const open = rows
-		.filter((row) => !row.closedAt)
-		.toSorted((a, b) => b.lastAt.localeCompare(a.lastAt))
+	const open = rows.filter((row) => !row.closedAt).toSorted(byLatest)
 	const closed = closedRows(rows, now)
 	return (
 		<SidePanel
@@ -533,7 +510,7 @@ export function RoomThreadList({
 							row={row}
 							now={now}
 							selected={row.root.id === selected}
-							inRoom
+							showRoom={false}
 						/>
 					))}
 				</ul>
@@ -543,7 +520,7 @@ export function RoomThreadList({
 				</p>
 			)}
 			{closed.length > 0 && (
-				<ClosedThisWeek rows={closed} selected={selected} inRoom />
+				<ClosedThisWeek rows={closed} selected={selected} />
 			)}
 		</SidePanel>
 	)

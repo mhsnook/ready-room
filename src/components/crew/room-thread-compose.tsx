@@ -28,7 +28,6 @@ export function RoomThreadCompose({
 			<ComposeBar
 				{...composer.barProps}
 				onSend={send}
-				startSlot={composer.tools}
 				focusWhen={focusWhen}
 				placeholder={`Message ${displayName(room)}`}
 				inputTestId="room-compose-input"

@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react'
 import { createFileRoute, notFound } from '@tanstack/react-router'
-import { useQuery, useSuspenseQuery } from '@tanstack/react-query'
+import { useSuspenseQuery } from '@tanstack/react-query'
 import {
 	Info,
 	MessageSquare,
@@ -29,9 +29,14 @@ import {
 	threadQuery,
 	workspaceQuery,
 } from '@/lib/crew'
-import { threadsInRoom, threadTitle } from '@/lib/open-threads'
-import { projectName, projectsQuery } from '@/lib/projects'
-import { hideTab, NEW_THREAD, showTab, useTabRows } from '@/lib/room-tabs'
+import { threadCounts, threadsInRoom, threadTitle } from '@/lib/open-threads'
+import {
+	hideTab,
+	NEW_THREAD,
+	showTab,
+	useTabRows,
+	withThread,
+} from '@/lib/room-tabs'
 import {
 	NewThreadPane,
 	StartThreadButton,
@@ -40,23 +45,18 @@ import {
 	useOpenThread,
 } from '@/components/crew/dm-thread'
 import {
+	ProjectFavicon,
 	RoomThreadList,
 	ThreadAddressBar,
 } from '@/components/crew/open-threads'
-import {
-	AgentAvatar,
-	ProjectAvatar,
-	WorkingMarker,
-} from '@/components/crew/crew-parts'
+import { AgentAvatar, WorkingMarker } from '@/components/crew/crew-parts'
+import { CountPills } from '@/components/crew/crew-sidebar'
+import { AddressBarButton } from '@/components/crew/address-bar'
 import { LiveRuns, useRunParts } from '@/components/crew/run-steps'
-import {
-	StripButton,
-	TabStrip,
-	type TabItem,
-} from '@/components/crew/tab-strip'
-import { SidePanelSlot } from '@/components/crew/side-panel'
+import { TabStrip, type TabItem } from '@/components/crew/tab-strip'
+import { SidePanelSlot, useSidePanel } from '@/components/crew/side-panel'
 import { RoomThreadCompose } from '@/components/crew/room-thread-compose'
-import { DetailsPanel, useDetailsPanel } from '@/components/crew/details-panel'
+import { DetailsPanel } from '@/components/crew/details-panel'
 import { RoomTimeline } from '@/components/crew/room-timeline'
 import {
 	StreamingReply,
@@ -107,13 +107,11 @@ function SubjectRoom({ room }: { room: RoomKey }) {
 	const { me } = Route.useRouteContext()
 	const { data: thread } = useSuspenseQuery(threadQuery(room))
 	const { data: crewRoom } = useSuspenseQuery(roomQuery())
-	const { data: projects = [] } = useQuery(projectsQuery())
 	const [newSince] = useState(thread.seenAt)
-	const details = useDetailsPanel()
+	// Beside General while no thread is selected.
+	const [panel, setPanel] = useSidePanel<'details' | 'threads'>('details')
 	const { thread: selected } = Route.useSearch()
-	const navigate = Route.useNavigate()
 	const openThreadIn = useOpenThread()
-	const [listOpen, setListOpen] = useState(false)
 	const members = [room]
 	const shown = conversationShownIn(null)
 	const working = members.filter((key) =>
@@ -127,44 +125,36 @@ function SubjectRoom({ room }: { room: RoomKey }) {
 	const threads = new Map(rows.map((row) => [row.root.id, row]))
 	const selectedRow = selected ? threads.get(selected) : undefined
 	const tabRows = useTabRows(rows, selected ?? null)
-	const threadsUnread = rows.filter((row) => row.unread > 0).length
-	const openCount = rows.filter((row) => !row.closedAt).length
-	// The details panel stays open under a thread or the thread list, hidden.
-	const detailsShown = details.open && !selected && !listOpen
+	const counts = threadCounts(rows)
 	useEffect(() => {
-		if (selected) showTab(selected)
+		if (selected && selected !== NEW_THREAD) showTab(selected)
 	}, [selected])
+
+	// Opening a panel puts General back beside it.
+	const togglePanel = (which: 'details' | 'threads') => {
+		if (selected) openThreadIn(room, null)
+		setPanel(panel === which && !selected ? null : which)
+	}
 
 	const tabs: Array<TabItem> = [
 		{
 			key: 'general',
+			search: withThread(null),
 			title: 'General',
 			favicon: <AgentAvatar agent={room} size="xs" />,
 			selected: !selected,
-			// While a thread is beside it, General alone fills the page.
-			onSelect: () => setListOpen(false),
 		},
-		...tabRows.map((row) => ({
+		...tabRows.map((row): TabItem => ({
 			key: row.root.id,
-			thread: row.root.id,
+			search: withThread(row.root.id),
 			title: threadTitle(row.root),
 			favicon: row.project ? (
-				<ProjectAvatar
-					project={{
-						key: row.project,
-						name: projectName(projects, row.project),
-					}}
-					size="xs"
-				/>
+				<ProjectFavicon project={row.project} />
 			) : (
 				<MessageSquare className="text-chrome-muted" />
 			),
 			selected: row.root.id === selected,
-			dot: row.waiting
-				? ('waiting' as const)
-				: row.unread
-					? ('unread' as const)
-					: null,
+			dot: row.waiting ? 'waiting' : row.unread ? 'unread' : null,
 			onDismiss: () => {
 				hideTab(row.root.id)
 				if (row.root.id === selected) openThreadIn(room, null)
@@ -174,7 +164,7 @@ function SubjectRoom({ room }: { room: RoomKey }) {
 			? [
 					{
 						key: NEW_THREAD,
-						thread: NEW_THREAD,
+						search: withThread(NEW_THREAD),
 						title: 'New thread',
 						favicon: <MessageSquarePlus className="text-muted-foreground" />,
 						selected: true,
@@ -189,44 +179,35 @@ function SubjectRoom({ room }: { room: RoomKey }) {
 			<TabStrip
 				label={roomNames[room]}
 				tabs={tabs}
-				newTab={`Start a thread with ${displayName(room)}`}
+				newTab={{
+					label: `Start a thread with ${displayName(room)}`,
+					search: withThread(NEW_THREAD),
+				}}
 				actions={
 					<>
-						<StripButton
+						<AddressBarButton
 							label="Threads in this room"
 							testId="threads-button"
-							pressed={listOpen && !selected}
-							onClick={() => {
-								if (selected) openThreadIn(room, null)
-								setListOpen(!listOpen || !!selected)
-							}}
+							pressed={panel === 'threads' && !selected}
+							className={stripButton}
+							onClick={() => togglePanel('threads')}
 						>
 							<MessagesSquare />
-							{openCount > 0 && (
-								<span
-									className={cn(
-										'text-meta',
-										threadsUnread && 'text-chrome-accent font-semibold'
-									)}
-									data-testid="threads-count"
-								>
-									{threadsUnread || openCount}
-								</span>
-							)}
-						</StripButton>
-						<StripButton
+							<CountPills
+								unread={counts.unread}
+								open={counts.open}
+								testId="threads"
+							/>
+						</AddressBarButton>
+						<AddressBarButton
 							label="Details"
 							testId="details-button"
-							pressed={detailsShown}
-							onClick={() => {
-								if (detailsShown) return details.toggle()
-								setListOpen(false)
-								if (selected) openThreadIn(room, null)
-								if (!details.open) details.toggle()
-							}}
+							pressed={panel === 'details' && !selected}
+							className={stripButton}
+							onClick={() => togglePanel('details')}
 						>
 							<Info />
-						</StripButton>
+						</AddressBarButton>
 					</>
 				}
 			/>
@@ -281,12 +262,7 @@ function SubjectRoom({ room }: { room: RoomKey }) {
 						{selected === NEW_THREAD ? (
 							<NewThreadPane
 								room={room}
-								onStarted={(root) =>
-									void navigate({
-										search: (prev) => ({ ...prev, thread: root }),
-										replace: true,
-									})
-								}
+								onStarted={(root) => openThreadIn(room, root, true)}
 							/>
 						) : selectedRow ? (
 							<>
@@ -304,18 +280,18 @@ function SubjectRoom({ room }: { room: RoomKey }) {
 							</p>
 						)}
 					</section>
-				) : listOpen ? (
+				) : panel === 'threads' ? (
 					<SidePanelSlot>
 						<RoomThreadList
 							rows={rows}
 							selected={selected}
-							onClose={() => setListOpen(false)}
+							onClose={() => setPanel(null)}
 						/>
 					</SidePanelSlot>
 				) : (
-					details.open && (
+					panel === 'details' && (
 						<SidePanelSlot>
-							<DetailsPanel room={room} onClose={details.close} />
+							<DetailsPanel room={room} onClose={() => setPanel(null)} />
 						</SidePanelSlot>
 					)
 				)}
@@ -323,6 +299,9 @@ function SubjectRoom({ room }: { room: RoomKey }) {
 		</div>
 	)
 }
+
+const stripButton =
+	'text-chrome-foreground hover:bg-chrome-active hover:text-chrome-foreground aria-pressed:bg-chrome-active aria-pressed:text-chrome-accent'
 
 function EmptyThread({ room }: { room: RoomKey }) {
 	return (

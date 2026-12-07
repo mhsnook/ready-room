@@ -66,6 +66,25 @@ function LetterAvatar({
 	)
 }
 
+// The amber dot that says something waits on the admin, on the dark chrome.
+export function WaitingDot({
+	title,
+	testId,
+}: {
+	title: string
+	testId: string
+}) {
+	return (
+		<span
+			className="size-2 shrink-0 rounded-full bg-amber-200"
+			title={title}
+			data-testid={testId}
+		>
+			<span className="sr-only">{title}</span>
+		</span>
+	)
+}
+
 export function AgentAvatar({
 	agent,
 	size = 'md',

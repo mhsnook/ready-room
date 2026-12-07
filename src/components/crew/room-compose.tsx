@@ -95,7 +95,6 @@ export function RoomCompose({
 					if (!value.trim()) setOverride(null)
 				}}
 				onSend={send}
-				startSlot={composer.tools}
 				focusWhen
 				placeholder="Message the crew, or @ someone"
 				inputTestId="crew-compose-input"
