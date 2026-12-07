@@ -1,0 +1,56 @@
+import { useQuery } from '@tanstack/react-query'
+import { documentsQuery } from '@/lib/crew'
+import { cardsWaitingText, type ThreadRow } from '@/lib/open-threads'
+import { documentIds } from '@/lib/refs'
+import { SidePanel } from './side-panel'
+import { DocumentList } from './details-panel'
+import { ProjectChip } from './crew-parts'
+import { useOpenedLine } from './open-threads'
+import { Section } from './workspace-parts'
+
+export function ThreadDetailsPanel({
+	row,
+	onClose,
+}: {
+	row: ThreadRow
+	onClose: () => void
+}) {
+	const opened = useOpenedLine(row)
+	const linked = new Set(
+		[row.root, ...row.replies].flatMap((message) => documentIds(message.body))
+	)
+	const { data: documents = [] } = useQuery({
+		...documentsQuery(),
+		select: (all) => all.filter((doc) => linked.has(doc.id)),
+	})
+	const source = row.kind === 'thread' ? row.thread.source : null
+	return (
+		<SidePanel
+			title="Thread details"
+			testId="thread-details"
+			testKey={row.root.id}
+			onClose={onClose}
+		>
+			<div className="space-y-6">
+				<Section title="About">
+					<div className="space-y-1.5 text-sm">
+						<p>{opened}</p>
+						{source && (
+							<p className="text-muted-foreground">“{source.excerpt}”</p>
+						)}
+						{row.project && (
+							<div className="text-meta">
+								<ProjectChip project={row.project} />
+							</div>
+						)}
+						{row.waiting > 0 && <p>{cardsWaitingText(row.waiting)}</p>}
+					</div>
+				</Section>
+				<DocumentList
+					documents={documents}
+					empty="No document is linked in this thread yet."
+				/>
+			</div>
+		</SidePanel>
+	)
+}

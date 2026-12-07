@@ -80,3 +80,32 @@
 	--shimmer-image: none;
 	--shimmer-text-fill: currentColor;
 }
+
+/* The selected tab's concave feet, which join it to the page below it. */
+@utility tab-feet {
+	&::before,
+	&::after {
+		content: '';
+		position: absolute;
+		bottom: 0;
+		width: 0.5rem;
+		height: 0.5rem;
+		pointer-events: none;
+	}
+	&::before {
+		left: -0.5rem;
+		background: radial-gradient(
+			circle at 0 0,
+			transparent 0.5rem,
+			var(--color-neutral-50) calc(0.5rem + 0.5px)
+		);
+	}
+	&::after {
+		right: -0.5rem;
+		background: radial-gradient(
+			circle at 100% 0,
+			transparent 0.5rem,
+			var(--color-neutral-50) calc(0.5rem + 0.5px)
+		);
+	}
+}

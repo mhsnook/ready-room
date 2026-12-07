@@ -27,19 +27,20 @@ here.
 
 ## Open threads at `/threads`
 
-| ID                                                                                | What it marks                                                |
-| --------------------------------------------------------------------------------- | ------------------------------------------------------------ |
-| `open-threads-link`                                                               | The sidebar's Open threads entry                             |
-| `open-threads-total`                                                              | "7 across 4 rooms"                                           |
-| `open-threads-filter` + `data-key`                                                | A filter: `all`, `waiting` or `quiet`                        |
-| `open-threads-room`                                                               | The room picker                                              |
-| `open-thread` + `data-key=<first message id>`                                     | One open thread in the list                                  |
-| `open-thread-waiting`, `open-thread-unread`                                       | A row's "Waiting on you", and its count of new messages      |
-| `open-thread-quiet`, `open-thread-close`                                          | A quiet row's "Quiet 4 days", and its "Close it?"            |
-| `open-threads-closed`, `open-threads-closed-item` + `data-key=<first message id>` | The "Closed this week" line, and one closed thread in it     |
-| `open-thread-pane` + `data-key=<first message id>`                                | The selected thread beside the list                          |
-| `open-thread-in-room`                                                             | The icon that opens the selected thread in its room          |
-| `open-thread-side-foot`                                                           | The line under a side-thread, which only its agents write in |
+| ID                                                                                | What it marks                                                   |
+| --------------------------------------------------------------------------------- | --------------------------------------------------------------- |
+| `open-threads-link`                                                               | The sidebar's Open threads entry                                |
+| `open-threads-total`                                                              | "7 across 4 rooms"                                              |
+| `open-threads-filter` + `data-key`                                                | A filter: `all`, `waiting` or `quiet`                           |
+| `open-threads-room`                                                               | The room picker                                                 |
+| `open-thread` + `data-key=<first message id>`                                     | One open thread in the list                                     |
+| `open-thread-waiting`, `open-thread-unread`                                       | A row's "Waiting on you", and its count of new messages         |
+| `open-thread-closed`                                                              | A row's "Closed Tue", on a closed thread whose card still waits |
+| `open-thread-quiet`, `open-thread-close`                                          | A quiet row's "Quiet 4 days", and its "Close it?"               |
+| `open-threads-closed`, `open-threads-closed-item` + `data-key=<first message id>` | The "Closed this week" line, and one closed thread in it        |
+| `open-thread-pane` + `data-key=<first message id>`                                | The selected thread beside the list                             |
+| `open-thread-in-room`                                                             | The icon that opens the selected thread in its room             |
+| `open-thread-side-foot`                                                           | The line under a side-thread, which only its agents write in    |
 
 ## Settings at `/settings`
 
@@ -146,16 +147,20 @@ In an agent's room's details (Rituals), a project's room's details (Parked), and
 | `crew-thread` + `data-key=<message id>`, `crew-thread-toggle`                                                                                                  | A favour folded under its note, and its toggle                                                                                              |
 | `crew-thread-replies`                                                                                                                                          | An open favour's replies, drawn as a timeline of `crew-message`s                                                                            |
 | `crew-streaming-reply`                                                                                                                                         | An agent's reply in its own room while it streams                                                                                           |
-| `crew-dm-thread` + `data-key=<first message id>`                                                                                                               | A thread in an agent's room, open beside the room                                                                                           |
+| `thread-details` + `data-key=<first message id>`                                                                                                               | A thread's own sidebar, beside it in the room                                                                                               |
+| `crew-dm-thread` + `data-key=<first message id, or new>`                                                                                                       | The selected thread's page in an agent's room                                                                                               |
 | `crew-dm-thread-footer` + `data-key=<first message id>`                                                                                                        | "Thread · 3 replies" under a thread's first message                                                                                         |
 | `crew-dm-thread-close`, `crew-dm-thread-closed`                                                                                                                | A thread's Close thread button, and the line a closed thread shows in place of its compose bar                                              |
-| `crew-dm-thread-source`                                                                                                                                        | Where a thread from a shared room came from                                                                                                 |
-| `crew-thread-list`, `crew-thread-list-item` + `data-key=<first message id>`                                                                                    | The room's Threads list, and one thread in it                                                                                               |
-| `threads-button`, `threads-count`                                                                                                                              | The Threads button in an agent's room's header, and its count                                                                               |
+| `crew-dm-thread-source`                                                                                                                                        | The icon in a thread's address bar to the shared room's message it was taken from                                                           |
+| `crew-thread-list`                                                                                                                                             | The room's "Threads in this room" list, whose rows are `open-thread`                                                                        |
+| `threads-button`, `threads-unread`, `threads-open`                                                                                                             | The list icon at the end of an agent's room's tab strip, and its count                                                                      |
+| `tab-strip`, `tab` + `data-key=<first message id, general or new>`                                                                                             | A room's tab strip, and one tab in it                                                                                                       |
+| `tab-dot` + `data-key=unread\|waiting`, `tab-dismiss`                                                                                                          | A tab's dot, and its ×                                                                                                                      |
+| `tab-new`                                                                                                                                                      | The + that opens a new thread's tab                                                                                                         |
+| `new-thread`, `new-thread-input`, `new-thread-send`                                                                                                            | A new thread's tab: its empty text, and its compose bar                                                                                     |
 | `crew-start-thread` + `data-key=<message id>`                                                                                                                  | "Start a thread" under a message in an agent's room                                                                                         |
 | `crew-take-to-thread` + `data-key=<message id>`, `crew-take-to-thread-agent` + `data-key=<agent key>`                                                          | "Take to a thread" under a shared room's message, and its choice of agent                                                                   |
 | `crew-thread-link` + `data-key=<first message id>`                                                                                                             | A `thread:` link in text                                                                                                                    |
-| `room-compose-thread`                                                                                                                                          | The compose bar's button that starts a thread with the next message                                                                         |
 | `thread-compose-input`, `thread-compose-send`                                                                                                                  | A thread's compose bar                                                                                                                      |
 | `crew-card-copy`                                                                                                                                               | A card's Copy brief button                                                                                                                  |
 | `claude-session-link`                                                                                                                                          | A link that starts a Claude Code session: on a filed draft card, an open issue or pull request, and a waiting parked item                   |

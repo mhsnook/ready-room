@@ -1,0 +1,53 @@
+import { browserRecord } from './browser-record'
+import type { ThreadRow } from './open-threads'
+
+// The tab of a new thread, before its first message makes it one.
+export const NEW_THREAD = 'new'
+
+// Selects a tab on whichever room's route is showing; null selects General.
+export const withThread =
+	(root: string | null) => (prev: Record<string, unknown>) => ({
+		...prev,
+		thread: root ?? undefined,
+	})
+
+// For each thread whose tab the admin took off the strip, by its first
+// message: its latest activity then, by the server's clock, so a later
+// message brings the tab back. Which tabs show is this browser's alone.
+const hiddenTabs = browserRecord<string>(
+	'ready-room-hidden-tabs',
+	(lastAt) => lastAt
+)
+
+export const hideTab = (row: ThreadRow) =>
+	hiddenTabs.set(row.root.id, row.lastAt)
+
+export function showTab(root: string) {
+	if (root in hiddenTabs.use.getState()) hiddenTabs.set(root, undefined)
+}
+
+export const useTabRows = (rows: Array<ThreadRow>, selected: string | null) =>
+	tabRows(rows, hiddenTabs.use(), selected)
+
+// A room's open threads in the order they started, as tabs. A tab taken off
+// the strip comes back when someone writes in its thread, and the selected
+// thread always has one, closed or not.
+export function tabRows(
+	rows: Array<ThreadRow>,
+	hidden: Record<string, string>,
+	selected: string | null
+) {
+	const shown = (row: ThreadRow) => {
+		const lastAtHidden = hidden[row.root.id]
+		return (
+			!row.closedAt && (lastAtHidden === undefined || lastAtHidden < row.lastAt)
+		)
+	}
+	return rows
+		.filter((row) => row.root.id === selected || shown(row))
+		.toSorted((a, b) => startedAt(a).localeCompare(startedAt(b)))
+}
+
+// A thread started from an older message is as new as the thread.
+const startedAt = (row: ThreadRow) =>
+	row.kind === 'thread' ? row.thread.at : row.root.at
