@@ -296,7 +296,7 @@ describe("a thread's briefing", () => {
 				'We ship Friday. How many users signed up this week?',
 				{
 					author: 'command-1',
-					authorName: 'Riker',
+					authorName: 'Janeway',
 					place: 'room:command-1',
 				}
 			),
@@ -305,8 +305,8 @@ describe("a thread's briefing", () => {
 			unread: { since: false, messages: [] },
 		})
 		expect(text).toContain('## This favour')
-		expect(text).toContain('Riker asked you for a favour')
-		expect(text).toContain('Riker: We ship Friday.')
+		expect(text).toContain('Janeway asked you for a favour')
+		expect(text).toContain('Janeway: We ship Friday.')
 		expect(text).toContain('reply_in_thread')
 		expect(text).not.toContain('own room')
 	})

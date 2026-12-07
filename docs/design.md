@@ -19,18 +19,20 @@ The Ready Room app's design language, as set on Dec 3, 2026, when the Captain mo
 - Page #eef1f4, General column #f7f9fa, thread column #fff, borders #d3dae1.
 - Ink #1b2129, secondary #5c6773. On light surfaces the blue is #1f5f99 (links, primary button, done marks), with #dcecfb fills and #1d4f80 text.
 - Amber #fbecd2 / #6b4100, only for "Waiting on you".
-- Crew avatars as tinted squares: Riker #e0b878, Data #a8d8c8, Miles #8cc8ff, Keiko #d9b3e6, the Captain #c4ccd5. Project favicons: Sunlo #f4b740, RR App #8cc8ff, Emju #a8d8c8.
+- Crew avatars as tinted squares: Janeway #e0b878, Data #a8d8c8, Miles #8cc8ff, Keiko #d9b3e6, the Captain #c4ccd5. Project favicons: Sunlo #f4b740, RR App #8cc8ff, Emju #a8d8c8.
 
 ## Components
 
 - **Sidebar counts:** a light-blue filled pill for unread, a grey outlined pill for open threads, explained by a key at the bottom. Open question: unread should count threads with something new, everywhere, not messages.
-- **Thread tabs:** browser tabs with rounded tops. The active tab is the colour of the page and has concave feet that join it to the page. Inactive tabs have 1px dividers, a project favicon, a title cut off with an ellipsis, an unread dot and a ×. General is a pinned tab, always first, with no ×. A + opens a new thread.
-- **Address bar:** a white pill with the thread's title, owner, project, a stage chip ("Working · 2 of 5 finished") and the gear. On the room screen it sits under the tabs; on Open loops it heads the detail pane.
+- **Thread tabs:** browser tabs with rounded tops. The active tab is the colour of the page and has concave feet that join it to the page. Inactive tabs have 1px dividers, a project favicon, a title cut off with an ellipsis, an unread dot (amber when a card waits on you) and a ×. General is a pinned tab, always first, with no ×. A + opens a new thread. The × takes a tab off the strip and leaves the thread open; it comes back when someone writes in the thread.
+- **A tab is a page:** each tab, General or a thread, is laid out the same way, its conversation with a sidebar on the right. The tabs are not a navigator for a pane beside General. General's sidebar is the room's details. A thread's sidebar is its own: today, where it began, its project, the cards that wait on you and the documents linked in it; later, what the thread keeps for itself, such as its memories and practices, its links and pull requests, its spend and its outputs. It may be thin, but it is there, so every tab reads the same.
+- **Address bar:** a white pill with the thread's title, owner, project, a stage chip ("Working · 2 of 5 finished") and the gear. On the room screen it sits under the tabs, over the thread's conversation and not across its sidebar; on Open threads it heads the detail pane.
 - **Thread brief (gear):** Context, Goal, Finished when, To-dos (who owes what) and Learned (goes to the owner's memory on close), with the lifecycle Opened → Working → Ready to wrap → Closed across the top.
 - **Wrap-up card:** the outcome, the finished-when list, learnings with checkboxes, leftovers with where they go, and Close thread / Keep working.
 - **Closed receipt:** a check, the title, the duration, the counts and the outcome, with Read the thread and Reopen.
 - **Favours:** a grey inline chip with a bolt, never a tab. On Open loops they collect in a "Favours today" tray at the bottom.
-- **Room thread list:** the right-hand list in a room shows that room's open threads as rows with a stage chip and finished-when segments, and closed threads as dashed rows.
+- **Room thread list:** "Threads in this room" takes the sidebar beside any tab, so you can go through threads with it open. It shows the room's open threads, and any closed one whose card still waits, in the same rows as Open threads (later with a stage chip and finished-when segments), then the threads closed this week.
+- **Keyboard:** a choice made from the keyboard leaves the cursor where it was. Up and Down move through Open threads and "Threads in this room", Left and Right along the tab strip, and Enter or Space opens the thread; Tab then moves on into it. A click or tap opens a tab with the cursor in its message box, except on a touch screen.
 - **Open loops page (sketch 30):** a sidebar entry under Ready Room, with unread and open counts. It lists every open thread across every room, newest activity first. Each row has the owner's avatar, the title, an amber "Waiting on you" if it applies, the room it lives in, the project, the stage chip, the finished-when segments, the time and "N new". Filters: All, Waiting on you, Ready to wrap, Quiet, and Any room. Threads closed this week fold into one line, with the Favours tray below. The selected thread opens on the right with the address bar and gear, and "Open in Miles's DM →" jumps to its tab in that room.
 - Dates: the time for today, the weekday for this week, the date for anything older.
 

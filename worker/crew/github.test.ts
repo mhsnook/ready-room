@@ -25,11 +25,11 @@ const people: PeopleIndex = {
 		['mon.th', ['sunlo']],
 		['month2', ['sunlo']],
 		['józef', ['sunlo']],
-		['riker', ['sunlo']],
+		['janeway', ['sunlo']],
 	]),
 	uids: new Set(['cf1f69ce-10fa-4059-8fd4-3c6dcef9ba18']),
 }
-const names = namedWords(['Commander Riker', 'riker', 'sunlo', 'Sunlo'])
+const names = namedWords(['Commander Janeway', 'janeway', 'sunlo', 'Sunlo'])
 const check = (text: string) => findPersonalData(text, people, names)
 const refused = async (text: string) => (await check(text)).refused
 
@@ -82,9 +82,9 @@ describe('findPersonalData', () => {
 	})
 
 	it("lets the crew's and the projects' names through as plain words", async () => {
-		expect(await check('Riker filed this for Sunlo')).toEqual({
+		expect(await check('Janeway filed this for Sunlo')).toEqual({
 			refused: null,
-			plain: [{ word: 'riker', projects: ['sunlo'] }],
+			plain: [{ word: 'janeway', projects: ['sunlo'] }],
 		})
 	})
 
@@ -101,7 +101,7 @@ describe('findPersonalData', () => {
 		expect(await refused('thanks @month')).toBe(
 			'a username written as a handle (@month)'
 		)
-		expect(await refused('thanks @Riker!')).toMatch(/@riker/)
+		expect(await refused('thanks @Janeway!')).toMatch(/@janeway/)
 		expect(await refused('ping x@month')).toMatch(/@month/)
 		expect(await refused('an @ month later')).toBeNull()
 		expect(await refused('@monthly report')).toBeNull()

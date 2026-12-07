@@ -14,7 +14,7 @@ const doc = (
 	room,
 	name,
 	revision: 1,
-	byName: 'Riker',
+	byName: 'Janeway',
 	at: '2026-10-28T07:01:00Z',
 })
 

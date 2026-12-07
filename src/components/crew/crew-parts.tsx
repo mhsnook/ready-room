@@ -30,7 +30,7 @@ import { crewTints, useAnswerCard, useOlderBriefs } from '@/lib/crew'
 import { RETIRED } from '../../../shared/weekly'
 import { RefLink } from './ref-links'
 import { parseRef } from '@/lib/refs'
-import { projectTint, projectsQuery } from '@/lib/projects'
+import { projectName, projectTint, projectsQuery } from '@/lib/projects'
 import { useQuery } from '@tanstack/react-query'
 
 type AvatarSize = 'xs' | 'sm' | 'md' | 'lg'
@@ -62,6 +62,32 @@ function LetterAvatar({
 			)}
 		>
 			{letters}
+		</span>
+	)
+}
+
+// A dot on the dark chrome: blue for something new, amber for something
+// that waits on the admin.
+export function Dot({
+	kind,
+	title,
+	testId,
+}: {
+	kind: 'unread' | 'waiting'
+	title: string
+	testId: string
+}) {
+	return (
+		<span
+			className={cn(
+				'size-2 shrink-0 rounded-full',
+				kind === 'waiting' ? 'bg-chrome-waiting' : 'bg-chrome-accent'
+			)}
+			title={title}
+			data-testid={testId}
+			data-key={kind}
+		>
+			<span className="sr-only">{title}</span>
 		</span>
 	)
 }
@@ -109,6 +135,26 @@ export function ProjectAvatar({
 			tint={projectTint(project.key)}
 			size={size}
 		/>
+	)
+}
+
+const useProjectName = (project: string) =>
+	useQuery({
+		...projectsQuery(),
+		select: (projects) => projectName(projects, project),
+	}).data ?? project
+
+export function ProjectFavicon({ project }: { project: string }) {
+	const name = useProjectName(project)
+	return <ProjectAvatar project={{ key: project, name }} size="xs" />
+}
+
+export function ProjectChip({ project }: { project: string }) {
+	return (
+		<span className="flex shrink-0 items-center gap-1">
+			<ProjectFavicon project={project} />
+			{useProjectName(project)}
+		</span>
 	)
 }
 

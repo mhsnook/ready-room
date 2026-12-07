@@ -1,3 +1,4 @@
+import type { ReactNode } from 'react'
 import { Link, useNavigate } from '@tanstack/react-router'
 import { useQuery } from '@tanstack/react-query'
 import {
@@ -5,6 +6,7 @@ import {
 	Check,
 	ChevronDown,
 	CircleCheckBig,
+	CornerUpLeft,
 	ExternalLink,
 } from 'lucide-react'
 import { cn } from '@/lib/utils'
@@ -21,25 +23,41 @@ import {
 	SelectTrigger,
 	SelectValue,
 } from '@/components/ui/select'
-import { crew, displayName, type RoomKey } from '../../../shared/crew'
-import { plural } from '../../../shared/standards'
-import { threadConversation, useCloseThread, useThreadSeen } from '@/lib/crew'
-import { dayLabel, shortWhen } from '@/lib/format'
-import { projectName, projectsQuery, sharedRoomName } from '@/lib/projects'
 import {
-	closedThisWeek,
+	crew,
+	displayName,
+	type ThreadType,
+	type RoomKey,
+} from '../../../shared/crew'
+import { plural } from '../../../shared/standards'
+import {
+	messageElementId,
+	threadConversation,
+	useCloseThread,
+	useThreadSeen,
+} from '@/lib/crew'
+import { dayLabel, shortWhen } from '@/lib/format'
+import { projectsQuery, sharedRoomName } from '@/lib/projects'
+import { withThread } from '@/lib/room-tabs'
+import { Toolbar, ToolbarLink } from '@/components/ui/toolbar'
+import {
+	byLatest,
+	closedRows,
+	stillOpen,
 	isQuiet,
-	matchesFilter,
+	listedUnder,
 	quietDays,
 	roomLabel,
 	threadTitle,
+	useMinuteClock,
 	type ThreadFilter,
 	type ThreadRow,
 } from '@/lib/open-threads'
-import { AgentAvatar, ProjectAvatar } from './crew-parts'
+import { AgentAvatar, ProjectChip } from './crew-parts'
 import { AddressBar } from './address-bar'
-import { MobileSidebarButton } from './crew-sidebar'
+import { MobileSidebarButton, placeLink } from './crew-sidebar'
 import { ThreadBody, ThreadScroll } from './dm-thread'
+import { SidePanel } from './side-panel'
 
 export type OpenThreadsSearch = {
 	thread?: string
@@ -75,11 +93,8 @@ export function OpenThreadsList({
 		]),
 	]
 	const picked = rows.filter((row) => !search.room || row.room === search.room)
-	const inRoom = picked.filter((row) => !row.closedAt)
-	const shown = inRoom.filter((row) => matchesFilter(row, search.show, now))
-	const closed = picked
-		.filter((row) => closedThisWeek(row, now))
-		.toSorted((a, b) => (b.closedAt ?? '').localeCompare(a.closedAt ?? ''))
+	const shown = picked.filter((row) => listedUnder(row, search.show, now))
+	const closed = closedRows(picked, now).filter((row) => !shown.includes(row))
 	return (
 		<section
 			aria-label="Open threads"
@@ -118,7 +133,7 @@ export function OpenThreadsList({
 							{filter.label}{' '}
 							<span className="ms-0.5 opacity-70">
 								{
-									inRoom.filter((row) => matchesFilter(row, filter.key, now))
+									picked.filter((row) => listedUnder(row, filter.key, now))
 										.length
 								}
 							</span>
@@ -129,16 +144,12 @@ export function OpenThreadsList({
 			</header>
 			<div className="min-h-0 flex-1 overflow-y-auto">
 				{shown.length ? (
-					<ul className="bg-card divide-y border-y">
-						{shown.map((row) => (
-							<ThreadRowItem
-								key={row.root.id}
-								row={row}
-								now={now}
-								selected={row.root.id === search.thread}
-							/>
-						))}
-					</ul>
+					<ThreadRowList
+						rows={shown}
+						now={now}
+						selected={search.thread}
+						className="border-y"
+					/>
 				) : (
 					<p className="text-muted-foreground px-4 py-6 text-sm">
 						{!open.length
@@ -200,16 +211,50 @@ function RoomPicker({
 	)
 }
 
+// The arrow keys move through the rows, and choosing one keeps the cursor
+// on it.
+function ThreadRowList({
+	rows,
+	now,
+	selected,
+	showRoom,
+	className,
+}: {
+	rows: Array<ThreadRow>
+	now: number
+	selected: string | undefined
+	showRoom?: boolean
+	className: string
+}) {
+	return (
+		<Toolbar orientation="vertical">
+			<ul className={cn('bg-card divide-y', className)}>
+				{rows.map((row) => (
+					<ThreadRowItem
+						key={row.root.id}
+						row={row}
+						now={now}
+						selected={row.root.id === selected}
+						showRoom={showRoom}
+					/>
+				))}
+			</ul>
+		</Toolbar>
+	)
+}
+
 function ThreadRowItem({
 	row,
 	now,
 	selected,
+	showRoom = true,
 }: {
 	row: ThreadRow
 	now: number
 	selected: boolean
+	showRoom?: boolean
 }) {
-	const quiet = isQuiet(row, now)
+	const quiet = !row.closedAt && isQuiet(row, now)
 	return (
 		<li
 			className={cn(
@@ -224,26 +269,32 @@ function ThreadRowItem({
 			<AgentAvatar agent={row.owner} />
 			<div className="min-w-0 flex-1">
 				<div className="flex items-baseline gap-2">
-					<Link
-						to="/threads"
-						search={(prev) => ({ ...prev, thread: row.root.id })}
+					<ToolbarLink
+						render={<Link to="." search={withThread(row.root.id)} />}
 						aria-current={selected || undefined}
 						className="min-w-0 truncate text-sm font-semibold after:absolute after:inset-0"
 					>
 						{threadTitle(row.root)}
-					</Link>
+					</ToolbarLink>
 					{row.waiting > 0 && <WaitingChip />}
 					<span className="text-muted-foreground text-meta ms-auto shrink-0">
 						{shortWhen(row.lastAt)}
 					</span>
 				</div>
 				<div className="text-muted-foreground text-meta mt-0.5 flex min-w-0 items-center gap-1.5">
-					<span className="truncate">
-						{roomLabel(row.room)}
-						{row.kind === 'side-thread' &&
-							`, a favour from ${displayName(row.helper)}`}
-					</span>
+					{showRoom && (
+						<span className="truncate">
+							{roomLabel(row.room)}
+							{row.kind === 'side-thread' &&
+								`, a favour from ${displayName(row.helper)}`}
+						</span>
+					)}
 					{row.project && <ProjectChip project={row.project} />}
+					{row.closedAt && (
+						<span className="shrink-0" data-testid="open-thread-closed">
+							Closed {shortWhen(row.closedAt)}
+						</span>
+					)}
 					{quiet && (
 						<span
 							className="bg-muted text-foreground shrink-0 rounded px-1.5 font-medium"
@@ -276,6 +327,8 @@ function CloseItButton({ root }: { root: string }) {
 		<button
 			type="button"
 			className="text-primary-700 relative z-10 shrink-0 font-semibold hover:underline"
+			// Tab leaves the list; Close thread is in the thread's address bar.
+			tabIndex={-1}
 			disabled={close.isPending}
 			data-testid="open-thread-close"
 			onClick={() => close.mutate(root)}
@@ -292,19 +345,6 @@ function WaitingChip() {
 			data-testid="open-thread-waiting"
 		>
 			Waiting on you
-		</span>
-	)
-}
-
-function ProjectChip({ project }: { project: string }) {
-	const { data: name = project } = useQuery({
-		...projectsQuery(),
-		select: (projects) => projectName(projects, project),
-	})
-	return (
-		<span className="flex shrink-0 items-center gap-1">
-			<ProjectAvatar project={{ key: project, name }} size="xs" />
-			{name}
 		</span>
 	)
 }
@@ -333,8 +373,8 @@ function ClosedThisWeek({
 					{rows.map((row) => (
 						<li key={row.root.id}>
 							<Link
-								to="/threads"
-								search={(prev) => ({ ...prev, thread: row.root.id })}
+								to="."
+								search={withThread(row.root.id)}
 								aria-current={row.root.id === selected || undefined}
 								className="text-muted-foreground hover:text-foreground aria-[current]:text-foreground text-meta flex gap-2"
 								data-testid="open-threads-closed-item"
@@ -361,7 +401,7 @@ const onDay = (iso: string) => {
 	return day === 'Today' || day === 'Yesterday' ? day.toLowerCase() : day
 }
 
-function useOpenedLine(row: ThreadRow) {
+export function useOpenedLine(row: ThreadRow) {
 	const { data: projects = [] } = useQuery(projectsQuery())
 	if (row.kind === 'side-thread') {
 		return `${row.root.authorName} asked ${displayName(row.helper)} ${onDay(row.root.at)} · ${plural(row.replyCount, 'reply', 'replies')}`
@@ -373,6 +413,69 @@ function useOpenedLine(row: ThreadRow) {
 	return `Opened ${onDay(row.thread.at)} from ${from} · ${plural(row.replyCount + 1, 'message', 'messages')}`
 }
 
+// `children` are icons that go before Close thread.
+export function ThreadAddressBar({
+	row,
+	menu,
+	children,
+}: {
+	row: ThreadRow
+	menu?: boolean
+	children?: ReactNode
+}) {
+	const close = useCloseThread()
+	return (
+		<AddressBar
+			icon={<AgentAvatar agent={row.owner} size="sm" />}
+			title={threadTitle(row.root)}
+			about={useOpenedLine(row)}
+			menu={menu}
+		>
+			{row.project && (
+				<span className="text-muted-foreground text-meta me-1">
+					<ProjectChip project={row.project} />
+				</span>
+			)}
+			{row.kind === 'thread' && row.thread.source && (
+				<SourceLink source={row.thread.source} />
+			)}
+			{children}
+			{row.kind === 'thread' && !row.closedAt && (
+				<Button
+					variant="ghost"
+					size="icon"
+					title="Close thread"
+					disabled={close.isPending}
+					data-testid="crew-dm-thread-close"
+					onClick={() => close.mutate(row.root.id)}
+				>
+					<span className="sr-only">Close thread</span>
+					<CircleCheckBig />
+				</Button>
+			)}
+		</AddressBar>
+	)
+}
+
+// The message in a shared room the thread was taken from.
+function SourceLink({ source }: { source: NonNullable<ThreadType['source']> }) {
+	const label = `Where it began: ${source.excerpt}`
+	return (
+		<Button
+			asChild
+			variant="ghost"
+			size="icon"
+			title={label}
+			data-testid="crew-dm-thread-source"
+		>
+			<Link {...placeLink(source.place)} hash={messageElementId(source.id)}>
+				<span className="sr-only">{label}</span>
+				<CornerUpLeft />
+			</Link>
+		</Button>
+	)
+}
+
 // The selected thread, read and answered here as in its room.
 export function OpenThreadPane({
 	row,
@@ -381,16 +484,10 @@ export function OpenThreadPane({
 	row: ThreadRow
 	myAuthor: string
 }) {
-	const close = useCloseThread()
-	const about = useOpenedLine(row)
 	const openInRoom = `Open in ${roomLabel(row.room)}`
 	return (
 		<>
-			<AddressBar
-				icon={<AgentAvatar agent={row.owner} size="sm" />}
-				title={threadTitle(row.root)}
-				about={about}
-			>
+			<ThreadAddressBar row={row}>
 				<Button
 					asChild
 					variant="ghost"
@@ -407,19 +504,6 @@ export function OpenThreadPane({
 						<ExternalLink />
 					</Link>
 				</Button>
-				{row.kind === 'thread' && !row.closedAt && (
-					<Button
-						variant="ghost"
-						size="icon"
-						title="Close thread"
-						disabled={close.isPending}
-						data-testid="crew-dm-thread-close"
-						onClick={() => close.mutate(row.root.id)}
-					>
-						<span className="sr-only">Close thread</span>
-						<CircleCheckBig />
-					</Button>
-				)}
 				<Button
 					asChild
 					variant="ghost"
@@ -435,13 +519,57 @@ export function OpenThreadPane({
 						<ArrowLeft />
 					</Link>
 				</Button>
-			</AddressBar>
+			</ThreadAddressBar>
 			{row.kind === 'thread' ? (
-				<ThreadBody room={row.room} root={row.root.id} myAuthor={myAuthor} />
+				<ThreadBody row={row} myAuthor={myAuthor} />
 			) : (
 				<SideThreadBody row={row} myAuthor={myAuthor} />
 			)}
 		</>
+	)
+}
+
+// "Threads in this room": its open threads and any closed one whose card
+// still waits, newest activity first, then the ones closed this week.
+export function RoomThreadList({
+	rows,
+	selected,
+	onClose,
+}: {
+	rows: Array<ThreadRow>
+	selected: string | undefined
+	onClose: () => void
+}) {
+	const now = useMinuteClock()
+	const open = rows.filter(stillOpen).toSorted(byLatest)
+	const closed = closedRows(
+		rows.filter((row) => !stillOpen(row)),
+		now
+	)
+	return (
+		<SidePanel
+			title="Threads in this room"
+			testId="crew-thread-list"
+			onClose={onClose}
+			bodyClassName="p-0"
+		>
+			{open.length ? (
+				<ThreadRowList
+					rows={open}
+					now={now}
+					selected={selected}
+					showRoom={false}
+					className="border-b"
+				/>
+			) : (
+				<p className="text-muted-foreground px-4 py-6 text-sm">
+					No open threads. Start one with +, or from a message.
+				</p>
+			)}
+			{closed.length > 0 && (
+				<ClosedThisWeek rows={closed} selected={selected} />
+			)}
+		</SidePanel>
 	)
 }
 
