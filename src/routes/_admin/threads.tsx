@@ -1,4 +1,3 @@
-import { useEffect, useState } from 'react'
 import { createFileRoute } from '@tanstack/react-router'
 import { MessagesSquare } from 'lucide-react'
 import { adminAuthor, isRoomKey } from '../../../shared/crew'
@@ -6,6 +5,7 @@ import { roomQuery, threadsQuery } from '@/lib/crew'
 import { projectsQuery } from '@/lib/projects'
 import {
 	threadFilters,
+	useMinuteClock,
 	useThreadRows,
 	type ThreadFilter,
 } from '@/lib/open-threads'
@@ -70,14 +70,4 @@ function OpenThreadsPage() {
 			</section>
 		</div>
 	)
-}
-
-// Quiet days and the week's start move with the clock, not with the data.
-function useMinuteClock() {
-	const [now, setNow] = useState(Date.now)
-	useEffect(() => {
-		const tick = setInterval(() => setNow(Date.now()), 60_000)
-		return () => clearInterval(tick)
-	}, [])
-	return now
 }

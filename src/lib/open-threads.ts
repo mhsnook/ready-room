@@ -1,5 +1,7 @@
+import { useEffect, useState } from 'react'
 import { useQuery } from '@tanstack/react-query'
 import { openingLines } from '../../shared/blocks'
+import { plural } from '../../shared/standards'
 import {
 	crew,
 	isCrewKey,
@@ -33,6 +35,8 @@ export type ThreadRow = {
 	| { kind: 'side-thread'; helper: CrewKey }
 )
 
+export type RoomThreadRow = Extract<ThreadRow, { kind: 'thread' }>
+
 export const threadTitle = (root: CrewMessageType) =>
 	openingLines(root.body, 80) || 'Images'
 
@@ -52,10 +56,13 @@ export function threadRows(data: ThreadsType, myAuthor: string) {
 			const row = toRow(thread, data.replies[thread.root.id] ?? [], myAuthor)
 			return row ? [row] : []
 		})
-		.toSorted((a, b) => b.lastAt.localeCompare(a.lastAt))
+		.toSorted(byLatest)
 	rowsByList.set(data, { myAuthor, rows })
 	return rows
 }
+
+export const byLatest = (a: ThreadRow, b: ThreadRow) =>
+	b.lastAt.localeCompare(a.lastAt)
 
 // The threads in an agent's room, without the favours asked there.
 export const threadsInRoom = (
@@ -64,7 +71,7 @@ export const threadsInRoom = (
 	myAuthor: string
 ) =>
 	threadRows(data, myAuthor).filter(
-		(row) => row.room === room && row.kind === 'thread'
+		(row): row is RoomThreadRow => row.room === room && row.kind === 'thread'
 	)
 
 function toRow(
@@ -127,6 +134,22 @@ export function startOfWeek(now: number) {
 export const closedThisWeek = (row: ThreadRow, now: number) =>
 	!!row.closedAt && Date.parse(row.closedAt) >= startOfWeek(now)
 
+// The threads closed this week, latest first.
+export const closedRows = (rows: Array<ThreadRow>, now: number) =>
+	rows
+		.filter((row) => closedThisWeek(row, now))
+		.toSorted((a, b) => (b.closedAt ?? '').localeCompare(a.closedAt ?? ''))
+
+// Quiet days and the week's start move with the clock, not with the data.
+export function useMinuteClock() {
+	const [now, setNow] = useState(Date.now)
+	useEffect(() => {
+		const tick = setInterval(() => setNow(Date.now()), 60_000)
+		return () => clearInterval(tick)
+	}, [])
+	return now
+}
+
 export const threadFilters = ['waiting', 'quiet'] as const
 export type ThreadFilter = (typeof threadFilters)[number]
 
@@ -140,6 +163,23 @@ export const matchesFilter = (
 		: filter === 'quiet'
 			? isQuiet(row, now)
 			: true
+
+// Open, or closed with a card that still waits on the admin, which the
+// sidebar's amber dot still counts.
+export const stillOpen = (row: ThreadRow) => !row.closedAt || row.waiting > 0
+
+// What a filter lists: open threads, and under Waiting on you also those
+// still open for a card.
+export const listedUnder = (
+	row: ThreadRow,
+	filter: ThreadFilter | undefined,
+	now: number
+) =>
+	(filter === 'waiting' ? stillOpen(row) : !row.closedAt) &&
+	matchesFilter(row, filter, now)
+
+export const cardsWaitingText = (count: number) =>
+	plural(count, 'card waiting', 'cards waiting')
 
 // Every room's threads, from the one list the live socket keeps current.
 export function useThreadRows(myAuthor: string) {
