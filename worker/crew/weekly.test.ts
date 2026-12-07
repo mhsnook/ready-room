@@ -60,7 +60,7 @@ function weeklyRoom() {
 	const card = (id: string, at: string, kind: string, answer?: string) =>
 		sql`
 			insert into message (id, at, author, author_name, body, card, answer, place)
-			values (${id}, ${at}, 'command-1', 'Riker', 'text',
+			values (${id}, ${at}, 'command-1', 'Janeway', 'text',
 				${JSON.stringify({ kind, title: id, actions: [], ref: null })},
 				${answer ?? null}, 'ready')`
 	return { sql, card }
@@ -84,7 +84,7 @@ describe('the briefs waiting on the admin', () => {
 		const answer = {
 			actionId: RETIRED.id,
 			label: RETIRED.label,
-			by: 'Riker',
+			by: 'Janeway',
 			at: '2026-11-22T04:00:00Z',
 		}
 		expect(answerOlderBriefs(sql, '2026-11-22T04:00:00Z', answer)).toEqual([

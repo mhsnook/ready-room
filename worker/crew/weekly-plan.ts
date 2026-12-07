@@ -443,7 +443,7 @@ const day = (iso: string) => iso.slice(0, 10)
 
 type Doc = Pick<DocumentType, 'id' | 'revision' | 'byName' | 'at' | 'text'>
 
-// The brief the meeting follows, as Riker wrote it in the Ready Room.
+// The brief the meeting follows, as Janeway wrote it in the Ready Room.
 export const BRIEF_QUOTED_MAX = 6000
 
 export type MeetingTextInput = MeetingFactsInput & {
