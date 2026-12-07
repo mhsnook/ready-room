@@ -24,7 +24,7 @@ import {
 } from '@/components/ui/select'
 import { crew, displayName, type RoomKey } from '../../../shared/crew'
 import { plural } from '../../../shared/standards'
-import { useCloseThread } from '@/lib/crew'
+import { threadConversation, useCloseThread } from '@/lib/crew'
 import { dayLabel, shortWhen } from '@/lib/format'
 import { projectName, projectsQuery, sharedRoomName } from '@/lib/projects'
 import { withThread } from '@/lib/room-tabs'
@@ -541,7 +541,7 @@ function SideThreadBody({
 				// With its thread, the first message would fold the replies
 				// under itself a second time.
 				messages={[{ ...row.root, thread: null }, ...row.replies]}
-				shown={(conversation) => conversation === `thread:${row.root.id}`}
+				shown={threadConversation(row.root.id)}
 				myAuthor={myAuthor}
 				newSince={null}
 				root={row.root.id}

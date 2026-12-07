@@ -24,7 +24,6 @@ import {
 } from '../worker/crew/room'
 import {
 	conversationData,
-	dmOfRun,
 	MAIN_RUN,
 	placeOfRun,
 	threadOfRun,
@@ -51,9 +50,10 @@ const crewAgents = (): Partial<Record<CrewKey, Agent>> => ({
 	'product-2': Product2,
 })
 
-// Each side-thread has a conversation of its own, so a favour stays out of
-// the helper's running memory. Its first dispatch creates it with this, as
-// initialData, which the agent reads with useInitialData for good.
+// Each thread has a conversation of its own, its owner's, so a thread's
+// work, a favour included, stays out of the agent's running memory. Its
+// first dispatch creates it with this, as initialData, which the agent reads
+// with useInitialData for good.
 // A triage run has a conversation of its own, one per batch, with no tool
 // that reaches a room or GitHub (useCrewMember). It triages one project's
 // items; a triage conversation from before projects has no `project`.
@@ -61,12 +61,11 @@ export type { ConversationData }
 export const triageConversation = (project: string, at: Date) =>
 	`triage:${project}:${at.toISOString()}`
 // The conversations whose runs the room logs: an agent's main one, its
-// shared rooms', its side-threads' and its threads', not a triage run's.
+// shared rooms' and its threads', not a triage run's.
 const logged = (conversation: string) =>
 	conversation === CONVERSATION ||
 	placeOfRun(conversation) !== null ||
-	threadOfRun(conversation) !== null ||
-	dmOfRun(conversation) !== null
+	threadOfRun(conversation) !== null
 
 // One stub for each conversation, not each isolate: getAgentByName
 // initialises the room on every call, and one agent's conversations are
@@ -99,8 +98,8 @@ const record = (
 		)
 }
 
-// A side-thread's conversation ends with its favour, so a conversation's
-// recorder goes once nothing more is queued after a settlement.
+// A favour's conversation ends with it, so a conversation's recorder goes
+// once nothing more is queued after a settlement.
 function forgetWhenQuiet(instance: string) {
 	const recorder = recorders.get(instance)
 	if (!recorder) return
@@ -149,10 +148,9 @@ export async function wake(wakes: Array<Wake>, from: string) {
 	await Promise.all(
 		wakes.map((one) => {
 			const { agent, body, messageId, place, thread, alsoTo } = one
-			const inThread = thread?.to === 'helper'
 			const type = one.opensThread
 				? 'thread.start'
-				: inThread
+				: thread?.to === 'owner'
 					? 'thread.message'
 					: thread
 						? 'thread.reply'
@@ -166,7 +164,6 @@ export async function wake(wakes: Array<Wake>, from: string) {
 					? { room: projectOfPlace(place) ?? READY_ROOM }
 					: {}),
 				...(thread ? { thread: thread.root } : {}),
-				...(one.dm ? { thread: one.dm } : {}),
 				...(alsoTo?.length ? { also: crewNames(alsoTo) } : {}),
 			}
 			const run = wakeRun(one)
@@ -213,7 +210,7 @@ export async function deliver(
 	body: string,
 	attributes?: Record<string, string>,
 	// The conversation that hears it: the agent's main one, a shared room's,
-	// or a side-thread's. A new one is created with where it is.
+	// or a thread's. A new one is created with where it is.
 	run: RunKey = MAIN_RUN
 ) {
 	const target = crewAgents()[agent]

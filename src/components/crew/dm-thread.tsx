@@ -261,7 +261,7 @@ export function ThreadScroll({
 				runs={runs}
 			/>
 			<WorkingMarker agents={working} />
-			<LiveRuns runs={runs.live} />
+			<LiveRuns runs={runs.live} thread={root} />
 			<StreamingReply agent={agent} thread={root} />
 		</MessageScroller>
 	)

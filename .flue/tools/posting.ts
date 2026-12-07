@@ -1,6 +1,6 @@
 import * as v from 'valibot'
 import { blockErrors } from '../../shared/blocks'
-import { dmOfRun, placeOfRun, type RunKey } from '../../worker/crew/runs'
+import { placeOfRun, threadOfRun, type RunKey } from '../../worker/crew/runs'
 
 export const Text = v.pipe(v.string(), v.trim(), v.minLength(1))
 const Label = v.pipe(v.string(), v.trim(), v.minLength(1), v.maxLength(24))
@@ -12,7 +12,7 @@ export const toActions = (options: Array<string>) =>
 // Where a card a tool brings lands, in words: where the run is talking, as
 // placeForRun decides.
 export const cardsHere = (run: RunKey) =>
-	dmOfRun(run)
+	threadOfRun(run)
 		? 'in this thread'
 		: placeOfRun(run)
 			? 'in this shared room'

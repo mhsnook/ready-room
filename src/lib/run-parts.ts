@@ -4,6 +4,8 @@ import {
 	type CrewMessageType,
 	type RunStepType,
 	type RunType,
+	isThreadPlace,
+	threadPlace,
 } from '../../shared/crew'
 
 // Where a timeline draws each run. A run that speaks in the timeline is cut
@@ -32,14 +34,18 @@ function push(map: Map<string, Array<RunType>>, id: string, part: RunType) {
 }
 
 // The run's messages among `messages`, oldest first. Receipts stay out, so
-// they never cut a run.
+// they never cut a run. A thread's run posts only in its thread, and any
+// other run only outside threads, since one agent's runs in two
+// conversations can overlap.
 function postsOf(run: RunType, messages: Array<CrewMessageType>) {
 	const start = time(run.startedAt)
 	const end = run.endedAt ? time(run.endedAt) : Infinity
+	const place = run.thread ? threadPlace(run.thread) : null
 	return messages
 		.filter(
 			(message) =>
 				speakerOf(message) === run.agent &&
+				(place ? message.place === place : !isThreadPlace(message.place)) &&
 				time(message.at) >= start &&
 				time(message.at) <= end
 		)
@@ -68,8 +74,7 @@ export function placeRuns(
 	const parts: RunParts = { above: new Map(), under: new Map(), live: [] }
 	for (const run of runs) {
 		const here = !run.conversation || shown(run.conversation)
-		// A side-thread's replies are not in `messages`; its run stays whole.
-		const posts = run.thread ? [] : postsOf(run, messages)
+		const posts = postsOf(run, messages)
 		if (!posts.length) {
 			if (!here) continue
 			if (working(run)) {

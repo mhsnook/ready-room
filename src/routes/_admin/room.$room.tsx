@@ -113,7 +113,10 @@ function SubjectRoom({ room }: { room: RoomKey }) {
 	const { thread: selected } = Route.useSearch()
 	const openThreadIn = useOpenThread()
 	const members = [room]
-	const shown = conversationShownIn(null)
+	const shown = conversationShownIn(
+		null,
+		thread.threads.map((one) => one.root.id)
+	)
 	const working = members.filter((key) =>
 		isWorkingIn(crewRoom.statuses[key], shown)
 	)
