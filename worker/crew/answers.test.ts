@@ -41,7 +41,7 @@ const message = (
 const question = message('q', 'admin:u1', {
 	body: 'Should we ship the review screen this week?',
 })
-const riker = message('r', 'command-1', {
+const janeway = message('r', 'command-1', {
 	wokenBy: 'q',
 	body: 'Ship it. The charter says small steps.',
 })
@@ -52,23 +52,26 @@ const data = message('d', 'command-2', {
 
 describe('sideBySideAnswers', () => {
 	it('finds the answers when two agents answered', () => {
-		expect(sideBySideAnswers(question, [riker, data])).toEqual([riker, data])
+		expect(sideBySideAnswers(question, [janeway, data])).toEqual([
+			janeway,
+			data,
+		])
 	})
 
 	it('finds none when only one agent answered, however often', () => {
 		const again = message('r2', 'command-1', { wokenBy: 'q' })
-		expect(sideBySideAnswers(question, [riker, again])).toBeNull()
+		expect(sideBySideAnswers(question, [janeway, again])).toBeNull()
 	})
 
 	it('leaves out receipts and other messages', () => {
 		const receipt = message('x', 'command-2', { wokenBy: 'q', receipt: true })
 		const other = message('o', 'command-2', { wokenBy: 'elsewhere' })
-		expect(sideBySideAnswers(question, [riker, receipt, other])).toBeNull()
+		expect(sideBySideAnswers(question, [janeway, receipt, other])).toBeNull()
 	})
 
 	it('groups no answers under an agent message', () => {
 		const fromAgent = message('q', 'product-1')
-		expect(sideBySideAnswers(fromAgent, [riker, data])).toBeNull()
+		expect(sideBySideAnswers(fromAgent, [janeway, data])).toBeNull()
 	})
 })
 
@@ -76,19 +79,19 @@ describe('sideBySide', () => {
 	it('maps each grouped answer to its question and group', () => {
 		const lone = message('q2', 'admin:u1')
 		const loneAnswer = message('l', 'command-1', { wokenBy: 'q2' })
-		const groups = sideBySide([question, riker, data, lone, loneAnswer])
+		const groups = sideBySide([question, janeway, data, lone, loneAnswer])
 		expect([...groups.keys()]).toEqual(['r', 'd'])
-		expect(groups.get('d')).toEqual({ question, answers: [riker, data] })
+		expect(groups.get('d')).toEqual({ question, answers: [janeway, data] })
 	})
 
 	it('needs the question in the timeline', () => {
-		expect(sideBySide([riker, data]).size).toBe(0)
+		expect(sideBySide([janeway, data]).size).toBe(0)
 	})
 })
 
 const context: PickContext = {
 	question,
-	answers: [riker, data],
+	answers: [janeway, data],
 	room: 'the Ready Room',
 }
 const pick = (answer: string, why: string | null = null): AnswerPickType => ({
@@ -147,7 +150,7 @@ describe('pickNotes', () => {
 		)
 		expect(notes.map((n) => n.agent)).toEqual(['command-1', 'command-2'])
 		expect(notes[0].note).toMatch(/^liked your answer/)
-		expect(notes[1].note).toMatch(/^liked Cmdr Riker's answer/)
+		expect(notes[1].note).toMatch(/^liked Cmdr Janeway's answer/)
 	})
 
 	it('replaces a pick the agents have not heard yet', () => {

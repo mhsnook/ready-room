@@ -58,8 +58,8 @@ describe('the keepsakes export', () => {
 		db.exec(`
 			insert into document values (1, 'command', 'Roadmap', 2), (2, 'command', 'Empty', 0);
 			insert into document_revision values
-				(1, 1, 'old plan', 's', 'command-1', 'Riker', '2026-11-01'),
-				(1, 2, 'new plan', 's', 'command-1', 'Riker', '2026-11-02');
+				(1, 1, 'old plan', 's', 'command-1', 'Janeway', '2026-11-01'),
+				(1, 2, 'new plan', 's', 'command-1', 'Janeway', '2026-11-02');
 		`)
 		expect(keepsakes(sql, '2026-12-01').documents).toEqual([
 			{ room: 'command', name: 'Empty' },
@@ -67,7 +67,7 @@ describe('the keepsakes export', () => {
 				room: 'command',
 				name: 'Roadmap',
 				text: 'new plan',
-				by_name: 'Riker',
+				by_name: 'Janeway',
 				at: '2026-11-02',
 			},
 		])

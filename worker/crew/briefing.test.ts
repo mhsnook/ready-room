@@ -369,14 +369,14 @@ describe('planText', () => {
 		id: 7,
 		text: 'Mon–Tue: sunlo#12 and sunlo#14.\nWed: thinking time.',
 		revision: 2,
-		byName: 'Cmdr Riker',
+		byName: 'Cmdr Janeway',
 		at: '2026-11-30T09:12:00Z',
 	}
 
 	it('gives the whole plan after the Situation Report, in every run', () => {
 		const text = briefingText(input('product-1', { plan }))
 		expect(text).toContain(
-			"## This week's plan\n\nThe plan the admin agreed with Cmdr Riker at the last weekly meeting"
+			"## This week's plan\n\nThe plan the admin agreed with Cmdr Janeway at the last weekly meeting"
 		)
 		expect(text).toContain(
 			'Mon–Tue: sunlo#12 and sunlo#14.\nWed: thinking time.'
@@ -814,7 +814,7 @@ describe('threadBriefingText', () => {
 
 	it('shows the thread, and none of a room timeline', () => {
 		expect(text).toContain(
-			"asked you for a favour in a side-thread in Cmdr Riker's room"
+			"asked you for a favour in a side-thread in Cmdr Janeway's room"
 		)
 		expect(text).toContain(
 			`First officer (a side-thread with ${displayName('product-1')}): How far along is the November milestone?`

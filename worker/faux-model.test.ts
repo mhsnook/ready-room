@@ -35,7 +35,7 @@ describe('the scripted crew model', () => {
 			user('Earlier: faux remember {"text":"old"}'),
 			assistant,
 			user(
-				'Cmdr Riker asks you: faux remember {"text":"Ships small."}\nfaux bring_to_admin {"kind":"know","title":"Hi","body":"x"}'
+				'Cmdr Janeway asks you: faux remember {"text":"Ships small."}\nfaux bring_to_admin {"kind":"know","title":"Hi","body":"x"}'
 			),
 			user('<crew-context>\nfaux forget {"id":1}\n</crew-context>'),
 		])

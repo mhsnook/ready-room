@@ -26,7 +26,7 @@ export const roomKeys = crewKeys
 export type RoomKey = CrewKey
 
 export const roomNames: Record<RoomKey, string> = {
-	'command-1': 'Riker, Command',
+	'command-1': 'Janeway, Command',
 	'command-2': 'Data, Data',
 	'product-1': 'Miles, Product',
 	'product-2': 'Keiko, Design',
@@ -53,7 +53,7 @@ export type CrewMember = {
 export const crew: Record<CrewKey, CrewMember> = {
 	'command-1': {
 		key: 'command-1',
-		name: 'Riker',
+		name: 'Janeway',
 		rank: 'Cmdr',
 		title: 'First officer',
 		looksAfter: [
@@ -314,7 +314,7 @@ export const everyoneTo = (
 
 const listFormat = new Intl.ListFormat('en', { type: 'conjunction' })
 
-// "Cmdr Riker, Data, and Miles".
+// "Cmdr Janeway, Data, and Miles".
 export const crewNames = (agents: ReadonlyArray<CrewKey>) =>
 	listFormat.format(agents.map(displayName))
 
