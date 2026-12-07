@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import type { CrewMessageType, ThreadType } from '../../shared/crew'
-import { threadsInRoom } from './open-threads'
+import { threadsIn } from './open-threads'
 import { tabRows } from './room-tabs'
 
 const ME = 'admin:dev'
@@ -47,8 +47,8 @@ describe('tabRows', () => {
 	const older = message('older', '2026-12-01T09:00:00.000Z')
 	const later = message('later', '2026-12-02T09:00:00.000Z')
 	const closed = message('closed', '2026-12-02T10:00:00.000Z')
-	const rows = threadsInRoom(
-		'product-1',
+	const rows = threadsIn(
+		'room:product-1',
 		{
 			threads: [
 				thread(older, { at: '2026-12-03T09:00:00.000Z' }),

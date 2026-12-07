@@ -23,6 +23,7 @@ import {
 	adminAuthor,
 	crew,
 	isSharedPlace,
+	roomOfPlace,
 	placeOf,
 	projectOfPlace,
 	projectPlace,
@@ -32,6 +33,7 @@ import {
 	type CrewKey,
 	type CrewMessageType,
 	type RoomKey,
+	type PlaceType,
 	type SharedPlaceType,
 } from '../../../shared/crew'
 import {
@@ -92,6 +94,7 @@ export function CrewSidebar({ onNavigate }: { onNavigate?: () => void }) {
 						avatar={<AgentAvatar agent="crew" size="sm" />}
 						name="Ready Room"
 						here={pathname === '/'}
+						threads={threads}
 						myAuthor={myAuthor}
 						onNavigate={onNavigate}
 					/>
@@ -137,6 +140,7 @@ export function CrewSidebar({ onNavigate }: { onNavigate?: () => void }) {
 									item.project === project.key && item.state === 'parked'
 							)}
 							here={pathname === `/project/${project.key}`}
+							threads={threads}
 							myAuthor={myAuthor}
 							onNavigate={onNavigate}
 						/>
@@ -157,8 +161,8 @@ export function CrewSidebar({ onNavigate }: { onNavigate?: () => void }) {
 							key={room}
 							agent={room}
 							here={pathname === `/room/${room}`}
-							open={threads.byRoom.get(room) ?? 0}
-							threadsUnread={threads.unreadByRoom.get(room) ?? 0}
+							open={threads.byPlace.get(placeOf(room)) ?? 0}
+							threadsUnread={threads.unreadByPlace.get(placeOf(room)) ?? 0}
 							myAuthor={myAuthor}
 							onNavigate={onNavigate}
 						/>
@@ -284,6 +288,7 @@ function SharedRoomItem({
 	name,
 	parked = false,
 	here,
+	threads,
 	myAuthor,
 	onNavigate,
 }: {
@@ -292,6 +297,7 @@ function SharedRoomItem({
 	name: string
 	parked?: boolean
 	here: boolean
+	threads: ReturnType<typeof threadCounts>
 	myAuthor: string
 	onNavigate?: () => void
 }) {
@@ -307,8 +313,12 @@ function SharedRoomItem({
 				last ? previewOf(last, myAuthor) : 'Nobody has said anything yet'
 			}
 			unread={
-				!here && timelineIsNew(messages, room?.seenAt ?? null, myAuthor) ? 1 : 0
+				here
+					? 0
+					: Number(timelineIsNew(messages, room?.seenAt ?? null, myAuthor)) +
+						(threads.unreadByPlace.get(place) ?? 0)
 			}
+			open={threads.byPlace.get(place) ?? 0}
 			note={parked ? 'parked' : undefined}
 			parked={parked}
 			cards={crewRoom?.openCards?.[place] ?? 0}
@@ -479,12 +489,14 @@ const countPill =
 	'grid h-[18px] min-w-[18px] shrink-0 place-items-center rounded-full px-1 text-[11px] leading-none font-semibold'
 
 // The link props for a room, by its key or its place.
-export const placeLink = (target: RoomKey | SharedPlaceType) => {
+export const placeLink = (target: RoomKey | PlaceType) => {
 	if (target === READY_ROOM) return { to: '/' as const }
 	const project = projectOfPlace(target)
-	return project && isSharedPlace(target)
-		? { to: '/project/$key' as const, params: { key: project } }
-		: { to: '/room/$room' as const, params: { room: target as RoomKey } }
+	if (project && isSharedPlace(target)) {
+		return { to: '/project/$key' as const, params: { key: project } }
+	}
+	const room = roomOfPlace(target) ?? (target as RoomKey)
+	return { to: '/room/$room' as const, params: { room } }
 }
 
 // The sidebar folds away below the md breakpoint; page headers show this

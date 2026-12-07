@@ -1,6 +1,6 @@
 import { createFileRoute } from '@tanstack/react-router'
 import { MessagesSquare } from 'lucide-react'
-import { adminAuthor, isRoomKey } from '../../../shared/crew'
+import { adminAuthor, PlaceSchema, type PlaceType } from '../../../shared/crew'
 import { roomQuery, threadsQuery } from '@/lib/crew'
 import { projectsQuery } from '@/lib/projects'
 import {
@@ -21,8 +21,9 @@ export const Route = createFileRoute('/_admin/threads')({
 		...(threadFilters.includes(search.show as ThreadFilter) && {
 			show: search.show as ThreadFilter,
 		}),
-		...(typeof search.room === 'string' &&
-			isRoomKey(search.room) && { room: search.room }),
+		...(PlaceSchema.safeParse(search.room).success && {
+			room: search.room as PlaceType,
+		}),
 	}),
 	loader: ({ context }) =>
 		Promise.all([

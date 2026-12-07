@@ -27,15 +27,11 @@ import {
 	crew,
 	displayName,
 	type ThreadType,
-	type RoomKey,
+	isSharedPlace,
+	type PlaceType,
 } from '../../../shared/crew'
 import { plural } from '../../../shared/standards'
-import {
-	messageElementId,
-	threadConversation,
-	useCloseThread,
-	useThreadSeen,
-} from '@/lib/crew'
+import { messageElementId, useCloseThread } from '@/lib/crew'
 import { dayLabel, shortWhen } from '@/lib/format'
 import { projectsQuery, sharedRoomName } from '@/lib/projects'
 import { withThread } from '@/lib/room-tabs'
@@ -47,7 +43,7 @@ import {
 	isQuiet,
 	listedUnder,
 	quietDays,
-	roomLabel,
+	placeLabel,
 	threadTitle,
 	useMinuteClock,
 	type ThreadFilter,
@@ -56,13 +52,14 @@ import {
 import { AgentAvatar, ProjectChip } from './crew-parts'
 import { AddressBar } from './address-bar'
 import { MobileSidebarButton, placeLink } from './crew-sidebar'
-import { ThreadBody, ThreadScroll } from './dm-thread'
+import { ThreadBody } from './dm-thread'
 import { SidePanel } from './side-panel'
 
 export type OpenThreadsSearch = {
 	thread?: string
 	show?: ThreadFilter
-	room?: RoomKey
+	// The place of the room it lists threads in.
+	room?: PlaceType
 }
 
 const filters: Array<{ key: ThreadFilter | undefined; label: string }> = [
@@ -88,11 +85,11 @@ export function OpenThreadsList({
 	const open = rows.filter((row) => !row.closedAt)
 	const rooms = [
 		...new Set([
-			...open.map((row) => row.room),
+			...open.map((row) => row.place),
 			...(search.room ? [search.room] : []),
 		]),
 	]
-	const picked = rows.filter((row) => !search.room || row.room === search.room)
+	const picked = rows.filter((row) => !search.room || row.place === search.room)
 	const shown = picked.filter((row) => listedUnder(row, search.show, now))
 	const closed = closedRows(picked, now).filter((row) => !shown.includes(row))
 	return (
@@ -153,7 +150,7 @@ export function OpenThreadsList({
 				) : (
 					<p className="text-muted-foreground px-4 py-6 text-sm">
 						{!open.length
-							? 'No open threads. Start one in an agent’s room, or take a message in a shared room to a thread.'
+							? 'No open threads. Start one in an agent’s room, or take a message in any room to a thread.'
 							: search.show
 								? emptyText[search.show]
 								: 'No open threads in this room.'}
@@ -171,13 +168,14 @@ function RoomPicker({
 	rooms,
 	room,
 }: {
-	rooms: Array<RoomKey>
-	room: RoomKey | undefined
+	rooms: Array<PlaceType>
+	room: PlaceType | undefined
 }) {
 	const navigate = useNavigate()
+	const label = usePlaceLabel()
 	const items = [
 		{ value: '', label: 'Any room' },
-		...rooms.map((key) => ({ value: key, label: roomLabel(key) })),
+		...rooms.map((place) => ({ value: place, label: label(place) })),
 	]
 	return (
 		<Select
@@ -187,7 +185,7 @@ function RoomPicker({
 					to: '/threads',
 					search: (prev) => ({
 						...prev,
-						room: (value as RoomKey | '') || undefined,
+						room: (value as PlaceType | '') || undefined,
 					}),
 				})
 			}
@@ -255,6 +253,7 @@ function ThreadRowItem({
 	showRoom?: boolean
 }) {
 	const quiet = !row.closedAt && isQuiet(row, now)
+	const label = usePlaceLabel()
 	return (
 		<li
 			className={cn(
@@ -284,9 +283,8 @@ function ThreadRowItem({
 				<div className="text-muted-foreground text-meta mt-0.5 flex min-w-0 items-center gap-1.5">
 					{showRoom && (
 						<span className="truncate">
-							{roomLabel(row.room)}
-							{row.kind === 'side-thread' &&
-								`, a favour from ${displayName(row.helper)}`}
+							{label(row.place)}
+							{row.helper && `, a favour from ${displayName(row.helper)}`}
 						</span>
 					)}
 					{row.project && <ProjectChip project={row.project} />}
@@ -303,9 +301,7 @@ function ThreadRowItem({
 							Quiet {plural(quietDays(row, now), 'day', 'days')}
 						</span>
 					)}
-					{quiet && row.kind === 'thread' && (
-						<CloseItButton root={row.root.id} />
-					)}
+					{quiet && !row.helper && <CloseItButton root={row.root.id} />}
 					{row.unread > 0 && (
 						<span
 							className="text-primary-700 ms-auto shrink-0 font-semibold"
@@ -403,12 +399,12 @@ const onDay = (iso: string) => {
 
 export function useOpenedLine(row: ThreadRow) {
 	const { data: projects = [] } = useQuery(projectsQuery())
-	if (row.kind === 'side-thread') {
+	if (row.helper) {
 		return `${row.root.authorName} asked ${displayName(row.helper)} ${onDay(row.root.at)} · ${plural(row.replyCount, 'reply', 'replies')}`
 	}
-	const source = row.thread.source?.place
-	const from = source
-		? sharedRoomName(source, projects)
+	const place = row.thread.source?.place ?? row.place
+	const from = isSharedPlace(place)
+		? sharedRoomName(place, projects)
 		: `your room with ${crew[row.owner].name}`
 	return `Opened ${onDay(row.thread.at)} from ${from} · ${plural(row.replyCount + 1, 'message', 'messages')}`
 }
@@ -436,11 +432,9 @@ export function ThreadAddressBar({
 					<ProjectChip project={row.project} />
 				</span>
 			)}
-			{row.kind === 'thread' && row.thread.source && (
-				<SourceLink source={row.thread.source} />
-			)}
+			{row.thread.source && <SourceLink source={row.thread.source} />}
 			{children}
-			{row.kind === 'thread' && !row.closedAt && (
+			{!row.helper && !row.closedAt && (
 				<Button
 					variant="ghost"
 					size="icon"
@@ -484,7 +478,7 @@ export function OpenThreadPane({
 	row: ThreadRow
 	myAuthor: string
 }) {
-	const openInRoom = `Open in ${roomLabel(row.room)}`
+	const openInRoom = `Open in ${usePlaceLabel()(row.place)}`
 	return (
 		<>
 			<ThreadAddressBar row={row}>
@@ -496,9 +490,8 @@ export function OpenThreadPane({
 					data-testid="open-thread-in-room"
 				>
 					<Link
-						to="/room/$room"
-						params={{ room: row.room }}
-						search={row.kind === 'thread' ? { thread: row.root.id } : {}}
+						{...placeLink(row.place)}
+						search={withThread(row.helper ? null : row.root.id)}
 					>
 						<span className="sr-only">{openInRoom}</span>
 						<ExternalLink />
@@ -520,11 +513,7 @@ export function OpenThreadPane({
 					</Link>
 				</Button>
 			</ThreadAddressBar>
-			{row.kind === 'thread' ? (
-				<ThreadBody row={row} myAuthor={myAuthor} />
-			) : (
-				<SideThreadBody row={row} myAuthor={myAuthor} />
-			)}
+			<ThreadBody key={row.root.id} row={row} myAuthor={myAuthor} />
 		</>
 	)
 }
@@ -573,35 +562,7 @@ export function RoomThreadList({
 	)
 }
 
-// A side-thread laid out in full. Only the two agents write in it.
-function SideThreadBody({
-	row,
-	myAuthor,
-}: {
-	row: Extract<ThreadRow, { kind: 'side-thread' }>
-	myAuthor: string
-}) {
-	useThreadSeen(row.root.id, row.replies.length)
-	return (
-		<>
-			<ThreadScroll
-				agent={row.helper}
-				// With its thread, the first message would fold the replies
-				// under itself a second time.
-				messages={[{ ...row.root, thread: null }, ...row.replies]}
-				shown={threadConversation(row.root.id)}
-				myAuthor={myAuthor}
-				newSince={null}
-				root={row.root.id}
-			/>
-			<p
-				className="text-muted-foreground border-t px-4 py-3 text-center text-sm"
-				data-testid="open-thread-side-foot"
-			>
-				{row.closedAt
-					? 'This side-thread is closed.'
-					: `A favour between ${row.root.authorName} and ${displayName(row.helper)}. Only they write here.`}
-			</p>
-		</>
-	)
+function usePlaceLabel() {
+	const { data: projects = [] } = useQuery(projectsQuery())
+	return (place: PlaceType) => placeLabel(place, projects)
 }

@@ -9,9 +9,11 @@ import {
 	isQuiet,
 	listedUnder,
 	matchesFilter,
+	placeLabel,
 	startOfWeek,
 	threadCounts,
 	threadRows,
+	threadsIn,
 } from './open-threads'
 
 const ME = 'admin:dev'
@@ -115,10 +117,10 @@ describe('threadRows', () => {
 	)
 
 	it('lists both kinds of thread, newest written-in first', () => {
-		expect(rows.map((row) => [row.kind, row.root.id])).toEqual([
-			['thread', 'epic'],
-			['side-thread', 'favour'],
-			['thread', 'brief'],
+		expect(rows.map((row) => [row.helper, row.root.id])).toEqual([
+			[null, 'epic'],
+			['command-2', 'favour'],
+			[null, 'brief'],
 		])
 	})
 
@@ -127,7 +129,11 @@ describe('threadRows', () => {
 	})
 
 	it("counts others' messages since the admin read it, and cards waiting", () => {
-		expect(rows[0]).toMatchObject({ unread: 2, waiting: 1, room: 'product-1' })
+		expect(rows[0]).toMatchObject({
+			unread: 2,
+			waiting: 1,
+			place: 'room:product-1',
+		})
 	})
 
 	it('gives a favour to the agent who asked, with the helper beside it, and counts what is new in it', () => {
@@ -143,7 +149,43 @@ describe('threadRows', () => {
 		const counts = threadCounts(rows)
 		expect(counts.open).toBe(2)
 		expect(counts.unread).toBe(2)
-		expect([...counts.byRoom]).toEqual([['product-1', 1]])
+		expect([...counts.byPlace]).toEqual([['room:product-1', 1]])
+		expect([...counts.unreadByPlace]).toEqual([['room:product-1', 1]])
+	})
+})
+
+describe('a thread in a shared room', () => {
+	const asked = message('asked', '2026-12-01T09:00:00.000Z', 'product-1', {
+		place: 'ready',
+	})
+	const data = list({
+		threads: [
+			thread(asked, {
+				place: 'ready',
+				kind: 'message',
+				at: '2026-12-02T09:00:00.000Z',
+			}),
+		],
+	})
+
+	it('lives in that room, and counts there', () => {
+		const rows = threadRows(data, ME)
+		expect(rows[0]).toMatchObject({ place: 'ready', owner: 'product-1' })
+		expect(threadsIn('ready', data, ME).map((row) => row.root.id)).toEqual([
+			'asked',
+		])
+		expect(threadsIn('room:product-1', data, ME)).toEqual([])
+		expect([...threadCounts(rows).byPlace]).toEqual([['ready', 1]])
+	})
+})
+
+describe('placeLabel', () => {
+	const projects = [{ key: 'sunlo', name: 'Sunlo' }]
+
+	it('names an agent’s room, the Ready Room, and a project’s room', () => {
+		expect(placeLabel('room:product-1', projects)).toBe("Miles's room")
+		expect(placeLabel('ready', projects)).toBe('Ready Room')
+		expect(placeLabel('project:sunlo', projects)).toBe("Sunlo's room")
 	})
 })
 

@@ -6,23 +6,28 @@ import {
 	crew,
 	isCrewKey,
 	isFavour,
+	projectOfPlace,
 	roomOfPlace,
 	type CrewKey,
 	type CrewMessageType,
-	type RoomKey,
+	type PlaceType,
+	type ProjectType,
 	type ThreadsType,
 	type ThreadType,
 } from '../../shared/crew'
 import { threadCardsWaiting, threadsQuery, threadUnread } from './crew'
+import { projectName } from './projects'
 
-// A thread as Open threads lists it: a thread in an agent's room, or a
-// side-thread an agent opened in its own room to ask another for a favour.
+// A thread as Open threads lists it: the admin's thread with an agent, or a
+// favour one agent asked of another, wherever it lives.
 export type ThreadRow = {
+	thread: ThreadType
 	root: CrewMessageType
-	// The room it lives in.
-	room: RoomKey
+	place: PlaceType
 	// The agent the thread is with, or the one who asked for the favour.
 	owner: CrewKey
+	// The agent asked, in a favour.
+	helper: CrewKey | null
 	project: string | null
 	replies: Array<CrewMessageType>
 	replyCount: number
@@ -30,17 +35,21 @@ export type ThreadRow = {
 	unread: number
 	waiting: number
 	closedAt: string | null
-} & (
-	| { kind: 'thread'; thread: ThreadType }
-	| { kind: 'side-thread'; helper: CrewKey }
-)
-
-export type RoomThreadRow = Extract<ThreadRow, { kind: 'thread' }>
+}
 
 export const threadTitle = (root: CrewMessageType) =>
 	openingLines(root.body, 80) || 'Images'
 
-export const roomLabel = (room: RoomKey) => `${crew[room].name}'s room`
+// "Miles's room", "Ready Room", "Sunlo's room".
+export function placeLabel(
+	place: PlaceType,
+	projects: ReadonlyArray<Pick<ProjectType, 'key' | 'name'>>
+) {
+	const room = roomOfPlace(place)
+	if (room) return `${crew[room].name}'s room`
+	const project = projectOfPlace(place)
+	return project ? `${projectName(projects, project)}'s room` : 'Ready Room'
+}
 
 // Keyed by the cached list, so rows are built once for each change to it.
 const rowsByList = new WeakMap<
@@ -52,10 +61,9 @@ export function threadRows(data: ThreadsType, myAuthor: string) {
 	const cached = rowsByList.get(data)
 	if (cached?.myAuthor === myAuthor) return cached.rows
 	const rows = data.threads
-		.flatMap((thread) => {
-			const row = toRow(thread, data.replies[thread.root.id] ?? [], myAuthor)
-			return row ? [row] : []
-		})
+		.map((thread) =>
+			toRow(thread, data.replies[thread.root.id] ?? [], myAuthor)
+		)
 		.toSorted(byLatest)
 	rowsByList.set(data, { myAuthor, rows })
 	return rows
@@ -64,26 +72,27 @@ export function threadRows(data: ThreadsType, myAuthor: string) {
 export const byLatest = (a: ThreadRow, b: ThreadRow) =>
 	b.lastAt.localeCompare(a.lastAt)
 
-// The threads in an agent's room, without the favours asked there.
-export const threadsInRoom = (
-	room: RoomKey,
+// The admin's threads in a room, without the favours asked there.
+export const threadsIn = (
+	place: PlaceType,
 	data: ThreadsType,
 	myAuthor: string
 ) =>
-	threadRows(data, myAuthor).filter(
-		(row): row is RoomThreadRow => row.room === room && row.kind === 'thread'
-	)
+	threadRows(data, myAuthor).filter((row) => row.place === place && !row.helper)
 
 function toRow(
 	thread: ThreadType,
 	replies: Array<CrewMessageType>,
 	myAuthor: string
-): ThreadRow | null {
-	const room = roomOfPlace(thread.place)
-	if (!room) return null
-	const common = {
+): ThreadRow {
+	const favour = isFavour(thread)
+	return {
+		thread,
 		root: thread.root,
-		room,
+		place: thread.place,
+		owner:
+			favour && isCrewKey(thread.startedBy) ? thread.startedBy : thread.agent,
+		helper: favour ? thread.agent : null,
 		project: thread.project,
 		replies,
 		...written(thread.root, replies),
@@ -91,14 +100,6 @@ function toRow(
 		waiting: threadCardsWaiting(replies),
 		closedAt: thread.closedAt,
 	}
-	return isFavour(thread)
-		? {
-				...common,
-				kind: 'side-thread',
-				helper: thread.agent,
-				owner: isCrewKey(thread.startedBy) ? thread.startedBy : room,
-			}
-		: { ...common, kind: 'thread', thread, owner: thread.agent }
 }
 
 // A receipt is the room's line, so it is not a reply and does not keep a
@@ -188,23 +189,22 @@ export function useThreadRows(myAuthor: string) {
 }
 
 // For the sidebar: threads with something new, and open threads. A room
-// counts its own threads, as its Threads button does, without side-threads.
+// counts its own threads, as its Threads button does, without favours.
 export function threadCounts(rows: Array<ThreadRow>) {
 	const open = rows.filter((row) => !row.closedAt)
-	const byRoom = new Map<RoomKey, number>()
-	const unreadByRoom = new Map<RoomKey, number>()
+	const byPlace = new Map<PlaceType, number>()
+	const unreadByPlace = new Map<PlaceType, number>()
 	for (const row of open) {
-		if (row.kind !== 'thread') continue
-		byRoom.set(row.room, (byRoom.get(row.room) ?? 0) + 1)
+		if (row.helper) continue
+		byPlace.set(row.place, (byPlace.get(row.place) ?? 0) + 1)
 		if (row.unread > 0) {
-			unreadByRoom.set(row.room, (unreadByRoom.get(row.room) ?? 0) + 1)
+			unreadByPlace.set(row.place, (unreadByPlace.get(row.place) ?? 0) + 1)
 		}
 	}
 	return {
 		open: open.length,
 		unread: open.filter((row) => row.unread > 0).length,
-		byRoom,
-		// Open threads with something new, by room, without favours.
-		unreadByRoom,
+		byPlace,
+		unreadByPlace,
 	}
 }

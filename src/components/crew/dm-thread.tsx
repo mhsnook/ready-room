@@ -16,10 +16,10 @@ import {
 	activeCrew,
 	displayName,
 	placeOf,
-	roomOfPlace,
 	threadPlace,
 	type CrewKey,
 	type CrewMessageType,
+	type PlaceType,
 	type RoomKey,
 	type SharedPlaceType,
 	type ThreadType,
@@ -34,11 +34,7 @@ import {
 } from '@/lib/crew'
 import { newThreadDraft } from '@/lib/drafts'
 import { withThread } from '@/lib/room-tabs'
-import {
-	cardsWaitingText,
-	type RoomThreadRow,
-	type ThreadRow,
-} from '@/lib/open-threads'
+import { cardsWaitingText, type ThreadRow } from '@/lib/open-threads'
 import { plural } from '../../../shared/standards'
 import { WorkingMarker } from './crew-parts'
 import { LiveRuns, useRunParts } from './run-steps'
@@ -46,20 +42,16 @@ import { RoomTimeline } from './room-timeline'
 import { StreamingReply, useStreamingLength } from './streaming-reply'
 import { AddressBar } from './address-bar'
 import { useComposer } from './composer'
+import { placeLink } from './crew-sidebar'
 
 const repliesText = (count: number) => plural(count, 'reply', 'replies')
 
-// Opens a thread beside its room, by the URL, so a thread has an address
-// and the back button closes it.
+// Opens a thread as a tab of the room it lives in, by the URL, so a thread
+// has an address and the back button closes it.
 export function useOpenThread() {
 	const navigate = useNavigate()
-	return (room: RoomKey, root: string | null, replace = false) =>
-		void navigate({
-			to: '/room/$room',
-			params: { room },
-			search: withThread(root),
-			replace,
-		})
+	return (place: PlaceType, root: string | null, replace = false) =>
+		void navigate({ ...placeLink(place), search: withThread(root), replace })
 }
 
 // Opens a thread once it has started, unless the admin has gone to another
@@ -75,7 +67,7 @@ function useOpenWhenStarted() {
 		const from = here()
 		return started.then((thread) => {
 			if (here() !== from) return
-			open(roomOfPlace(thread.place) ?? thread.agent, thread.root.id, replace)
+			open(thread.place, thread.root.id, replace)
 		})
 	}
 }
@@ -84,8 +76,7 @@ function useOpenWhenStarted() {
 export function ThreadFooter({ row }: { row: ThreadRow }) {
 	return (
 		<Link
-			to="/room/$room"
-			params={{ room: row.room }}
+			{...placeLink(row.place)}
 			search={withThread(row.root.id)}
 			className="text-muted-foreground hover:text-foreground inline-flex items-center gap-1.5 text-xs"
 			data-testid="crew-dm-thread-footer"
@@ -192,37 +183,47 @@ export function TakeToThreadMenu({
 	)
 }
 
-// A thread's messages and its compose bar. While it is open, the thread
-// counts as read.
+// A thread's messages, and its compose bar unless it is a favour, where
+// only the two agents write. While it is open, the thread counts as read.
 export function ThreadBody({
 	row,
 	myAuthor,
 }: {
-	row: RoomThreadRow
+	row: ThreadRow
 	myAuthor: string
 }) {
 	const root = row.root.id
+	const agent = row.thread.agent
 	const [newSince] = useState(row.thread.seenAt)
 	useThreadSeen(root, row.replies.length)
+	const foot = row.helper
+		? row.closedAt
+			? 'This favour is closed.'
+			: `A favour between ${row.root.authorName} and ${displayName(row.helper)}. Only they write here.`
+		: row.closedAt && 'This thread is closed.'
 	return (
 		<>
 			<ThreadScroll
-				agent={row.owner}
-				messages={[row.root, ...row.replies]}
+				agent={agent}
+				// With its favour, the note would fold the replies under itself
+				// a second time.
+				messages={[{ ...row.root, thread: null }, ...row.replies]}
 				shown={threadConversation(root)}
 				myAuthor={myAuthor}
 				newSince={newSince}
 				root={root}
 			/>
-			{row.closedAt ? (
+			{foot ? (
 				<p
 					className="text-muted-foreground border-t px-4 py-3 text-center text-sm"
-					data-testid="crew-dm-thread-closed"
+					data-testid={
+						row.helper ? 'open-thread-side-foot' : 'crew-dm-thread-closed'
+					}
 				>
-					This thread is closed.
+					{foot}
 				</p>
 			) : (
-				<ThreadCompose agent={row.owner} root={root} myAuthor={myAuthor} />
+				<ThreadCompose agent={agent} root={root} myAuthor={myAuthor} />
 			)}
 		</>
 	)

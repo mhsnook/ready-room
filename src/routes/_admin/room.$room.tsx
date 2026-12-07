@@ -1,12 +1,6 @@
-import { Activity, useEffect, useState } from 'react'
+import { useState } from 'react'
 import { createFileRoute, notFound } from '@tanstack/react-router'
 import { useSuspenseQuery } from '@tanstack/react-query'
-import {
-	Info,
-	MessageSquare,
-	MessageSquarePlus,
-	MessagesSquare,
-} from 'lucide-react'
 import { MessageScroller } from '@/components/ui/message-scroller'
 import {
 	adminAuthor,
@@ -29,49 +23,26 @@ import {
 	threadsQuery,
 	workspaceQuery,
 } from '@/lib/crew'
-import { threadCounts, threadsInRoom, threadTitle } from '@/lib/open-threads'
-import {
-	hideTab,
-	NEW_THREAD,
-	showTab,
-	useTabRows,
-	withThread,
-} from '@/lib/room-tabs'
+import { threadsIn } from '@/lib/open-threads'
+import { validateThreadSearch } from '@/lib/room-tabs'
 import {
 	NewThreadPane,
 	StartThreadButton,
-	ThreadBody,
 	ThreadFooter,
-	useOpenThread,
 } from '@/components/crew/dm-thread'
-import {
-	RoomThreadList,
-	ThreadAddressBar,
-} from '@/components/crew/open-threads'
-import {
-	AgentAvatar,
-	ProjectFavicon,
-	WorkingMarker,
-} from '@/components/crew/crew-parts'
-import { CountPills } from '@/components/crew/crew-sidebar'
-import { AddressBarButton } from '@/components/crew/address-bar'
+import { AgentAvatar, WorkingMarker } from '@/components/crew/crew-parts'
 import { LiveRuns, useRunParts } from '@/components/crew/run-steps'
-import { TabStrip, type TabItem } from '@/components/crew/tab-strip'
-import { SidePanelSlot, useSidePanel } from '@/components/crew/side-panel'
 import { RoomThreadCompose } from '@/components/crew/room-thread-compose'
 import { DetailsPanel } from '@/components/crew/details-panel'
-import { ThreadDetailsPanel } from '@/components/crew/thread-details'
 import { RoomTimeline } from '@/components/crew/room-timeline'
+import { TabbedRoom } from '@/components/crew/tabbed-room'
 import {
 	StreamingReply,
 	useStreamingLength,
 } from '@/components/crew/streaming-reply'
 
 export const Route = createFileRoute('/_admin/room/$room')({
-	// The selected tab: a thread in the room, by its first message, or a new
-	// thread. Without it, General.
-	validateSearch: (search: Record<string, unknown>): { thread?: string } =>
-		typeof search.thread === 'string' ? { thread: search.thread } : {},
+	validateSearch: validateThreadSearch,
 	params: {
 		parse: ({ room }) => {
 			if (!isRoomKey(room)) throw notFound()
@@ -114,197 +85,67 @@ function SubjectRoom({ room }: { room: RoomKey }) {
 	const { data: threadList } = useSuspenseQuery(threadsQuery())
 	const { data: crewRoom } = useSuspenseQuery(roomQuery())
 	const [newSince] = useState(timeline.seenAt)
-	const [panel, setPanel] = useSidePanel<'details' | 'threads'>('details')
 	const { thread: selected } = Route.useSearch()
-	const isNew = selected === NEW_THREAD
-	const openThreadIn = useOpenThread()
 	const members = [room]
 	const myAuthor = adminAuthor(me.uid)
-	const rows = threadsInRoom(room, threadList, myAuthor)
-	const shown = conversationShownIn(
-		null,
-		rows.map((row) => row.root.id)
-	)
+	const rows = threadsIn(placeOf(room), threadList, myAuthor)
+	const threads = new Map(rows.map((row) => [row.root.id, row]))
+	const shown = conversationShownIn(null, [...threads.keys()])
 	const working = members.filter((key) =>
 		isWorkingIn(crewRoom.statuses[key], shown)
 	)
 	const runs = useRunParts(timeline.messages, members, shown)
 	const liveSteps = runs.live.reduce((sum, run) => sum + run.steps.length, 0)
 	const streamed = useStreamingLength(room, placeOf(room))
-	const threads = new Map(rows.map((row) => [row.root.id, row]))
-	const selectedRow = selected ? threads.get(selected) : undefined
-	const tabRows = useTabRows(rows, selected ?? null)
-	const counts = threadCounts(rows)
-	useEffect(() => {
-		if (selected && !isNew) showTab(selected)
-	}, [selected, isNew])
-
-	const togglePanel = (which: 'details' | 'threads') =>
-		setPanel(panel === which ? null : which)
-	const closePanel = () => setPanel(null)
-	const details = !selected ? (
-		<DetailsPanel room={room} onClose={closePanel} />
-	) : (
-		selectedRow && <ThreadDetailsPanel row={selectedRow} onClose={closePanel} />
-	)
-	const side =
-		panel === 'threads' ? (
-			<RoomThreadList rows={rows} selected={selected} onClose={closePanel} />
-		) : (
-			panel === 'details' && details
-		)
-
-	const tabs: Array<TabItem> = [
-		{
-			key: 'general',
-			search: withThread(null),
-			title: 'General',
-			favicon: <AgentAvatar agent={room} size="xs" />,
-			selected: !selected,
-		},
-		...tabRows.map(
-			(row): TabItem => ({
-				key: row.root.id,
-				search: withThread(row.root.id),
-				title: threadTitle(row.root),
-				favicon: row.project ? (
-					<ProjectFavicon project={row.project} />
-				) : (
-					<MessageSquare className="text-chrome-muted" />
-				),
-				selected: row.root.id === selected,
-				dot: row.waiting ? 'waiting' : row.unread ? 'unread' : null,
-				onDismiss: () => {
-					hideTab(row)
-					if (row.root.id === selected) openThreadIn(room, null)
-				},
-			})
-		),
-		...(isNew
-			? [
-					{
-						key: NEW_THREAD,
-						search: withThread(NEW_THREAD),
-						title: 'New thread',
-						favicon: <MessageSquarePlus className="text-muted-foreground" />,
-						selected: true,
-						onDismiss: () => openThreadIn(room, null),
-					},
-				]
-			: []),
-	]
 
 	return (
-		<div className="flex h-full min-h-0 flex-col bg-neutral-50">
-			<TabStrip
-				label={roomNames[room]}
-				tabs={tabs}
-				newTab={{
-					label: `Start a thread with ${displayName(room)}`,
-					search: withThread(NEW_THREAD),
-				}}
-				actions={
-					<>
-						<AddressBarButton
-							label="Threads in this room"
-							testId="threads-button"
-							pressed={panel === 'threads'}
-							className={stripButton}
-							onClick={() => togglePanel('threads')}
-						>
-							<MessagesSquare />
-							<CountPills
-								unread={counts.unread}
-								open={counts.open}
-								testId="threads"
-							/>
-						</AddressBarButton>
-						{details && (
-							<AddressBarButton
-								label="Details"
-								testId="details-button"
-								pressed={panel === 'details'}
-								className={stripButton}
-								onClick={() => togglePanel('details')}
-							>
-								<Info />
-							</AddressBarButton>
-						)}
-					</>
+		<TabbedRoom
+			place={placeOf(room)}
+			label={roomNames[room]}
+			favicon={<AgentAvatar agent={room} size="xs" />}
+			rows={rows}
+			selected={selected}
+			myAuthor={myAuthor}
+			newThread={{
+				label: `Start a thread with ${displayName(room)}`,
+				pane: <NewThreadPane room={room} />,
+			}}
+			details={(onClose) => <DetailsPanel room={room} onClose={onClose} />}
+		>
+			<MessageScroller
+				dependency={
+					timeline.messages.length + working.length + liveSteps + streamed
 				}
-			/>
-			<div className="flex min-h-0 flex-1">
-				<Activity mode={selected ? 'hidden' : 'visible'}>
-					<section
-						aria-label="General"
-						className="@container flex min-w-0 flex-1 flex-col"
-					>
-						<MessageScroller
-							dependency={
-								timeline.messages.length + working.length + liveSteps + streamed
-							}
-						>
-							{timeline.messages.length ? (
-								<RoomTimeline
-									messages={timeline.messages}
-									myAuthor={myAuthor}
-									newSince={newSince}
-									runs={runs}
-									messageExtra={(message) => {
-										const row = threads.get(message.id)
-										if (row) return <ThreadFooter row={row} />
-										return message.thread || message.receipt ? null : (
-											<StartThreadButton room={room} message={message} />
-										)
-									}}
-								/>
-							) : (
-								<EmptyThread room={room} />
-							)}
-							<WorkingMarker agents={working} />
-							<LiveRuns runs={runs.live} />
-							<StreamingReply agent={room} place={placeOf(room)} />
-						</MessageScroller>
-						<RoomThreadCompose
-							room={room}
-							myAuthor={myAuthor}
-							focusWhen={!selected}
-						/>
-					</section>
-				</Activity>
-				{selected && (
-					<section
-						aria-label="Thread"
-						data-testid="crew-dm-thread"
-						data-key={selected}
-						className="flex min-w-0 flex-1 flex-col"
-					>
-						{isNew ? (
-							<NewThreadPane room={room} />
-						) : selectedRow ? (
-							<>
-								<ThreadAddressBar row={selectedRow} menu={false} />
-								<ThreadBody
-									key={selected}
-									row={selectedRow}
-									myAuthor={myAuthor}
-								/>
-							</>
-						) : (
-							<p className="text-muted-foreground m-auto p-6 text-sm">
-								This thread is not in {displayName(room)}&apos;s room.
-							</p>
-						)}
-					</section>
+			>
+				{timeline.messages.length ? (
+					<RoomTimeline
+						messages={timeline.messages}
+						myAuthor={myAuthor}
+						newSince={newSince}
+						runs={runs}
+						messageExtra={(message) => {
+							const row = threads.get(message.id)
+							if (row) return <ThreadFooter row={row} />
+							return message.thread || message.receipt ? null : (
+								<StartThreadButton room={room} message={message} />
+							)
+						}}
+					/>
+				) : (
+					<EmptyThread room={room} />
 				)}
-				{side && <SidePanelSlot>{side}</SidePanelSlot>}
-			</div>
-		</div>
+				<WorkingMarker agents={working} />
+				<LiveRuns runs={runs.live} />
+				<StreamingReply agent={room} place={placeOf(room)} />
+			</MessageScroller>
+			<RoomThreadCompose
+				room={room}
+				myAuthor={myAuthor}
+				focusWhen={!selected}
+			/>
+		</TabbedRoom>
 	)
 }
-
-const stripButton =
-	'text-chrome-foreground hover:bg-chrome-active hover:text-chrome-foreground aria-pressed:bg-chrome-active aria-pressed:text-chrome-accent'
 
 function EmptyThread({ room }: { room: RoomKey }) {
 	return (

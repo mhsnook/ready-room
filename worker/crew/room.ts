@@ -1645,16 +1645,18 @@ export class CrewRoom extends Agent<Env, RoomStateType> {
 			...roomKeys.map(placeOf),
 			...this.sharedRooms().map((shared) => shared.place),
 		]
-		// A favour shows under its note, so one whose note is still on its
-		// room's first page stays listed however long ago it closed.
-		const keep = places.flatMap((place) => [
-			...this.openCards(place).flatMap((card) =>
-				card.parent ? [card.parent] : []
-			),
-			...this.latestRows(place, SNAPSHOT_MESSAGES).flatMap((row) =>
-				row.thread_with ? [row.id] : []
-			),
-		])
+		// A thread shows under its first message, so one whose first message
+		// is still on its room's first page stays listed however long ago it
+		// closed, as does one whose card still waits.
+		const keep = places.flatMap((place) =>
+			this.latestRows(place, SNAPSHOT_MESSAGES)
+				.map((row) => row.id)
+				.concat(
+					this.openCards(place).flatMap((card) =>
+						card.parent ? [card.parent] : []
+					)
+				)
+		)
 		const threads = shownThreadRows(
 			this.sql.bind(this),
 			closedSince(),

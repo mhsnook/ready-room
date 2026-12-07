@@ -1,6 +1,6 @@
 import { useState } from 'react'
 import { useSuspenseQuery } from '@tanstack/react-query'
-import { Hash, Info } from 'lucide-react'
+import { Hash } from 'lucide-react'
 import { MessageScroller } from '@/components/ui/message-scroller'
 import {
 	adminAuthor,
@@ -9,37 +9,46 @@ import {
 	type ProjectType,
 	type SharedPlaceType,
 } from '../../../shared/crew'
-import { conversationShownIn, isWorkingIn, roomQuery } from '@/lib/crew'
+import {
+	conversationShownIn,
+	isWorkingIn,
+	roomQuery,
+	threadsQuery,
+} from '@/lib/crew'
 import { CREW } from '@/lib/documents'
-import { AgentAvatar, ProjectAvatar, WorkingMarker } from './crew-parts'
+import { threadsIn } from '@/lib/open-threads'
+import { AgentAvatar, ProjectFavicon, WorkingMarker } from './crew-parts'
 import { LiveRuns, useRunParts } from './run-steps'
-import { AddressBar, AddressBarButton } from './address-bar'
-import { SidePanelSlot } from './side-panel'
-import { DetailsPanel, useDetailsPanel } from './details-panel'
+import { DetailsPanel } from './details-panel'
 import { RoomCompose } from './room-compose'
 import { RoomTimeline } from './room-timeline'
-import { TakeToThreadMenu } from './dm-thread'
+import { TabbedRoom } from './tabbed-room'
+import { TakeToThreadMenu, ThreadFooter } from './dm-thread'
 
-// A room the whole crew reads: the Ready Room, or one project's room.
+// A room the whole crew reads: the Ready Room, or one project's room, with
+// the admin's threads in it as tabs.
 export function SharedRoom({
 	place,
 	project,
 	name,
 	about,
 	uid,
+	selected,
 }: {
 	place: SharedPlaceType
 	// Null in the Ready Room.
 	project: ProjectType | null
 	name: string
-	// One line under the name, and the empty room's text.
+	// The empty room's text.
 	about: string
 	uid: string
+	// The selected tab's thread; without it, General.
+	selected: string | undefined
 }) {
 	const { data: room } = useSuspenseQuery(roomQuery(place))
+	const { data: threadList } = useSuspenseQuery(threadsQuery())
 	// Captured once, so the "New since" line stays put while the admin reads.
 	const [newSince] = useState(room.seenAt)
-	const details = useDetailsPanel()
 	const shown = conversationShownIn(place)
 	const working = crewKeys.filter((key) =>
 		isWorkingIn(room.statuses[key], shown)
@@ -47,73 +56,63 @@ export function SharedRoom({
 	const runs = useRunParts(room.messages, crewKeys, shown)
 	const liveSteps = runs.live.reduce((sum, run) => sum + run.steps.length, 0)
 	const myAuthor = adminAuthor(uid)
+	const rows = threadsIn(place, threadList, myAuthor)
+	const threads = new Map(rows.map((row) => [row.root.id, row]))
 
 	return (
-		<div className="flex h-full min-h-0 flex-col bg-neutral-50">
-			<AddressBar
-				icon={project ? <ProjectAvatar project={project} /> : <Hash />}
-				title={name}
-				about={about}
+		<TabbedRoom
+			place={place}
+			label={name}
+			favicon={project ? <ProjectFavicon project={project.key} /> : <Hash />}
+			rows={rows}
+			selected={selected}
+			myAuthor={myAuthor}
+			details={
+				place === READY_ROOM || project
+					? (onClose) => (
+							<DetailsPanel room={CREW} project={project} onClose={onClose} />
+						)
+					: undefined
+			}
+		>
+			<MessageScroller
+				dependency={room.messages.length + working.length + liveSteps}
 			>
-				<AddressBarButton
-					label="Details"
-					testId="details-button"
-					pressed={details.open}
-					onClick={details.toggle}
-				>
-					<Info />
-				</AddressBarButton>
-			</AddressBar>
-			<div className="flex min-h-0 flex-1">
-				<section className="@container flex min-w-0 flex-1 flex-col">
-					<MessageScroller
-						dependency={room.messages.length + working.length + liveSteps}
+				{room.messages.length ? (
+					<RoomTimeline
+						messages={room.messages}
+						myAuthor={myAuthor}
+						newSince={newSince}
+						runs={runs}
+						messageExtra={(message) => {
+							const row = threads.get(message.id)
+							if (row) return <ThreadFooter row={row} />
+							return message.thread || message.receipt ? null : (
+								<TakeToThreadMenu place={place} message={message} />
+							)
+						}}
+					/>
+				) : (
+					<div
+						className="mx-auto max-w-md space-y-3 px-4 pt-[15dvh] text-center"
+						data-testid="shared-room-empty"
 					>
-						{room.messages.length ? (
-							<RoomTimeline
-								messages={room.messages}
-								myAuthor={myAuthor}
-								newSince={newSince}
-								runs={runs}
-								messageExtra={(message) =>
-									message.receipt ? null : (
-										<TakeToThreadMenu place={place} message={message} />
-									)
-								}
-							/>
-						) : (
-							<div
-								className="mx-auto max-w-md space-y-3 px-4 pt-[15dvh] text-center"
-								data-testid="shared-room-empty"
-							>
-								<div className="flex justify-center gap-1">
-									{crewKeys.map((key) => (
-										<AgentAvatar key={key} agent={key} size="sm" />
-									))}
-								</div>
-								<h2 className="text-xl font-semibold">{name}</h2>
-								<p className="text-muted-foreground text-sm">
-									{about} The whole crew reads this room. Write @ and a name to
-									ask someone. A message that ends in “...” waits for your next
-									one.
-								</p>
-							</div>
-						)}
-						<WorkingMarker agents={working} />
-						<LiveRuns runs={runs.live} />
-					</MessageScroller>
-					<RoomCompose place={place} myAuthor={myAuthor} />
-				</section>
-				{details.open && (place === READY_ROOM || project) && (
-					<SidePanelSlot>
-						<DetailsPanel
-							room={CREW}
-							project={project}
-							onClose={details.close}
-						/>
-					</SidePanelSlot>
+						<div className="flex justify-center gap-1">
+							{crewKeys.map((key) => (
+								<AgentAvatar key={key} agent={key} size="sm" />
+							))}
+						</div>
+						<h2 className="text-xl font-semibold">{name}</h2>
+						<p className="text-muted-foreground text-sm">
+							{about} The whole crew reads this room. Write @ and a name to ask
+							someone. A message that ends in “...” waits for your next one.
+						</p>
+					</div>
 				)}
-			</div>
-		</div>
+				<WorkingMarker agents={working} />
+				<LiveRuns runs={runs.live} />
+			</MessageScroller>
+			<RoomCompose place={place} myAuthor={myAuthor} focusWhen={!selected} />
+		</TabbedRoom>
 	)
 }

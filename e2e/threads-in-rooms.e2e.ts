@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import { handleOf } from '../shared/crew'
+import { threadCounts, threadRows, threadsIn } from '../src/lib/open-threads'
 import {
 	eventually,
 	faux,
@@ -13,6 +14,8 @@ import {
 
 // A thread lives in the room it was started in, and a favour where it was
 // asked (#72).
+
+const ME = 'admin:dev'
 
 const threadOn = async (root: string) =>
 	(await threads()).threads.find((thread) => thread.root.id === root)
@@ -42,6 +45,13 @@ describe('a thread in a shared room', () => {
 			)
 		)
 		expect(reply).toMatchObject({ author: 'product-1', parent: asked.id })
+		const list = await threads()
+		expect(threadsIn('ready', list, ME).map((row) => row.root.id)).toContain(
+			asked.id
+		)
+		expect(
+			threadCounts(threadRows(list, ME)).byPlace.get('ready')
+		).toBeGreaterThan(0)
 
 		const again = await request('/crew/threads', {
 			body: {
