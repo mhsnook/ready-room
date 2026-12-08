@@ -2,6 +2,13 @@ import { useState } from 'react'
 import { useQuery, useSuspenseQuery } from '@tanstack/react-query'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
+import {
+	Select,
+	SelectContent,
+	SelectItem,
+	SelectTrigger,
+	SelectValue,
+} from '@/components/ui/select'
 import { toastError, toastSuccess } from '@/components/ui/sonner'
 import {
 	displayName,
@@ -161,12 +168,21 @@ function CharterEntry({ entry }: { entry: CharterEntryType }) {
 	)
 }
 
-const timezones =
-	typeof Intl.supportedValuesOf === 'function'
+// Chromium's list leaves out UTC, which the room accepts.
+const timezones = [
+	'UTC',
+	...(typeof Intl.supportedValuesOf === 'function'
 		? Intl.supportedValuesOf('timeZone')
-		: []
+		: []),
+]
+const zoneOptions = timezones.map((zone) => (
+	<SelectItem key={zone} value={zone}>
+		{zone}
+	</SelectItem>
+))
 
-export function WeeklySettings() {
+// The admin's time zone, which the weekly brief and meeting keep time in.
+export function TimeZoneSetting() {
 	const { data: room } = useQuery(roomQuery())
 	const setTimezone = useSetTimezone()
 	const [draft, setDraft] = useState<string | null>(null)
@@ -189,27 +205,26 @@ export function WeeklySettings() {
 			<label htmlFor="brief-timezone" className="text-muted-foreground">
 				The weekly brief comes on Sunday at 04:00 in
 			</label>
-			<Input
-				id="brief-timezone"
-				list="brief-timezones"
-				value={value}
-				onChange={(event) => setDraft(event.target.value)}
-				className="w-56"
-				data-testid="brief-timezone"
-			/>
-			<datalist id="brief-timezones">
-				{timezones.map((zone) => (
-					<option key={zone} value={zone}>
-						{zone}
-					</option>
-				))}
-			</datalist>
+			<Select value={value} onValueChange={(zone) => setDraft(zone as string)}>
+				<SelectTrigger
+					id="brief-timezone"
+					className="h-9 w-56 border"
+					data-testid="brief-timezone"
+				>
+					<SelectValue />
+				</SelectTrigger>
+				<SelectContent>
+					{current && !timezones.includes(current) && (
+						<SelectItem value={current}>{current}</SelectItem>
+					)}
+					{zoneOptions}
+				</SelectContent>
+			</Select>
 			{draft !== null && draft !== current && (
 				<Button size="sm" type="submit" disabled={setTimezone.isPending}>
 					Save
 				</Button>
 			)}
-			<BriefNow />
 		</form>
 	)
 }
@@ -266,7 +281,7 @@ export function OpenWorkCap() {
 
 // A brief outside the schedule, such as on a preview, which runs no crons.
 // It is a paid run, so it asks once per click.
-function BriefNow() {
+export function BriefNow() {
 	const request = useRequestBrief()
 	const firstOfficer = displayName('command-1')
 	return (
