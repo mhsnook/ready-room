@@ -8,6 +8,7 @@ import {
 	postInShared,
 	postInThread,
 	runs,
+	sayInShared,
 	sharedRoom,
 	startThread,
 	startThreadIn,
@@ -144,6 +145,85 @@ describe('a thread in a shared room', () => {
 		expect(
 			room.some((message) => message.body.startsWith('Continued in'))
 		).toBe(false)
+	})
+})
+
+describe('CLEF in a shared room and its threads', () => {
+	it('replies to whoever wrote last, in the room and in a thread from their message, and wakes everyone it names', async () => {
+		const asked = await sayInShared(
+			'project:sunlo',
+			[
+				'Who has the pricing copy?',
+				'clef route product-2',
+				faux('post_to_shared_room', {
+					room: 'sunlo',
+					body: 'I have it, a draft by noon.',
+				}),
+			].join('\n')
+		)
+		expect(asked.routing).toMatchObject({
+			kind: 'route',
+			agents: ['product-2'],
+			by: 'model',
+		})
+		const answer = await eventually(async () =>
+			(await sharedRoom('project:sunlo')).messages.find(
+				(message) => message.body === 'I have it, a draft by noon.'
+			)
+		)
+		const followUp = await sayInShared(
+			'project:sunlo',
+			'Noon works.\nclef reply'
+		)
+		expect(followUp.routing).toMatchObject({
+			kind: 'reply',
+			agents: ['product-2'],
+		})
+
+		const thread = await startThreadIn(
+			'project:sunlo',
+			{ from: 'message', messageId: answer.id },
+			[
+				'Which plans does it cover?',
+				'clef reply',
+				faux('post_to_room', { body: 'Free, Plus and Team.' }),
+			].join('\n')
+		)
+		const first = (await threads()).replies[thread.root.id]?.[0]
+		expect(first?.routing).toMatchObject({
+			kind: 'reply',
+			agents: ['product-2'],
+		})
+		await eventually(async () =>
+			(await threads()).replies[thread.root.id]?.find(
+				(reply) => reply.body === 'Free, Plus and Team.'
+			)
+		)
+
+		const both = await postInThread(
+			thread.root.id,
+			[
+				'Anything missing, both of you?',
+				'clef everyone product-1 product-2',
+				faux('post_to_room', { body: 'Nothing missing.' }),
+			].join('\n')
+		)
+		expect(both.routing).toMatchObject({
+			kind: 'everyone',
+			agents: ['product-1', 'product-2'],
+		})
+		const authors = await eventually(async () => {
+			const said = ((await threads()).replies[thread.root.id] ?? [])
+				.filter((reply) => reply.body === 'Nothing missing.')
+				.map((reply) => reply.author)
+				.toSorted()
+			return said.length === 2 && said
+		})
+		expect(authors).toEqual(['product-1', 'product-2'])
+		expect((await threadOn(thread.root.id))?.members.toSorted()).toEqual([
+			'product-1',
+			'product-2',
+		])
 	})
 })
 

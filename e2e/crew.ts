@@ -100,6 +100,10 @@ export const postInShared = (
 		routing: routeTo([agent]),
 	})
 
+// The admin writing in a shared room, where CLEF decides who hears it.
+export const sayInShared = (place: SharedPlaceType, body: string) =>
+	api<CrewMessageType>('/crew/messages', { place, body, routing: null })
+
 // The admin writing in an agent's own room.
 export const postInRoom = (agent: RoomKey, body: string) =>
 	api<CrewMessageType>(`/crew/rooms/${agent}/messages`, { body })

@@ -134,6 +134,7 @@ import {
 	type FocusType,
 } from '../../shared/focus'
 import { clefRequest, readClefReply, type ClefExample } from './clef'
+import { fauxClefReply } from './faux-clef'
 import { answeredEntry, CHARTER_ACTIONS, editedEntry } from './charter'
 import { checkSave, startingDocuments, type SavedDocument } from './documents'
 import {
@@ -1813,18 +1814,21 @@ export class CrewRoom extends Agent<Env, RoomStateType> {
 			)
 		try {
 			const model = this.env.CLEF_MODEL
-			const reply = await this.env.AI.run(
-				model,
-				clefRequest(
-					model.split('/').at(-1) ?? model,
-					text,
-					activeCrew,
-					examples,
-					everyone,
-					lastSpeaker
-				),
-				{ gateway: { id: this.env.AI_GATEWAY_ID } }
-			)
+			const reply =
+				this.env.CREW_FAUX_MODEL === 'on'
+					? fauxClefReply(text)
+					: await this.env.AI.run(
+							model,
+							clefRequest(
+								model.split('/').at(-1) ?? model,
+								text,
+								activeCrew,
+								examples,
+								everyone,
+								lastSpeaker
+							),
+							{ gateway: { id: this.env.AI_GATEWAY_ID } }
+						)
 			return readClefReply(reply, activeCrew, everyone, lastSpeaker)
 		} catch (error) {
 			console.error('CLEF could not classify a message', error)
