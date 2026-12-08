@@ -32,7 +32,8 @@ Every colour above is a light-mode value, and dark mode computes its own from it
 - `paper` (cards, the thread column, text on a filled button) is white in light and sits `--dark-paper-raise` above the page and panels in dark, which the curve alone would put below them.
 - A shade's dark value starts from a copy of its light value, since a variable cannot refer to itself; `src/styles/theme.test.ts` fails when a copy no longer matches `@theme` or the installed Tailwind.
 - Amber stays the "Waiting on you" colour in both modes: a dark amber chip with light amber text in dark.
-- It needs relative colour syntax, `pow()` and `hypot()`: Chrome and Edge 125, Firefox 128, Safari 18. Dark mode sits inside `@supports`, so an older browser shows light mode in both.
+- It needs relative colour syntax, `pow()` and `hypot()`: Chrome and Edge 125, Firefox 128, Safari 18. Dark mode sits inside `@supports`, and the app checks the same colour before it sets `.dark`, so an older browser shows light mode in both.
+- Settings › General has the picker: System (the default, following the device), Light or Dark. It is this browser's alone, kept in localStorage, so it is not in the Ready Room's details panel. `index.html` applies it before the first paint.
 
 ## Components
 
