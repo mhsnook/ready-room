@@ -38,6 +38,7 @@ import { handbookTools } from '../tools/handbook'
 import { parkedTools } from '../tools/rituals'
 import { statusLineTools } from '../tools/weekly'
 import {
+	effortForRun,
 	MAIN_RUN,
 	placeOfRun,
 	runOfConversation,
@@ -79,19 +80,22 @@ export function useCrewMember(
 	// The catalog Flue resolves the model from. For a model it lists as text
 	// only, or does not list, pi-ai sends a placeholder in place of an image.
 	const resolved = resolveModel(model)
-	useModel(model, { compaction: compactionFor(resolved.contextWindow) })
-	const seesImages = resolved.input.includes('image')
 	const conversation = useInitialData<ConversationData | undefined>()
-	if (conversation?.triage)
-		return useTriageRun(agent, conversation.project ?? null)
 	// A thread's or a shared room's conversation is created with where it is,
 	// and keeps it; the main conversation has neither. Every tool that
 	// edits the workspace needs the run, or the edit lands in the receipt of
 	// the agent's other run.
 	const run = runOfConversation(conversation)
+	const delivery = useDelivery()
+	useModel(model, {
+		thinkingLevel: effortForRun(run, delivery),
+		compaction: compactionFor(resolved.contextWindow),
+	})
+	const seesImages = resolved.input.includes('image')
+	if (conversation?.triage)
+		return useTriageRun(agent, conversation.project ?? null)
 	const thread = threadOfRun(run)
 	const shared = placeOfRun(run)
-	const delivery = useDelivery()
 	const messageId =
 		delivery.kind === 'signal' ? delivery.attributes?.messageId : undefined
 	for (const tool of crewTools(agent, run, { seesImages, messageId })) {

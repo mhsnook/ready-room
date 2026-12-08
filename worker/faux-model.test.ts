@@ -1,6 +1,6 @@
 import type { Message } from '@earendil-works/pi-ai'
 import { describe, expect, it } from 'vitest'
-import { fauxReply } from './faux-model'
+import { fauxCrewProvider, fauxReply } from './faux-model'
 
 const user = (content: string): Message => ({
 	role: 'user',
@@ -83,5 +83,24 @@ describe('the scripted crew model', () => {
 			],
 		])
 		expect(fauxReply([user('hello')])).toBe('Noted.')
+	})
+
+	it('reports the thinking level its run asked for', () => {
+		expect(
+			calls(fauxReply([user('faux effort {"tag":"t1"}')], 'medium'))
+		).toEqual([['post_to_room', { body: 'Effort t1: medium' }]])
+		expect(calls(fauxReply([user('faux effort {"tag":"t2"}')]))).toEqual([
+			['post_to_room', { body: 'Effort t2: none' }],
+		])
+	})
+
+	it('reasons, so Flue passes it each run’s thinking level', () => {
+		const provider = fauxCrewProvider([
+			'@cf/zai-org/glm-5.3',
+			'@cf/zai-org/glm-5.3',
+		])
+		expect(
+			provider.getModels().map((model) => [model.id, model.reasoning])
+		).toEqual([['@cf/zai-org/glm-5.3', true]])
 	})
 })

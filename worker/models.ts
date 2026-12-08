@@ -12,12 +12,23 @@ const ANTHROPIC_VERSION = /^(anthropic\/claude-[a-z]+-\d+)-(\d+)$/
 export const bindingModelId = (id: string) =>
 	id.replace(ANTHROPIC_VERSION, '$1.$2')
 
-// What pi-ai's Anthropic catalog sets for the model and its AI Gateway
+// What pi-ai's Anthropic catalog sets for each model and its AI Gateway
 // catalog leaves out. Without `supportsMidConvoEffort`, pi-ai sends no
 // `block_binding`, and every run after a change to the agent's instructions
 // or tools fails on the thinking blocks already in its conversation. Without
 // `off: null`, a call with no reasoning level turns thinking off, which
 // sends no `block_binding` either.
+const CLAUDE_5_5 = {
+	compat: {
+		supportsMidConvoEffort: true,
+		supportsMidConvoSystemMessages: true,
+		supportsMidConvoToolChanges: true,
+		forceAdaptiveThinking: true,
+		supportsTemperature: false,
+	},
+	thinkingLevelMap: { off: null, minimal: null },
+}
+
 const ANTHROPIC_CATALOG: Partial<
 	Record<
 		string,
@@ -27,16 +38,8 @@ const ANTHROPIC_CATALOG: Partial<
 		}
 	>
 > = {
-	'anthropic/claude-opus-5-5': {
-		compat: {
-			supportsMidConvoEffort: true,
-			supportsMidConvoSystemMessages: true,
-			supportsMidConvoToolChanges: true,
-			forceAdaptiveThinking: true,
-			supportsTemperature: false,
-		},
-		thinkingLevelMap: { off: null, minimal: null },
-	},
+	'anthropic/claude-opus-5-5': CLAUDE_5_5,
+	'anthropic/claude-sonnet-5-5': CLAUDE_5_5,
 }
 
 export function withAnthropicCatalog<

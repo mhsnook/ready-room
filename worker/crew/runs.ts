@@ -49,6 +49,26 @@ export function placeForRun(agent: CrewKey, run: RunKey): RunPlace {
 	return { place: placeOf(roomOf(agent)), parent: null }
 }
 
+// The signals that set a run's effort apart from its conversation's: the
+// note or reply that wakes a favour's owner, and the weekly brief, which
+// runs in the Ready Room's conversation.
+export const FAVOUR_SIGNAL = 'thread.message'
+export const WEEKLY_BRIEF_SIGNAL = 'weekly.brief'
+
+export type RunEffort = 'low' | 'medium'
+
+// How hard a run thinks: medium in a thread the admin is in, the weekly
+// meeting included, and for the weekly brief; low in the agent's own room,
+// the shared rooms, a favour and a triage.
+export function effortForRun(
+	run: RunKey,
+	woke: { kind: 'user' } | { kind: 'signal'; type: string }
+): RunEffort {
+	const signal = woke.kind === 'signal' ? woke.type : null
+	if (threadOfRun(run)) return signal === FAVOUR_SIGNAL ? 'low' : 'medium'
+	return signal === WEEKLY_BRIEF_SIGNAL ? 'medium' : 'low'
+}
+
 // What a conversation is created with, so the agent knows where it is.
 export type ConversationData = {
 	thread?: string
