@@ -40,7 +40,7 @@ here.
 | `open-threads-closed`, `open-threads-closed-item` + `data-key=<first message id>` | The "Closed this week" line, and one closed thread in it        |
 | `open-thread-pane` + `data-key=<first message id>`                                | The selected thread beside the list                             |
 | `open-thread-in-room`                                                             | The icon that opens the selected thread in its room             |
-| `open-thread-side-foot`                                                           | The line under a side-thread, which only its agents write in    |
+| `open-thread-side-foot`                                                           | The line under a favour, which only its two agents write in     |
 
 ## Settings at `/settings`
 
@@ -151,7 +151,7 @@ In an agent's room's details (Rituals), a project's room's details (Parked), and
 | `crew-thread-replies`                                                                                                                                          | An open favour's replies, drawn as a timeline of `crew-message`s                                                                            |
 | `crew-streaming-reply`                                                                                                                                         | An agent's reply in its own room while it streams                                                                                           |
 | `thread-details` + `data-key=<first message id>`                                                                                                               | A thread's own sidebar, beside it in the room                                                                                               |
-| `crew-dm-thread` + `data-key=<first message id, or new>`                                                                                                       | The selected thread's page in an agent's room                                                                                               |
+| `crew-dm-thread` + `data-key=<first message id, or new>`                                                                                                       | The selected thread's page in a room                                                                                                        |
 | `crew-dm-thread-footer` + `data-key=<first message id>`                                                                                                        | "Thread · 3 replies" under a thread's first message                                                                                         |
 | `crew-dm-thread-close`, `crew-dm-thread-closed`                                                                                                                | A thread's Close thread button, and the line a closed thread shows in place of its compose bar                                              |
 | `crew-dm-thread-source`                                                                                                                                        | The icon in a thread's address bar to the shared room's message it was taken from                                                           |

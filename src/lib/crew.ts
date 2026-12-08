@@ -809,7 +809,7 @@ export function usePostToThread(room: RoomKey, myAuthor: string) {
 	})
 }
 
-// The meeting is a thread in the first officer's room, which comes back for
+// The meeting is a thread in the coach's room, which comes back for
 // the app to open.
 export function useStartMeeting() {
 	const queryClient = useQueryClient()
@@ -997,16 +997,17 @@ export function useStartThread() {
 	const queryClient = useQueryClient()
 	return useMutation({
 		mutationFn: (input: {
-			room: RoomKey
+			place: PlaceType
+			agent: CrewKey
 			start: ThreadStartType
 			body: string
 			images: Array<DraftImage>
 		}) =>
 			sendWithImages(queryClient, input.images, async (images) =>
 				ThreadSchema.parse(
-					await adminFetch(`crew/rooms/${input.room}/threads`, {
+					await adminFetch('crew/threads', {
 						method: 'POST',
-						json: { start: input.start, body: input.body, images },
+						json: { ...input, images },
 					})
 				)
 			),

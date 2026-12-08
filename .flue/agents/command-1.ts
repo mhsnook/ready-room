@@ -1,11 +1,11 @@
 'use agent'
-import { firstOfficerTools } from '../tools/command'
+import { coachTools } from '../tools/command'
 import { CREW_DURABILITY, useCrewMember } from './use-crew-member'
 
 export function Command1() {
 	return useCrewMember('command-1', {
 		database: false,
-		tools: (run) => firstOfficerTools(run),
+		tools: (run) => coachTools(run),
 	})
 }
 

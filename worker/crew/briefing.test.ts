@@ -260,6 +260,7 @@ describe('briefingText', () => {
 						message({
 							body: 'Earlier',
 							place: 'room:product-1',
+							authorName: 'Keiko',
 							card: { ...card, title: 'Hide the streak?' },
 							answer: { actionId: 'yes', label: 'Yes', by: 'sam', at: '' },
 						}),
@@ -270,7 +271,9 @@ describe('briefingText', () => {
 		expect(text).toContain(
 			'Waiting on the admin:\n- [decide, from Product officer] Ship the onboarding fix?'
 		)
-		expect(text).toContain('Recently answered:\n- Hide the streak?: "Yes"')
+		expect(text).toContain(
+			'Recently answered:\n- [from Keiko] Hide the streak?: "Yes"'
+		)
 	})
 
 	it("lists a thread's cards with the room's, and not as shared rooms'", () => {
@@ -333,9 +336,9 @@ describe('briefingText', () => {
 			weekly: { briefAt: null, meetingAt: null, timezone: 'Europe/Lisbon' },
 			meetingStartedAt: null,
 		}
-		const firstOfficer = briefingText(input('command-1', { command }))
-		expect(firstOfficer).toContain('## The charter of your own room')
-		expect(firstOfficer).toContain('## The weekly cycle')
+		const coach = briefingText(input('command-1', { command }))
+		expect(coach).toContain('## The charter of your own room')
+		expect(coach).toContain('## The weekly cycle')
 		const product = briefingText(input('product-1', {}))
 		expect(product).not.toContain('## The weekly cycle')
 	})

@@ -82,7 +82,7 @@ describe('checkSave', () => {
 		).toMatchObject({ ok: false, status: 404 })
 	})
 
-	it("holds the first officer's weekly plan, and no other room's, to its cap", () => {
+	it("holds the coach's weekly plan, and no other room's, to its cap", () => {
 		const long = 'x'.repeat(WEEKLY_PLAN_MAX + 1)
 		const save = (room: string) =>
 			checkSave({ room, name: WEEKLY_PLAN, current: 1, base: 1, text: long })

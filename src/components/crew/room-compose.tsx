@@ -27,9 +27,11 @@ import { StartMeeting } from './meeting-banner'
 export function RoomCompose({
 	place,
 	myAuthor,
+	focusWhen,
 }: {
 	place: SharedPlaceType
 	myAuthor: string
+	focusWhen: boolean
 }) {
 	// The admin's own choice from the chip, which CLEF learns from.
 	const [override, setOverride] = useState<RoutingType | null>(null)
@@ -91,7 +93,7 @@ export function RoomCompose({
 					composer.barProps.onValueChange(value)
 					if (!value.trim()) setOverride(null)
 				}}
-				focusWhen
+				focusWhen={focusWhen}
 				placeholder="Message the crew, or @ someone"
 				inputTestId="crew-compose-input"
 				sendTestId="crew-compose-send"

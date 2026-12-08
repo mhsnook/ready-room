@@ -22,16 +22,15 @@ import {
 import {
 	adminAuthor,
 	crew,
-	isSharedPlace,
+	roomOfPlace,
 	placeOf,
-	projectOfPlace,
 	projectPlace,
 	READY_ROOM,
 	roomKeys,
 	roomNames,
 	type CrewKey,
 	type CrewMessageType,
-	type RoomKey,
+	type PlaceType,
 	type SharedPlaceType,
 } from '../../../shared/crew'
 import {
@@ -45,6 +44,7 @@ import { projectsQuery } from '@/lib/projects'
 import { threadCounts, useThreadRows } from '@/lib/open-threads'
 import { plural } from '../../../shared/standards'
 import { focusQuery } from '@/lib/focus'
+import { placeLink } from '@/lib/room-tabs'
 import { AdminAvatar, AgentAvatar, ProjectAvatar, Dot } from './crew-parts'
 
 // A blue count is of things with something new: a room's own timeline is
@@ -92,6 +92,8 @@ export function CrewSidebar({ onNavigate }: { onNavigate?: () => void }) {
 						avatar={<AgentAvatar agent="crew" size="sm" />}
 						name="Ready Room"
 						here={pathname === '/'}
+						open={threads.byPlace.get(READY_ROOM) ?? 0}
+						threadsUnread={threads.unreadByPlace.get(READY_ROOM) ?? 0}
 						myAuthor={myAuthor}
 						onNavigate={onNavigate}
 					/>
@@ -137,6 +139,10 @@ export function CrewSidebar({ onNavigate }: { onNavigate?: () => void }) {
 									item.project === project.key && item.state === 'parked'
 							)}
 							here={pathname === `/project/${project.key}`}
+							open={threads.byPlace.get(projectPlace(project.key)) ?? 0}
+							threadsUnread={
+								threads.unreadByPlace.get(projectPlace(project.key)) ?? 0
+							}
 							myAuthor={myAuthor}
 							onNavigate={onNavigate}
 						/>
@@ -157,8 +163,8 @@ export function CrewSidebar({ onNavigate }: { onNavigate?: () => void }) {
 							key={room}
 							agent={room}
 							here={pathname === `/room/${room}`}
-							open={threads.byRoom.get(room) ?? 0}
-							threadsUnread={threads.unreadByRoom.get(room) ?? 0}
+							open={threads.byPlace.get(placeOf(room)) ?? 0}
+							threadsUnread={threads.unreadByPlace.get(placeOf(room)) ?? 0}
 							myAuthor={myAuthor}
 							onNavigate={onNavigate}
 						/>
@@ -284,6 +290,8 @@ function SharedRoomItem({
 	name,
 	parked = false,
 	here,
+	open,
+	threadsUnread,
 	myAuthor,
 	onNavigate,
 }: {
@@ -292,6 +300,8 @@ function SharedRoomItem({
 	name: string
 	parked?: boolean
 	here: boolean
+	open: number
+	threadsUnread: number
 	myAuthor: string
 	onNavigate?: () => void
 }) {
@@ -307,12 +317,16 @@ function SharedRoomItem({
 				last ? previewOf(last, myAuthor) : 'Nobody has said anything yet'
 			}
 			unread={
-				!here && timelineIsNew(messages, room?.seenAt ?? null, myAuthor) ? 1 : 0
+				here
+					? 0
+					: Number(timelineIsNew(messages, room?.seenAt ?? null, myAuthor)) +
+						threadsUnread
 			}
+			open={open}
 			note={parked ? 'parked' : undefined}
 			parked={parked}
 			cards={crewRoom?.openCards?.[place] ?? 0}
-			target={place}
+			place={place}
 			onNavigate={onNavigate}
 		/>
 	)
@@ -363,7 +377,7 @@ function AgentRoomItem({
 			cards={crewRoom?.openCards?.[placeOf(agent)] ?? 0}
 			open={open}
 			dim={!active}
-			target={agent}
+			place={placeOf(agent)}
 			onNavigate={onNavigate}
 		/>
 	)
@@ -380,7 +394,7 @@ function SidebarItem({
 	cards = 0,
 	dim = false,
 	parked = false,
-	target,
+	place,
 	onNavigate,
 }: {
 	avatar: ReactNode
@@ -398,16 +412,16 @@ function SidebarItem({
 	dim?: boolean
 	// A project's room whose project the admin has parked.
 	parked?: boolean
-	target: RoomKey | SharedPlaceType
+	place: PlaceType
 	onNavigate?: () => void
 }) {
 	return (
 		<li>
 			<Link
-				{...placeLink(target)}
+				{...placeLink(place)}
 				onClick={onNavigate}
 				data-testid="crew-sidebar-item"
-				data-key={target}
+				data-key={roomOfPlace(place) ?? place}
 				data-parked={parked || undefined}
 				title={preview.replaceAll('**', '').replace(/\s+/g, ' ')}
 				activeOptions={{ exact: true, includeSearch: false }}
@@ -477,15 +491,6 @@ export function CountPills({
 
 const countPill =
 	'grid h-[18px] min-w-[18px] shrink-0 place-items-center rounded-full px-1 text-[11px] leading-none font-semibold'
-
-// The link props for a room, by its key or its place.
-export const placeLink = (target: RoomKey | SharedPlaceType) => {
-	if (target === READY_ROOM) return { to: '/' as const }
-	const project = projectOfPlace(target)
-	return project && isSharedPlace(target)
-		? { to: '/project/$key' as const, params: { key: project } }
-		: { to: '/room/$room' as const, params: { room: target as RoomKey } }
-}
 
 // The sidebar folds away below the md breakpoint; page headers show this
 // button instead.

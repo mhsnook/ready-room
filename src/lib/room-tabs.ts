@@ -1,8 +1,26 @@
+import { projectOfPlace, roomOfPlace, type PlaceType } from '../../shared/crew'
 import { browserRecord } from './browser-record'
 import type { ThreadRow } from './open-threads'
 
 // The tab of a new thread, before its first message makes it one.
 export const NEW_THREAD = 'new'
+
+// The link props for a room, by its place.
+export function placeLink(place: PlaceType) {
+	const room = roomOfPlace(place)
+	if (room) return { to: '/room/$room' as const, params: { room } }
+	const project = projectOfPlace(place)
+	return project
+		? { to: '/project/$key' as const, params: { key: project } }
+		: { to: '/' as const }
+}
+
+// A room route's search: its selected tab, by the thread's first message,
+// or a new thread. Without it, General.
+export const validateThreadSearch = (
+	search: Record<string, unknown>
+): { thread?: string } =>
+	typeof search.thread === 'string' ? { thread: search.thread } : {}
 
 // Selects a tab on whichever room's route is showing; null selects General.
 export const withThread =
@@ -43,11 +61,8 @@ export function tabRows(
 			!row.closedAt && (lastAtHidden === undefined || lastAtHidden < row.lastAt)
 		)
 	}
+	// A thread started from an older message is as new as the thread.
 	return rows
 		.filter((row) => row.root.id === selected || shown(row))
-		.toSorted((a, b) => startedAt(a).localeCompare(startedAt(b)))
+		.toSorted((a, b) => a.thread.at.localeCompare(b.thread.at))
 }
-
-// A thread started from an older message is as new as the thread.
-const startedAt = (row: ThreadRow) =>
-	row.kind === 'thread' ? row.thread.at : row.root.at
