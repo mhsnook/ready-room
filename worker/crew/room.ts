@@ -3139,6 +3139,7 @@ export class CrewRoom extends Agent<Env, RoomStateType> {
 					? {
 							weekly: this.weekly(),
 							meetingStartedAt: this.meetingStartedAt(),
+							meetingThread: this.meetingThread(),
 						}
 					: null,
 			unread: {
