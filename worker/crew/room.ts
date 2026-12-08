@@ -3080,8 +3080,9 @@ export class CrewRoom extends Agent<Env, RoomStateType> {
 
 	// What an agent should wake up knowing: its workspace, the cards in its
 	// room, everything new in the Ready Room and in its room since its last
-	// finished run, and, for the coach, the weekly cycle. Called once for each message a run receives: messages that
-	// reach a busy agent join its run.
+	// finished run, and, for the coach, the weekly cycle. Called once for
+	// each message a run receives: messages that reach a busy agent join its
+	// run.
 	async agentContext(
 		agent: CrewKey,
 		delivered: string | null,

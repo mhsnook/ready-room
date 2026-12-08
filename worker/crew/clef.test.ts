@@ -97,7 +97,7 @@ describe('readClefReply', () => {
 		).toEqual({ kind: 'route', agents: ['product-1'], by: 'model' })
 	})
 
-	it('leaves a route Clef is unsure of in the room', () => {
+	it('routes to the agent Clef thinks most likely, however unsure', () => {
 		expect(
 			readClefReply(
 				{
@@ -105,7 +105,15 @@ describe('readClefReply', () => {
 				},
 				two
 			)
-		).toEqual({ kind: 'room', agents: [], by: 'model' })
+		).toEqual({ kind: 'route', agents: ['product-1'], by: 'model' })
+	})
+
+	it('leaves a route with no agent named in the room', () => {
+		expect(readClefReply({ answers: { kind: choice('route') } }, two)).toEqual({
+			kind: 'room',
+			agents: [],
+			by: 'model',
+		})
 	})
 
 	it('routes to the only active agent without asking who', () => {
