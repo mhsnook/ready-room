@@ -92,21 +92,19 @@
 		// get a 401 (README.md, "Sign-in").
 		"ACCESS_TEAM_DOMAIN": "https://shy-snow-5265.cloudflareaccess.com",
 		"ACCESS_AUD": "40f06cc6fc516c82a1d94fb9821f7afd28ddac2c2d0b2b6f191cc1c39a4dc533",
-		// The Workers AI model every crew agent runs on. Any model that takes
-		// tools works. It reads no images: Flue sends a placeholder in their
-		// place. Each Workers Paid model allows 20 requests a minute per
-		// account, so product-1 has a model of its own.
-		"CREW_MODEL": "@cf/zai-org/glm-5.3",
-		// command-2's model: it takes more steps over more context than the
-		// others.
-		"MODEL_COMMAND_2": "@cf/zai-org/glm-5.3",
-		// product-1's model: the admin's main worker, who drafts the GitHub
-		// issues as well and reads images.
-		"MODEL_PRODUCT_1": "@cf/deepseek-ai/deepseek-v4.1-flash-1017",
-		// product-2's model, through Workers AI with no API key. The id is
-		// pi-ai's, with dashes: Flue knows that one, and with it that the model
-		// takes images. The binding only takes anthropic/claude-opus-5.5, so
-		// .flue/app.ts rewrites the id on every call (worker/models.ts).
+		// Each crew agent's model, through Workers AI and the AI Gateway, which
+		// holds the Anthropic key. A Claude id is pi-ai's, with dashes: Flue
+		// knows that one, and with it that the model takes images. The binding
+		// spells the version with a dot (anthropic/claude-sonnet-5.5), so
+		// .flue/app.ts rewrites the id on every call (worker/models.ts). Any
+		// `@cf/` model that takes tools works too. CREW_MODEL is command-1's;
+		// the others are one agent's each.
+		"CREW_MODEL": "anthropic/claude-sonnet-5-5",
+		// command-2's: it takes more steps over more context than the others.
+		"MODEL_COMMAND_2": "anthropic/claude-opus-5-5",
+		// product-1's: the PM, who keeps the plan and drafts the GitHub issues.
+		"MODEL_PRODUCT_1": "anthropic/claude-sonnet-5-5",
+		// product-2's: the designer, who looks at screens and sketches.
 		"MODEL_PRODUCT_2": "anthropic/claude-opus-5-5",
 		// The Clef decision model CLEF asks whether a message wakes an agent
 		// (worker/crew/clef.ts). @cf/cloudflare/clef-flash is the faster one.
@@ -127,9 +125,9 @@
 		"vars": {
 			"ACCESS_TEAM_DOMAIN": "https://shy-snow-5265.cloudflareaccess.com",
 			"ACCESS_AUD": "40f06cc6fc516c82a1d94fb9821f7afd28ddac2c2d0b2b6f191cc1c39a4dc533",
-			"CREW_MODEL": "@cf/zai-org/glm-5.3",
-			"MODEL_COMMAND_2": "@cf/zai-org/glm-5.3",
-			"MODEL_PRODUCT_1": "@cf/deepseek-ai/deepseek-v4.1-flash-1017",
+			"CREW_MODEL": "anthropic/claude-sonnet-5-5",
+			"MODEL_COMMAND_2": "anthropic/claude-opus-5-5",
+			"MODEL_PRODUCT_1": "anthropic/claude-sonnet-5-5",
 			"MODEL_PRODUCT_2": "anthropic/claude-opus-5-5",
 			"CLEF_MODEL": "@cf/cloudflare/clef",
 			"AI_GATEWAY_ID": "ready-room",

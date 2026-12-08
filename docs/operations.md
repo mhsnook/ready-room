@@ -89,7 +89,7 @@ The vars are in `wrangler.jsonc`, once under `vars` and once under `previews.var
 | -------------------- | ---------------------------------------------------------------------------- | --------------------------------------------------------------------- |
 | `ACCESS_TEAM_DOMAIN` | The Access team domain the Worker checks tokens against (`worker/access.ts`) | The same                                                              |
 | `ACCESS_AUD`         | The AUD tag of the Access application in front of the Worker                 | The same: one application covers both hostnames (README, "Sign-in")   |
-| `CREW_MODEL`         | The Workers AI model every agent runs on, unless its seat has one of its own | The same; a branch may change its own copy to try a model             |
+| `CREW_MODEL`         | Janeway's model, through the `AI` binding                                    | The same; a branch may change its own copy to try a model             |
 | `MODEL_COMMAND_2`    | Data's model                                                                 | As `CREW_MODEL`                                                       |
 | `MODEL_PRODUCT_1`    | Miles's model                                                                | As `CREW_MODEL`                                                       |
 | `MODEL_PRODUCT_2`    | Keiko's model, in pi-ai's spelling                                           | As `CREW_MODEL`                                                       |

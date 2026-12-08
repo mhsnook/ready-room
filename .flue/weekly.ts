@@ -1,5 +1,5 @@
 import { READY_ROOM } from '../shared/crew'
-import { sharedRun } from '../worker/crew/runs'
+import { sharedRun, WEEKLY_BRIEF_SIGNAL } from '../worker/crew/runs'
 import { deliver, roomFor } from './crew'
 
 // Asks command-1 for this week's brief in the Ready Room's conversation,
@@ -8,7 +8,7 @@ export async function requestBrief(attributes: Record<string, string>) {
 	const facts = await (await roomFor()).briefFacts()
 	await deliver(
 		'command-1',
-		'weekly.brief',
+		WEEKLY_BRIEF_SIGNAL,
 		`Write this week's brief with write_brief. The weekly meeting with the admin is due once the brief is in the Ready Room.\n\n${facts}`,
 		{ ...attributes, room: READY_ROOM },
 		sharedRun(READY_ROOM)

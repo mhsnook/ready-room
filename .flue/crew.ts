@@ -24,6 +24,7 @@ import {
 } from '../worker/crew/room'
 import {
 	conversationData,
+	FAVOUR_SIGNAL,
 	MAIN_RUN,
 	placeOfRun,
 	threadOfRun,
@@ -151,7 +152,7 @@ export async function wake(wakes: Array<Wake>, from: string) {
 			const type = one.opensThread
 				? 'thread.start'
 				: thread?.to === 'owner'
-					? 'thread.message'
+					? FAVOUR_SIGNAL
 					: thread
 						? 'thread.reply'
 						: roomOfPlace(place)
@@ -215,7 +216,7 @@ export async function deliver(
 ) {
 	const target = crewAgents()[agent]
 	if (!target) return
-	const initialData = conversationData(run)
+	const initialData = conversationData(run, type === FAVOUR_SIGNAL)
 	await dispatch(target, {
 		id: run,
 		...(initialData ? { initialData } : {}),
