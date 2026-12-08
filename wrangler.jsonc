@@ -102,7 +102,7 @@
 		"CREW_MODEL": "anthropic/claude-sonnet-5-5",
 		// command-2's: it takes more steps over more context than the others.
 		"MODEL_COMMAND_2": "anthropic/claude-opus-5-5",
-		// product-1's: the admin's main worker, who drafts the GitHub issues.
+		// product-1's: the PM, who keeps the plan and drafts the GitHub issues.
 		"MODEL_PRODUCT_1": "anthropic/claude-sonnet-5-5",
 		// product-2's: the designer, who looks at screens and sketches.
 		"MODEL_PRODUCT_2": "anthropic/claude-opus-5-5",
