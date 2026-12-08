@@ -2674,32 +2674,10 @@ export class CrewRoom extends Agent<Env, RoomStateType> {
 		})
 	}
 
-	// An agent in a thread hears a message in its own conversation there, as
-	// a user turn when it is the admin's, or else as a signal. A planned
-	// agent hears nothing until it starts.
-	private threadWake(
-		agent: CrewKey,
-		root: string,
-		messageId: string,
-		body: string,
-		userTurn: boolean,
-		place: PlaceType
-	): Array<Wake> {
-		if (!crew[agent].active) return []
-		return [
-			{
-				agent,
-				body,
-				messageId,
-				place,
-				thread: { root, to: 'owner' },
-				...(userTurn ? { userTurn: true as const } : {}),
-			},
-		]
-	}
-
 	// Agents woken in a thread join it, if they were not in it, and each
-	// hears the message in its own conversation there.
+	// hears the message in its own conversation there: as a user turn when
+	// it is the admin's, or else as a signal. A planned agent hears nothing
+	// until it starts.
 	private wakeMembers(
 		row: ThreadRow,
 		agents: ReadonlyArray<CrewKey>,
@@ -2713,17 +2691,21 @@ export class CrewRoom extends Agent<Env, RoomStateType> {
 		if (joined.length) {
 			this.push({ type: 'thread', thread: this.toThread(row, null)! })
 		}
-		const effort = routesThroughClef(row) ? { effort: 'low' as const } : {}
-		return agents.flatMap((agent) =>
-			this.threadWake(
-				agent,
-				row.root,
-				messageId,
-				body,
-				userTurn,
-				row.place
-			).map((one) => ({ ...one, ...effort }))
-		)
+		const effort = routesThroughClef(row) ? 'low' : undefined
+		return agents
+			.filter((agent) => crew[agent].active)
+			.map((agent) => {
+				const wake: Wake = {
+					agent,
+					body,
+					messageId,
+					place: row.place,
+					thread: { root: row.root, to: 'owner' },
+				}
+				if (userTurn) wake.userTurn = true
+				if (effort) wake.effort = effort
+				return wake
+			})
 	}
 
 	// The <crew-context> section for a run in a thread: the thread, and on
@@ -4914,13 +4896,12 @@ export class CrewRoom extends Agent<Env, RoomStateType> {
 		this.push({ type: 'command' })
 		return {
 			thread,
-			wake: this.threadWake(
-				COACH,
-				root.id,
+			wake: this.wakeMembers(
+				threadRow(sql, root.id)!,
+				[COACH],
 				root.id,
 				MEETING_OPENING,
-				true,
-				READY_ROOM
+				true
 			),
 		}
 	}
