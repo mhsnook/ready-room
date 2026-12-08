@@ -441,14 +441,16 @@ function commandText(
 	now: string
 ) {
 	const { weekly, meetingStartedAt, meetingThread } = command
-	const where = meetingThread
-		? `[its thread](${threadHref(meetingThread)})`
-		: 'its thread'
-	const meeting = meetingStartedAt
-		? `The weekly meeting is in progress in ${where}: it started at ${stamp(meetingStartedAt)}. It ends in the week's plan, which close_meeting saves.`
-		: meetingDue(weekly)
+	const started = meetingStartedAt
+		? meetingThread
+			? `The weekly meeting is in progress in [its thread](${threadHref(meetingThread)}): it started at ${stamp(meetingStartedAt)}. It ends in the week's plan, which close_meeting saves.`
+			: `The weekly meeting started at ${stamp(meetingStartedAt)}, but the admin closed its thread before it ended. "Start the weekly meeting", or start_meeting, opens a new thread for it. It ends in the week's plan, which close_meeting saves.`
+		: null
+	const meeting =
+		started ??
+		(meetingDue(weekly)
 			? `The weekly meeting is due: you wrote the brief at ${stamp(weekly.briefAt ?? now)}, and the admin has not met with you since. It comes before anything else. Something truly critical becomes item 1 of the meeting; it does not replace the meeting.`
-			: `The last weekly meeting was ${weekly.meetingAt ? stamp(weekly.meetingAt) : 'never'}.`
+			: `The last weekly meeting was ${weekly.meetingAt ? stamp(weekly.meetingAt) : 'never'}.`)
 	return [
 		'## The weekly cycle',
 		`${meeting} The admin's time zone is ${weekly.timezone}.`,

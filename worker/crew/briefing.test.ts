@@ -344,24 +344,29 @@ describe('briefingText', () => {
 		expect(product).not.toContain('## The weekly cycle')
 	})
 
-	it("tells the coach the meeting's thread while it is under way", () => {
-		const coach = briefingText(
-			input('command-1', {
-				command: {
-					weekly: {
-						briefAt: '2026-12-06T07:00:00Z',
-						meetingAt: null,
-						timezone: 'Europe/Lisbon',
+	it("tells the coach the meeting's thread while it is under way, or that it was closed", () => {
+		const coach = (meetingThread: string | null) =>
+			briefingText(
+				input('command-1', {
+					command: {
+						weekly: {
+							briefAt: '2026-12-06T07:00:00Z',
+							meetingAt: null,
+							timezone: 'Europe/Lisbon',
+						},
+						meetingStartedAt: '2026-12-07T09:00:00Z',
+						meetingThread,
 					},
-					meetingStartedAt: '2026-12-07T09:00:00Z',
-					meetingThread: 'mtg-root',
-				},
-			})
-		)
-		expect(coach).toContain(
+				})
+			)
+		expect(coach('mtg-root')).toContain(
 			'The weekly meeting is in progress in [its thread](thread:mtg-root): it started at 2026-12-07 09:00 UTC.'
 		)
-		expect(coach).not.toContain('in your room')
+		expect(coach('mtg-root')).not.toContain('in a thread in your room')
+		expect(coach(null)).toContain(
+			'the admin closed its thread before it ended. "Start the weekly meeting", or start_meeting, opens a new thread for it.'
+		)
+		expect(coach(null)).not.toContain('in progress')
 	})
 })
 
