@@ -11,6 +11,9 @@ describe('bindingModelId', () => {
 		expect(bindingModelId('anthropic/claude-opus-5-5')).toBe(
 			'anthropic/claude-opus-5.5'
 		)
+		expect(bindingModelId('anthropic/claude-sonnet-5-5')).toBe(
+			'anthropic/claude-sonnet-5.5'
+		)
 		expect(bindingModelId('anthropic/claude-haiku-4-5')).toBe(
 			'anthropic/claude-haiku-4.5'
 		)
@@ -34,20 +37,23 @@ describe('bindingModelId', () => {
 })
 
 describe('withAnthropicCatalog', () => {
-	it("adds the Anthropic catalog's flags to claude-opus-5-5", () => {
-		const model = withAnthropicCatalog({
-			id: 'anthropic/claude-opus-5-5',
-			compat: { sendSessionAffinityHeaders: true },
-		})
-		expect(model.compat).toEqual({
-			sendSessionAffinityHeaders: true,
-			supportsMidConvoEffort: true,
-			supportsMidConvoSystemMessages: true,
-			supportsMidConvoToolChanges: true,
-			forceAdaptiveThinking: true,
-			supportsTemperature: false,
-		})
-	})
+	it.each(['anthropic/claude-opus-5-5', 'anthropic/claude-sonnet-5-5'])(
+		"adds the Anthropic catalog's flags to %s",
+		(id) => {
+			const model = withAnthropicCatalog({
+				id,
+				compat: { sendSessionAffinityHeaders: true },
+			})
+			expect(model.compat).toEqual({
+				sendSessionAffinityHeaders: true,
+				supportsMidConvoEffort: true,
+				supportsMidConvoSystemMessages: true,
+				supportsMidConvoToolChanges: true,
+				forceAdaptiveThinking: true,
+				supportsTemperature: false,
+			})
+		}
+	)
 
 	it('keeps thinking from being turned off, as the Anthropic catalog does', () => {
 		const model = withAnthropicCatalog({
@@ -269,6 +275,35 @@ describe('crewProvider', () => {
 			type: 'adaptive',
 			block_binding: { prefix_mismatch_behavior: 'drop_block' },
 		})
+	})
+
+	it('sends Sonnet the run’s effort, with thinking kept on', async () => {
+		const runs: Array<Run> = []
+		const provider = crewProvider(fakeBinding(runs), 'ready-room')
+		const model = provider
+			.getModels()
+			.find((entry) => entry.id === 'anthropic/claude-sonnet-5-5')
+		expect(model).toBeDefined()
+		const context = {
+			messages: [
+				{ role: 'system', content: 'You are Miles.' },
+				{ role: 'user', content: 'Hello', timestamp: 1 },
+			],
+		}
+		await provider
+			.stream(
+				model!,
+				context as unknown as Parameters<typeof provider.stream>[1],
+				{ reasoning: 'medium' }
+			)
+			.result()
+		const [run] = runs
+		expect(run.id).toBe('anthropic/claude-sonnet-5.5')
+		expect(run.inputs.thinking).toMatchObject({
+			type: 'adaptive',
+			block_binding: { prefix_mismatch_behavior: 'drop_block' },
+		})
+		expect(run.inputs.output_config).toEqual({ effort: 'medium' })
 	})
 
 	it("keeps Flue's fallback for model ids outside the catalogs", () => {

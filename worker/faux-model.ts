@@ -16,13 +16,15 @@ import {
 export function fauxCrewProvider(modelIds: Array<string>) {
 	const faux = fauxProvider({
 		provider: 'cloudflare',
-		models: [...new Set(modelIds)].map((id) => ({ id })),
+		// With `reasoning`, Flue passes each run's thinking level on, and the
+		// `effort` directive can report it.
+		models: [...new Set(modelIds)].map((id) => ({ id, reasoning: true })),
 	})
 	// The faux provider takes one queued response per call, and conversations
 	// in one isolate can call at once, so the queue is kept well ahead.
-	const respond: FauxResponseFactory = (context) => {
+	const respond: FauxResponseFactory = (context, options) => {
 		faux.appendResponses([respond])
-		return fauxAssistantMessage(fauxReply(context.messages))
+		return fauxAssistantMessage(fauxReply(context.messages, options?.reasoning))
 	}
 	faux.setResponses(Array.from({ length: 32 }, () => respond))
 	return faux.provider
@@ -56,7 +58,8 @@ function argumentsOf(name: string, args: string) {
 // The inputs since the model last spoke. The briefing quotes earlier
 // messages, directives included, so it never counts as input.
 export function fauxReply(
-	messages: Array<Message>
+	messages: Array<Message>,
+	effort?: string
 ): string | Array<FauxContentBlock> {
 	const fresh = messages.slice(
 		messages.findLastIndex((message) => message.role === 'assistant') + 1
@@ -68,7 +71,9 @@ export function fauxReply(
 		.filter((text) => !text.trimStart().startsWith('<crew-context'))
 		.join('\n')
 	const calls = [...input.matchAll(DIRECTIVE)].map(([, name, args]) =>
-		fauxToolCall(name, argumentsOf(name, args))
+		name === 'effort'
+			? effortPost(argumentsOf(name, args), effort)
+			: fauxToolCall(name, argumentsOf(name, args))
 	)
 	if (calls.length) return calls
 	const answer = ANSWER.exec(input)?.[1].trim()
@@ -81,3 +86,9 @@ export function fauxReply(
 	}
 	return 'Noted.'
 }
+
+// `faux effort {"tag": "..."}` posts the thinking level the run asked for.
+const effortPost = (args: JsonObject, effort: string | undefined) =>
+	fauxToolCall('post_to_room', {
+		body: `Effort ${typeof args.tag === 'string' ? args.tag : '?'}: ${effort ?? 'none'}`,
+	})

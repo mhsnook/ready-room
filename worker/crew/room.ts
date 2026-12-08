@@ -425,8 +425,9 @@ export type Wake = {
 	userTurn?: true
 	// The other agents the same message woke, who answer alongside.
 	alsoTo?: Array<CrewKey>
-	// For a thread's conversation that this wake creates (ConversationData).
-	effort?: 'low'
+	// A shared room's thread: the conversation this wake creates records it
+	// (ConversationData), and runs at low effort.
+	shared?: true
 }
 
 // Where the admin's message goes (routeAdmin), and what CLEF's model said,
@@ -521,8 +522,11 @@ type CountRow = { count: number }
 type Playbook = { kind: 'metric' | 'chart' | 'style'; domain: string | null }
 
 // An agent's mention of an agent from another room wakes it, at most this
-// many times an hour, so two agents cannot keep waking each other.
+// many times an hour, so two agents cannot keep waking each other. Every
+// end-to-end test file shares one room, and their favours would use up six
+// and starve whichever file ran last, so the scripted model gets more.
 const AGENT_WAKES_PER_HOUR = 6
+const FAUX_WAKES_PER_HOUR = 100
 // A room's principal and associate may talk back and forth this many turns
 // in a row before the admin says something; a discussion longer than that
 // waits.
@@ -2646,7 +2650,7 @@ export class CrewRoom extends Agent<Env, RoomStateType> {
 					place: from,
 					thread: { root: source.id, to: 'owner' },
 					opensThread: true,
-					effort: 'low',
+					shared: true,
 				},
 			],
 		}
@@ -2691,7 +2695,7 @@ export class CrewRoom extends Agent<Env, RoomStateType> {
 		if (joined.length) {
 			this.push({ type: 'thread', thread: this.toThread(row, null)! })
 		}
-		const effort = routesThroughClef(row) ? 'low' : undefined
+		const shared = routesThroughClef(row)
 		return agents
 			.filter((agent) => crew[agent].active)
 			.map((agent) => {
@@ -2703,7 +2707,7 @@ export class CrewRoom extends Agent<Env, RoomStateType> {
 					thread: { root: row.root, to: 'owner' },
 				}
 				if (userTurn) wake.userTurn = true
-				if (effort) wake.effort = effort
+				if (shared) wake.shared = true
 				return wake
 			})
 	}
@@ -6522,8 +6526,11 @@ export class CrewRoom extends Agent<Env, RoomStateType> {
 		this.sql`delete from agent_wake where at < ${hourAgo}`
 		const { count } = this.sql<CountRow>`
 			select count(*) as count from agent_wake`[0]
-		const limit = Number(this.env.AGENT_WAKES_PER_HOUR) || AGENT_WAKES_PER_HOUR
-		if (count >= limit) return false
+		const budget =
+			this.env.CREW_FAUX_MODEL === 'on'
+				? FAUX_WAKES_PER_HOUR
+				: AGENT_WAKES_PER_HOUR
+		if (count >= budget) return false
 		this.sql`insert into agent_wake (at) values (${now()})`
 		return true
 	}

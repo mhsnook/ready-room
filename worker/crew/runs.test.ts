@@ -1,6 +1,8 @@
 import { describe, expect, it } from 'vitest'
 import {
 	conversationData,
+	effortForRun,
+	FAVOUR_SIGNAL,
 	MAIN_RUN,
 	placeForRun,
 	placeOfRun,
@@ -11,6 +13,7 @@ import {
 	threadOfRun,
 	threadRun,
 	wakeRun,
+	WEEKLY_BRIEF_SIGNAL,
 } from './runs'
 
 const THREAD = 'mhw1-abcd1234'
@@ -73,15 +76,20 @@ describe('conversations', () => {
 		})
 	})
 
-	it("creates a shared room's thread at low effort", () => {
-		expect(conversationData(threadRun(THREAD), 'low')).toEqual({
-			thread: THREAD,
-			effort: 'low',
-		})
-		expect(runOfConversation(conversationData(threadRun(THREAD), 'low'))).toBe(
-			threadRun(THREAD)
+	it("runs a shared room's thread at low effort, and the admin's thread with one agent at medium", () => {
+		const shared = conversationData(threadRun(THREAD), { shared: true })
+		expect(shared).toEqual({ thread: THREAD, shared: true })
+		expect(runOfConversation(shared)).toBe(threadRun(THREAD))
+		expect(effortForRun(threadRun(THREAD), { kind: 'user' }, shared)).toBe(
+			'low'
 		)
-		expect(conversationData(threadRun(THREAD))).toEqual({ thread: THREAD })
+		expect(
+			effortForRun(
+				threadRun(THREAD),
+				{ kind: 'user' },
+				conversationData(threadRun(THREAD))
+			)
+		).toBe('medium')
 	})
 
 	it('wakes an agent in the conversation where its answer is read', () => {
@@ -178,5 +186,72 @@ describe('placeForRun', () => {
 			place: 'room:product-1',
 			parent: null,
 		})
+	})
+})
+
+const user = { kind: 'user' } as const
+const signal = (type: string) => ({ kind: 'signal', type }) as const
+
+describe('effortForRun', () => {
+	it('thinks at medium in a thread the admin is in', () => {
+		expect(effortForRun(threadRun(THREAD), user)).toBe('medium')
+		expect(effortForRun(threadRun(THREAD), signal('thread.start'))).toBe(
+			'medium'
+		)
+		expect(effortForRun(threadRun(THREAD), signal('crew.answer'))).toBe(
+			'medium'
+		)
+	})
+
+	it('thinks at low for a favour, whatever wakes its run', () => {
+		expect(effortForRun(threadRun(THREAD), signal(FAVOUR_SIGNAL))).toBe('low')
+		const favour = conversationData(threadRun(THREAD), { favour: true })
+		expect(favour).toEqual({ thread: THREAD, favour: true })
+		expect(effortForRun(threadRun(THREAD), signal('crew.answer'), favour)).toBe(
+			'low'
+		)
+		expect(runOfConversation(favour)).toBe(threadRun(THREAD))
+	})
+
+	it('thinks at low in a favour asked from inside the admin’s thread', () => {
+		// Its note is the root of a thread of its own, not the asker's thread.
+		const note = 'mhw2-note5678'
+		expect(
+			effortForRun(
+				threadRun(note),
+				signal(FAVOUR_SIGNAL),
+				conversationData(threadRun(note), { favour: true })
+			)
+		).toBe('low')
+		expect(effortForRun(threadRun(THREAD), signal('thread.reply'))).toBe(
+			'medium'
+		)
+	})
+
+	it('thinks at low in the agent’s own room and the shared rooms', () => {
+		expect(effortForRun(MAIN_RUN, user)).toBe('low')
+		expect(effortForRun(MAIN_RUN, signal('crew.answer'))).toBe('low')
+		expect(effortForRun(MAIN_RUN, signal('thread.reply'))).toBe('low')
+		expect(
+			effortForRun(sharedRun('ready'), signal('shared-room.message'))
+		).toBe('low')
+		expect(
+			effortForRun(sharedRun('project:sunlo'), signal('shared-room.message'))
+		).toBe('low')
+	})
+
+	it('thinks at medium for the weekly brief', () => {
+		expect(effortForRun(sharedRun('ready'), signal(WEEKLY_BRIEF_SIGNAL))).toBe(
+			'medium'
+		)
+	})
+
+	it('thinks at low for a triage, whose conversation reads as memory', () => {
+		expect(
+			effortForRun(
+				runOfConversation({ triage: true, project: 'sunlo' }),
+				signal('feedback.triage')
+			)
+		).toBe('low')
 	})
 })

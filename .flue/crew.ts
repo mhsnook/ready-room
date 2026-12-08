@@ -24,6 +24,7 @@ import {
 } from '../worker/crew/room'
 import {
 	conversationData,
+	FAVOUR_SIGNAL,
 	MAIN_RUN,
 	placeOfRun,
 	threadOfRun,
@@ -151,7 +152,7 @@ export async function wake(wakes: Array<Wake>, from: string) {
 			const type = one.opensThread
 				? 'thread.start'
 				: thread?.to === 'owner'
-					? 'thread.message'
+					? FAVOUR_SIGNAL
 					: thread
 						? 'thread.reply'
 						: roomOfPlace(place)
@@ -168,8 +169,8 @@ export async function wake(wakes: Array<Wake>, from: string) {
 			}
 			const run = wakeRun(one)
 			const delivery = one.userTurn
-				? deliverDm(agent, messageId, body, run, one.effort)
-				: deliver(agent, type, body, attributes, run, one.effort)
+				? deliverDm(agent, messageId, body, run, one.shared)
+				: deliver(agent, type, body, attributes, run, one.shared)
 			return delivery.catch((error: unknown) =>
 				console.error(`Could not wake ${agent}`, error)
 			)
@@ -212,11 +213,16 @@ export async function deliver(
 	// The conversation that hears it: the agent's main one, a shared room's,
 	// or a thread's. A new one is created with where it is.
 	run: RunKey = MAIN_RUN,
-	effort?: 'low'
+	// A shared room's thread, whose agents' @mentions also arrive as
+	// FAVOUR_SIGNAL.
+	shared = false
 ) {
 	const target = crewAgents()[agent]
 	if (!target) return
-	const initialData = conversationData(run, effort)
+	const initialData = conversationData(run, {
+		favour: type === FAVOUR_SIGNAL && !shared,
+		shared,
+	})
 	await dispatch(target, {
 		id: run,
 		...(initialData ? { initialData } : {}),
@@ -238,13 +244,13 @@ export async function deliverDm(
 	messageId: string,
 	body: string,
 	run: RunKey = MAIN_RUN,
-	effort?: 'low'
+	shared = false
 ) {
 	const target = crewAgents()[agent]
 	if (!target) return
 	const room = await roomFor()
 	await room.queueDm({ agent, messageId, run })
-	const initialData = conversationData(run, effort)
+	const initialData = conversationData(run, { shared })
 	const receipt = await dispatch(target, {
 		id: run,
 		...(initialData ? { initialData } : {}),
