@@ -366,6 +366,9 @@ function sqlOf(db: DatabaseSync): Sql {
 	) => db.prepare(strings.join('?')).all(...values) as Array<T>
 }
 
+const everyTurn = (sql: Sql) =>
+	sql`select * from dm_turn order by message_id, agent`
+
 describe('keyTurnsByAgent', () => {
 	function oldTurns() {
 		const db = new DatabaseSync(':memory:')
@@ -385,9 +388,6 @@ describe('keyTurnsByAgent', () => {
 			values ('m-2', 'product-2', 'T2')`
 		return sql
 	}
-	const everyTurn = (sql: Sql) =>
-		sql`select * from dm_turn order by message_id, agent`
-
 	it('keeps every turn, keyed by message and agent', () => {
 		const sql = oldTurns()
 		const before = everyTurn(sql)
