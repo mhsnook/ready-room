@@ -79,9 +79,12 @@ export function useCrewMember(
 	// The catalog Flue resolves the model from. For a model it lists as text
 	// only, or does not list, pi-ai sends a placeholder in place of an image.
 	const resolved = resolveModel(model)
-	useModel(model, { compaction: compactionFor(resolved.contextWindow) })
-	const seesImages = resolved.input.includes('image')
 	const conversation = useInitialData<ConversationData | undefined>()
+	useModel(model, {
+		compaction: compactionFor(resolved.contextWindow),
+		...(conversation?.effort ? { thinkingLevel: conversation.effort } : {}),
+	})
+	const seesImages = resolved.input.includes('image')
 	if (conversation?.triage)
 		return useTriageRun(agent, conversation.project ?? null)
 	// A thread's or a shared room's conversation is created with where it is,

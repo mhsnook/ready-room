@@ -58,11 +58,17 @@ export type ConversationData = {
 	place?: SharedPlaceType
 	triage?: true
 	project?: string
+	// A shared room's thread, where several agents talk quickly, runs at low
+	// reasoning effort.
+	effort?: 'low'
 }
 
-export function conversationData(run: RunKey): ConversationData | undefined {
+export function conversationData(
+	run: RunKey,
+	effort?: 'low'
+): ConversationData | undefined {
 	const thread = threadOfRun(run)
-	if (thread) return { thread }
+	if (thread) return effort ? { thread, effort } : { thread }
 	const place = placeOfRun(run)
 	return place ? { place } : undefined
 }

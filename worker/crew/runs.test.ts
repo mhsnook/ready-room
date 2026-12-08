@@ -73,6 +73,17 @@ describe('conversations', () => {
 		})
 	})
 
+	it("creates a shared room's thread at low effort", () => {
+		expect(conversationData(threadRun(THREAD), 'low')).toEqual({
+			thread: THREAD,
+			effort: 'low',
+		})
+		expect(runOfConversation(conversationData(threadRun(THREAD), 'low'))).toBe(
+			threadRun(THREAD)
+		)
+		expect(conversationData(threadRun(THREAD))).toEqual({ thread: THREAD })
+	})
+
 	it('wakes an agent in the conversation where its answer is read', () => {
 		expect(wakeRun({ place: 'project:sunlo' })).toBe('shared:project:sunlo')
 		expect(wakeRun({ place: 'room:product-1' })).toBe(MAIN_RUN)

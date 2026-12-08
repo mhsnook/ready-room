@@ -424,6 +424,8 @@ export type Wake = {
 	userTurn?: true
 	// The other agents the same message woke, who answer alongside.
 	alsoTo?: Array<CrewKey>
+	// For a thread's conversation that this wake creates (ConversationData).
+	effort?: 'low'
 }
 
 // Where the admin's message goes (routeAdmin), and what CLEF's model said,
@@ -2640,6 +2642,7 @@ export class CrewRoom extends Agent<Env, RoomStateType> {
 					place: from,
 					thread: { root: source.id, to: 'owner' },
 					opensThread: true,
+					effort: 'low',
 				},
 			],
 		}
@@ -2706,8 +2709,16 @@ export class CrewRoom extends Agent<Env, RoomStateType> {
 		if (joined.length) {
 			this.push({ type: 'thread', thread: this.toThread(row, null)! })
 		}
+		const effort = routesThroughClef(row) ? { effort: 'low' as const } : {}
 		return agents.flatMap((agent) =>
-			this.threadWake(agent, row.root, messageId, body, userTurn, row.place)
+			this.threadWake(
+				agent,
+				row.root,
+				messageId,
+				body,
+				userTurn,
+				row.place
+			).map((one) => ({ ...one, ...effort }))
 		)
 	}
 

@@ -168,8 +168,8 @@ export async function wake(wakes: Array<Wake>, from: string) {
 			}
 			const run = wakeRun(one)
 			const delivery = one.userTurn
-				? deliverDm(agent, messageId, body, run)
-				: deliver(agent, type, body, attributes, run)
+				? deliverDm(agent, messageId, body, run, one.effort)
+				: deliver(agent, type, body, attributes, run, one.effort)
 			return delivery.catch((error: unknown) =>
 				console.error(`Could not wake ${agent}`, error)
 			)
@@ -211,11 +211,12 @@ export async function deliver(
 	attributes?: Record<string, string>,
 	// The conversation that hears it: the agent's main one, a shared room's,
 	// or a thread's. A new one is created with where it is.
-	run: RunKey = MAIN_RUN
+	run: RunKey = MAIN_RUN,
+	effort?: 'low'
 ) {
 	const target = crewAgents()[agent]
 	if (!target) return
-	const initialData = conversationData(run)
+	const initialData = conversationData(run, effort)
 	await dispatch(target, {
 		id: run,
 		...(initialData ? { initialData } : {}),
@@ -236,13 +237,14 @@ export async function deliverDm(
 	agent: CrewKey,
 	messageId: string,
 	body: string,
-	run: RunKey = MAIN_RUN
+	run: RunKey = MAIN_RUN,
+	effort?: 'low'
 ) {
 	const target = crewAgents()[agent]
 	if (!target) return
 	const room = await roomFor()
 	await room.queueDm({ agent, messageId, run })
-	const initialData = conversationData(run)
+	const initialData = conversationData(run, effort)
 	const receipt = await dispatch(target, {
 		id: run,
 		...(initialData ? { initialData } : {}),
