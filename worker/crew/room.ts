@@ -2597,7 +2597,9 @@ export class CrewRoom extends Agent<Env, RoomStateType> {
 				text,
 				true
 			)
-		} else if (text && !row.closed_at) {
+		} else if (text && row.closed_at) {
+			return { ok: false, status: 409, error: 'The admin closed this thread.' }
+		} else if (text) {
 			// A thread from a message starts quiet unless the admin wrote
 			// something with it, which becomes its next reply.
 			const posted = await this.postToThread({ ...input, root: root.id })
@@ -3333,12 +3335,16 @@ export class CrewRoom extends Agent<Env, RoomStateType> {
 					.filter((one) => one.place === shared)
 					.map((one) => ({
 						name: one.name,
-						timeline: this.withoutThreadStarts(this.unread(agent, one.place)),
+						timeline: this.withoutThreadStarts(
+							agent,
+							this.unread(agent, one.place)
+						),
 					})),
 				own:
 					shared || inThread
 						? null
 						: this.withoutThreadStarts(
+								agent,
 								withoutMessage(
 									this.unread(agent, place),
 									userTurn ? messageId : null
@@ -3357,12 +3363,17 @@ export class CrewRoom extends Agent<Env, RoomStateType> {
 	}
 
 	// A thread's first message, when the admin wrote it to open the thread,
-	// belongs to the thread's conversations, not to the room's.
-	private withoutThreadStarts(timeline: UnreadTimeline): UnreadTimeline {
+	// belongs to its members' conversations there, not to the room's.
+	private withoutThreadStarts(
+		agent: CrewKey,
+		timeline: UnreadTimeline
+	): UnreadTimeline {
 		const starts = new Set(
 			this.sql<{ root: string }>`
-				select root from thread
-				where kind not in ('message', 'favour')`.map((row) => row.root)
+				select thread.root from thread
+				join thread_member on thread_member.root = thread.root
+				where thread_member.agent = ${agent}
+					and kind not in ('message', 'favour')`.map((row) => row.root)
 		)
 		return {
 			...timeline,
@@ -3621,7 +3632,7 @@ export class CrewRoom extends Agent<Env, RoomStateType> {
 		// As with post_to_room in postInThread: an @mention brings an agent in.
 		const root = threadOfRun(turn.run)
 		const row = root ? threadRow(this.sql.bind(this), root) : null
-		if (row && routesThroughClef(row)) {
+		if (row && !row.closed_at && routesThroughClef(row)) {
 			const wakes = this.wakeMembers(
 				row,
 				this.mentionedToWake(

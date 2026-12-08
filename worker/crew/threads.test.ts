@@ -143,6 +143,9 @@ describe('the thread store', () => {
 		expect(addMember(sql, 'b', 'product-1', '2026-12-01T12:00:00Z')).toBe(true)
 		expect(addMember(sql, 'b', 'command-1', '2026-12-01T13:00:00Z')).toBe(false)
 		expect(threadMembers(sql, 'b')).toEqual(['command-1', 'product-1'])
+		addMember(sql, 'b', 'product-2', '2026-12-01T14:00:00Z')
+		addMember(sql, 'b', 'command-2', '2026-12-01T14:00:00Z')
+		expect(threadMembers(sql, 'b').slice(2)).toEqual(['command-2', 'product-2'])
 	})
 
 	it('lists a thread in the open threads of every agent in it', () => {

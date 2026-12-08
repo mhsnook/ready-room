@@ -53,6 +53,9 @@ export function placeForRun(agent: CrewKey, run: RunKey): RunPlace {
 // note or reply that wakes a favour's owner, which also creates the favour's
 // conversation, and the weekly brief, which runs in the Ready Room's.
 export const FAVOUR_SIGNAL = 'thread.message'
+// An agent's @mention in a shared room's thread, which brings the agent
+// it names into the thread.
+export const MENTION_SIGNAL = 'thread.mention'
 export const WEEKLY_BRIEF_SIGNAL = 'weekly.brief'
 
 export type RunEffort = 'low' | 'medium'

@@ -25,6 +25,7 @@ import {
 import {
 	conversationData,
 	FAVOUR_SIGNAL,
+	MENTION_SIGNAL,
 	MAIN_RUN,
 	placeOfRun,
 	threadOfRun,
@@ -152,7 +153,9 @@ export async function wake(wakes: Array<Wake>, from: string) {
 			const type = one.opensThread
 				? 'thread.start'
 				: thread?.to === 'owner'
-					? FAVOUR_SIGNAL
+					? one.shared
+						? MENTION_SIGNAL
+						: FAVOUR_SIGNAL
 					: thread
 						? 'thread.reply'
 						: roomOfPlace(place)
@@ -213,14 +216,12 @@ export async function deliver(
 	// The conversation that hears it: the agent's main one, a shared room's,
 	// or a thread's. A new one is created with where it is.
 	run: RunKey = MAIN_RUN,
-	// A shared room's thread, whose agents' @mentions also arrive as
-	// FAVOUR_SIGNAL.
 	shared = false
 ) {
 	const target = crewAgents()[agent]
 	if (!target) return
 	const initialData = conversationData(run, {
-		favour: type === FAVOUR_SIGNAL && !shared,
+		favour: type === FAVOUR_SIGNAL,
 		shared,
 	})
 	await dispatch(target, {

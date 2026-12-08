@@ -1,6 +1,7 @@
 import { openingLines } from '../../shared/blocks'
 import {
 	threadHref,
+	crewKeys,
 	crewNames,
 	displayName,
 	isAdminAuthor,
@@ -69,11 +70,16 @@ export const addMember = (sql: Sql, root: string, agent: CrewKey, at: string) =>
 		values (${root}, ${agent}, ${at})
 		returning agent`.length > 0
 
-// In the order they joined.
+// In the order they joined, and those who joined together in roster order.
 export const threadMembers = (sql: Sql, root: string): Array<CrewKey> =>
-	sql<{ agent: CrewKey }>`
-		select agent from thread_member where root = ${root}
-		order by at, agent`.map((row) => row.agent)
+	sql<{ agent: CrewKey; at: string }>`
+		select agent, at from thread_member where root = ${root}`
+		.toSorted(
+			(a, b) =>
+				a.at.localeCompare(b.at) ||
+				crewKeys.indexOf(a.agent) - crewKeys.indexOf(b.agent)
+		)
+		.map((row) => row.agent)
 
 export const threadRow = (sql: Sql, root: string): ThreadRow | null =>
 	sql<ThreadRow>`select * from thread where root = ${root}`[0] ?? null
@@ -207,7 +213,7 @@ export function threadText(input: {
 		timelineText(input.unread.messages) || '(nothing new)',
 		...(input.alsoTo.length
 			? [
-					`The admin's message this turn went to ${crewNames(input.alsoTo)} too, each in a conversation of their own, and none of you sees the others' answers before posting: answer only your part.`,
+					`The admin's message this turn went to ${crewNames(input.alsoTo)} too, each in a conversation of their own: answer only your part.`,
 				]
 			: []),
 	].join('\n\n')

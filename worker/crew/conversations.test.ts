@@ -421,7 +421,7 @@ describe('keyTurnsByAgent', () => {
 })
 
 describe('addThreadMembers', () => {
-	it("makes each thread's agent its member, once, and a shared room's thread with no one agent", () => {
+	it("keeps every thread's agent, makes it the thread's member, once, and lets a new thread have none", () => {
 		const db = new DatabaseSync(':memory:')
 		db.exec(`
 			create table thread (
@@ -441,15 +441,10 @@ describe('addThreadMembers', () => {
 		sql`
 			insert into thread (root, place, agent, kind, started_by, at)
 			values ('m', 'ready', 'command-1', 'meeting', 'admin:u', 'T3')`
-		const before = sql`select * from thread where root != 'a' order by root`
+		const before = sql`select * from thread order by root`
 		addThreadMembers(sql)
 		addThreadMembers(sql)
-		expect(sql`select * from thread where root != 'a' order by root`).toEqual(
-			before
-		)
-		expect(sql`select agent from thread where root = 'a'`).toEqual([
-			{ agent: null },
-		])
+		expect(sql`select * from thread order by root`).toEqual(before)
 		expect(sql`select * from thread_member order by root`).toEqual([
 			{ root: 'a', agent: 'product-1', at: 'T1' },
 			{ root: 'b', agent: 'command-1', at: 'T2' },
