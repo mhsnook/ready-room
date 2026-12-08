@@ -15,7 +15,7 @@
 @custom-variant dark (&:is(.dark *));
 
 /* ShadCN's named surface tokens, built from the palettes in theme.css.
-   Because the palettes flip, most of these need one definition rather than
+   The palettes follow the mode, so each needs one definition rather than
    two: `--muted: var(--color-neutral-100)` is a pale grey in light mode and
    a dark one in dark mode on its own. */
 :root {
@@ -23,8 +23,8 @@
 	--background: var(--color-neutral-100);
 	--foreground: var(--color-neutral-900);
 	/* Paper, not a palette shade. A card has to sit ABOVE the page in both
-	   modes, and "above" is lighter either way, which a flipping shade
-	   cannot express against a flipping page. */
+	   modes, and "above" is lighter either way, while the shade curve makes
+	   the lightest light shade the darkest dark one. */
 	--card: var(--paper);
 	--card-foreground: var(--color-neutral-900);
 	--popover: var(--paper);
@@ -48,7 +48,7 @@
 	--shadow-color-3: rgba(0, 0, 0, 0.25);
 }
 
-/* Only what does not follow the palette flip. */
+/* Only what the shade curve does not cover. */
 .dark {
 	--shadow-color-1: rgba(255, 255, 255, 0.05);
 	--shadow-color-2: rgba(255, 255, 255, 0.1);

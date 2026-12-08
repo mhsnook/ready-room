@@ -7,7 +7,7 @@ import { Slot } from '@/lib/slot'
 /**
  * The message surface: plain text on the page, or a tinted box. Modelled on
  * shadcn's Bubble (ui.shadcn.com/docs/components/base/bubble), restyled onto
- * our flipping palette: shade numbers only, no opacity tints, and `text-paper`
+ * our mode-following palette: shade numbers only, no opacity tints, and `text-paper`
  * on every filled surface.
  *
  * Scoped to the surface itself. Avatars, headers, timestamps and grouping live

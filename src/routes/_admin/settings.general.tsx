@@ -5,6 +5,7 @@ import {
 	DetailsPage,
 	useDetailsSections,
 } from '@/components/crew/details-panel'
+import { ThemePicker } from '@/components/theme-picker'
 
 export const Route = createFileRoute('/_admin/settings/general')({
 	loader: ({ context }) => detailsLoader(context.queryClient, CREW),
@@ -12,6 +13,16 @@ export const Route = createFileRoute('/_admin/settings/general')({
 })
 
 // The Ready Room's details at full width: what holds across every project.
+// Appearance is this browser's alone, so it is here and not in the room's
+// details panel, which shows what the crew shares.
 function GeneralTab() {
-	return <DetailsPage sections={useDetailsSections(CREW)} />
+	const sections = useDetailsSections(CREW)
+	return (
+		<DetailsPage
+			sections={[
+				{ key: 'appearance', title: 'Appearance', content: <ThemePicker /> },
+				...sections,
+			]}
+		/>
+	)
 }
