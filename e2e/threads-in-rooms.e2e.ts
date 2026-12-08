@@ -6,6 +6,7 @@ import {
 	faux,
 	postInShared,
 	request,
+	runs,
 	sharedRoom,
 	startThread,
 	startThreadIn,
@@ -104,5 +105,31 @@ describe('a favour asked from a thread', () => {
 			agent: 'product-1',
 			root: { place: `thread:${asking.root.id}` },
 		})
+	})
+
+	it('takes no reply_in_thread that names no favour, in the admin’s thread', async () => {
+		const asking = await startThread(
+			'command-1',
+			[
+				faux('pass_note', {
+					to: handleOf('command-2'),
+					body: 'We plan the week on Monday. How many epics are open?',
+				}),
+				faux('reply_in_thread', { body: 'Never mind.' }),
+			].join('\n')
+		)
+		const refused = await eventually(async () =>
+			(await runs())
+				.find(
+					(run) => run.agent === 'command-1' && run.thread === asking.root.id
+				)
+				?.steps.find((step) => step.error?.startsWith('Name the favour'))
+		)
+		expect(refused.state).toBe('failed')
+		const { replies } = await threads()
+		const posted = Object.values(replies)
+			.flat()
+			.filter((reply) => reply.body === 'Never mind.')
+		expect(posted).toEqual([])
 	})
 })

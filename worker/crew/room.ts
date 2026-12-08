@@ -2205,7 +2205,8 @@ export class CrewRoom extends Agent<Env, RoomStateType> {
 	// tools: post_to_room in the thread's own run, or reply_in_thread.
 	replyInThread(input: {
 		agent: CrewKey
-		root: string
+		// Null for the run's own thread.
+		root: string | null
 		body: string
 		close: boolean
 		run: RunKey
@@ -2217,10 +2218,24 @@ export class CrewRoom extends Agent<Env, RoomStateType> {
 				closed: boolean
 		  }
 		| { ok: false; error: string } {
+		const own = threadOfRun(input.run)
+		// In the admin's thread, a reply with no thread named is more likely
+		// meant for a favour asked from it than for the thread itself.
+		const root =
+			input.root ??
+			(own && isFavourRun(this.sql.bind(this), input.run) ? own : null)
+		if (!root) {
+			return {
+				ok: false,
+				error: own
+					? 'Name the favour to reply in, by the thread its <thread-reply> names. To post in this thread, use post_to_room.'
+					: 'Name the thread to reply in.',
+			}
+		}
 		return this.postInThread({
 			author: input.agent,
 			authorName: displayName(input.agent),
-			root: input.root,
+			root,
 			body: input.body,
 			run: input.run,
 			close: input.close,
