@@ -7,7 +7,6 @@ import {
 	faux,
 	postInShared,
 	postInThread,
-	request,
 	runs,
 	sharedRoom,
 	startThread,
@@ -56,15 +55,6 @@ describe('a thread in a shared room', () => {
 		expect(
 			threadCounts(threadRows(list, ME)).byPlace.get('ready')
 		).toBeGreaterThan(0)
-
-		const withAgent = await request('/crew/threads', {
-			body: {
-				place: 'ready',
-				agent: 'product-2',
-				start: { from: 'message', messageId: asked.id },
-			},
-		})
-		expect(withAgent.status).toBe(400)
 	})
 
 	it('wakes each agent a message names, in a conversation of its own, as members', async () => {
@@ -108,11 +98,9 @@ describe('a thread in a shared room', () => {
 		const thread = await startThreadIn(
 			'ready',
 			{ from: 'message', messageId: asked.id },
-			// The @ is escaped in the admin's own text, which would otherwise
-			// @mention the agent itself and route there.
 			faux('post_to_room', {
 				body: `@${handleOf('command-2')} ${faux('post_to_room', { body: 'Counted.' })}`,
-			}).replace('@', '\\u0040'),
+			}),
 			['product-1']
 		)
 		await eventually(async () =>
@@ -146,7 +134,7 @@ describe('a thread in a shared room', () => {
 		const thread = await eventually(() => threadOn(asked.id))
 		expect(thread).toMatchObject({
 			place: 'ready',
-			agent: 'product-2',
+			agent: null,
 			members: ['product-2'],
 			startedBy: 'product-2',
 		})

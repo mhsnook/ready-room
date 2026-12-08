@@ -220,6 +220,10 @@ export const isThreadPlace = (
 	place: MessagePlaceType
 ): place is ThreadPlaceType => place.startsWith('thread:')
 
+// The thread's root, for a thread's place or its conversation's key.
+export const threadRootOf = (key: string) =>
+	key.startsWith('thread:') ? key.slice('thread:'.length) : null
+
 export const placeOf = (room: RoomKey): PlaceType => `room:${room}`
 // The room a place is, or null for a shared room.
 export const roomOfPlace = (place: string): RoomKey | null => {
@@ -329,17 +333,21 @@ const listFormat = new Intl.ListFormat('en', { type: 'conjunction' })
 export const crewNames = (agents: ReadonlyArray<CrewKey>) =>
 	listFormat.format(agents.map(displayName))
 
+// An author who is a started agent, who can be woken.
+export const activeAgent = (author: string | undefined): CrewKey | null =>
+	author && isCrewKey(author) && crew[author].active ? author : null
+
 // The started agent that wrote last in `messages`, oldest first, whom
 // CLEF's "reply" wakes. The room reads the same from its tables
 // (lastSpeaker in worker/crew/room.ts).
-export function lastSpeakerIn(
+export const lastSpeakerIn = (
 	messages: ReadonlyArray<Pick<CrewMessageType, 'author' | 'receipt'>>
-): CrewKey | null {
-	const last = messages.findLast(
-		(message) => !message.receipt && isCrewKey(message.author)
-	)?.author
-	return last && isCrewKey(last) && crew[last].active ? last : null
-}
+) =>
+	activeAgent(
+		messages.findLast(
+			(message) => !message.receipt && isCrewKey(message.author)
+		)?.author
+	)
 
 // The two fixed rules, checked before CLEF's model: a trailing "..." stacks,
 // and an @mention of someone in `among` routes. Null when neither applies,
@@ -1132,12 +1140,12 @@ export const ThreadSchema = z.object({
 	root: CrewMessageSchema,
 	// The room it lives in.
 	place: PlaceSchema,
-	// The agent it was started with, its first member. Null for a shared
-	// room's thread that began with nobody woken.
+	// The one agent it is with: in an agent's own room, at the meeting, and
+	// the helper in a favour. Null for a shared room's thread, which is with
+	// whoever the admin's messages in it wake.
 	agent: z.enum(crewKeys).nullable(),
-	// Every agent in it, in the order they joined. In an agent's own room, at
-	// the meeting and in a favour, that is `agent` alone; in a shared room,
-	// every agent woken in it joins.
+	// Every agent in it, in the order they joined: `agent`, or each agent
+	// woken in a shared room's thread.
 	members: z.array(z.enum(crewKeys)),
 	kind: z.enum(['compose', 'message', 'project', 'meeting', 'favour']),
 	// The project it is about, a project's key.
@@ -1159,13 +1167,10 @@ export type ThreadType = z.infer<typeof ThreadSchema>
 export const isFavour = (thread: Pick<ThreadType, 'kind'>) =>
 	thread.kind === 'favour'
 
-// The admin's messages in a shared room's threads go where CLEF sends them,
-// as in the room, and whoever they wake joins. The meeting and a favour are
-// with one agent, as is every thread in an agent's own room.
-export const routesThroughClef = (thread: Pick<ThreadType, 'place' | 'kind'>) =>
-	isSharedPlace(thread.place) &&
-	thread.kind !== 'meeting' &&
-	thread.kind !== 'favour'
+// The admin's messages in a thread with no one agent go where CLEF sends
+// them, as in the room, and whoever they wake joins.
+export const routesThroughClef = (thread: Pick<ThreadType, 'agent'>) =>
+	thread.agent === null
 
 // Every thread the app shows, in every room: the open ones, those closed in
 // the last two weeks, and any closed one that still holds a waiting card,

@@ -38,8 +38,10 @@ async function api<T>(path: string, body?: unknown): Promise<T> {
 }
 
 // A line the scripted model turns into a call to `tool` (worker/faux-model.ts).
+// Its @ are escaped, so an @mention for the agent to write does not route
+// the message that carries it.
 export const faux = (tool: string, args: Record<string, unknown>) =>
-	`faux ${tool} ${JSON.stringify(args)}`
+	`faux ${tool} ${JSON.stringify(args).replaceAll('@', '\\u0040')}`
 
 // The admin's pick from CLEF's chip, for the agents `to`. With none, CLEF
 // decides, which on the dev server leaves the message in the room.

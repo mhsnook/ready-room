@@ -12,6 +12,7 @@ import {
 	activeCrew,
 	crewNames,
 	displayName,
+	replyTo,
 	type CrewKey,
 	type RoutingType,
 } from '../../../shared/crew'
@@ -74,6 +75,10 @@ export function RoutingMenu({
 	testId: string
 	children: ReactNode
 }) {
+	const reply = lastSpeaker ? replyTo(lastSpeaker, 'you') : null
+	const options = reply
+		? [{ routing: reply, label: routingNote(reply) }, ...routingOptions]
+		: routingOptions
 	const several =
 		current?.kind === 'everyone' ||
 		(current?.kind === 'route' && current.agents.length > 1)
@@ -126,21 +131,7 @@ export function RoutingMenu({
 						</DropdownMenuItem>
 					</>
 				) : (
-					[
-						...(lastSpeaker
-							? [
-									{
-										routing: {
-											kind: 'reply' as const,
-											agents: [lastSpeaker],
-											by: 'you' as const,
-										},
-										label: `Reply to ${displayName(lastSpeaker)}`,
-									},
-								]
-							: []),
-						...routingOptions,
-					]
+					options
 						.filter((option) => includeStack || option.routing.kind !== 'stack')
 						.map((option) => (
 							<DropdownMenuItem

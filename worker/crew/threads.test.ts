@@ -1,8 +1,8 @@
-import { readFileSync } from 'node:fs'
 import { DatabaseSync } from 'node:sqlite'
 import { describe, expect, it } from 'vitest'
 import { routesThroughClef, type CrewMessageType } from '../../shared/crew'
 import type { Sql } from './paintings'
+import { roomTable } from './rituals.fixture'
 import {
 	addMember,
 	closeThreadRow,
@@ -19,26 +19,11 @@ import {
 	type ThreadRow,
 } from './threads'
 
-// The room's own DDL for the thread table, so a test never runs against a
+// The room's own DDL for the thread tables, so a test never runs against a
 // copy that drifted.
 function room() {
-	const source = readFileSync('worker/crew/room.ts', 'utf8')
-	const ddl =
-		/create table if not exists thread \([\s\S]*?\n\t\t\t\);/.exec(
-			source
-		)?.[0] ?? ''
-	const messages =
-		/create table if not exists message \([\s\S]*?\n\t\t\t\);/.exec(
-			source
-		)?.[0] ?? ''
-	const members =
-		/create table if not exists thread_member \([\s\S]*?\n\t\t\t\);/.exec(
-			source
-		)?.[0] ?? ''
 	const db = new DatabaseSync(':memory:')
-	db.exec(ddl)
-	db.exec(members)
-	db.exec(messages)
+	db.exec(['thread', 'thread_member', 'message'].map(roomTable).join('\n'))
 	const sql: Sql = <T>(
 		strings: TemplateStringsArray,
 		...values: Array<string | number | null>
@@ -173,16 +158,9 @@ describe('the thread store', () => {
 		expect(roots(openThreadRows(sql, 'product-1'))).toEqual([])
 	})
 
-	it("routes the admin's messages through CLEF in a shared room's threads only", () => {
-		expect(routesThroughClef({ place: 'ready', kind: 'message' })).toBe(true)
-		expect(routesThroughClef({ place: 'project:sunlo', kind: 'compose' })).toBe(
-			true
-		)
-		expect(routesThroughClef({ place: 'ready', kind: 'meeting' })).toBe(false)
-		expect(routesThroughClef({ place: 'ready', kind: 'favour' })).toBe(false)
-		expect(
-			routesThroughClef({ place: 'room:product-2', kind: 'compose' })
-		).toBe(false)
+	it("routes the admin's messages through CLEF in a thread with no one agent", () => {
+		expect(routesThroughClef({ agent: null })).toBe(true)
+		expect(routesThroughClef({ agent: 'command-1' })).toBe(false)
 	})
 })
 

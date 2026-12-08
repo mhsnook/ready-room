@@ -9,7 +9,6 @@ import {
 	displayName,
 	lastSpeakerIn,
 	placeOf,
-	routesThroughClef,
 	threadPlace,
 	type CrewKey,
 	type CrewMessageType,
@@ -177,17 +176,17 @@ export function ThreadBody({
 				>
 					{foot.text}
 				</p>
-			) : routesThroughClef(row.thread) ? (
+			) : row.thread.agent ? (
+				<ThreadCompose
+					agent={row.thread.agent}
+					root={root}
+					myAuthor={myAuthor}
+				/>
+			) : (
 				<SharedThreadCompose
 					root={root}
 					myAuthor={myAuthor}
 					lastSpeaker={lastSpeakerIn(messages)}
-				/>
-			) : (
-				<ThreadCompose
-					with={row.thread.agent}
-					root={root}
-					myAuthor={myAuthor}
 				/>
 			)}
 		</>
@@ -239,13 +238,12 @@ function ThreadScroll({
 	)
 }
 
-// In an agent's own room, and at the meeting: the thread is with one agent.
 function ThreadCompose({
-	with: agent,
+	agent,
 	root,
 	myAuthor,
 }: {
-	with: CrewKey | null
+	agent: CrewKey
 	root: string
 	myAuthor: string
 }) {
@@ -258,11 +256,7 @@ function ThreadCompose({
 			<ComposeBar
 				{...composer.barProps}
 				focusWhen
-				placeholder={
-					agent
-						? `Reply in this thread with ${displayName(agent)}`
-						: 'Reply in this thread'
-				}
+				placeholder={`Reply in this thread with ${displayName(agent)}`}
 				inputTestId="thread-compose-input"
 				sendTestId="thread-compose-send"
 			/>
@@ -270,7 +264,7 @@ function ThreadCompose({
 	)
 }
 
-// In a shared room, the admin's messages in a thread go where CLEF sends
+// In a thread with no one agent, the admin's messages go where CLEF sends
 // them, as in the room.
 function SharedThreadCompose({
 	root,
@@ -285,9 +279,7 @@ function SharedThreadCompose({
 	return (
 		<RoutedCompose
 			draftKey={threadPlace(root)}
-			send={(body, images, routing) =>
-				post.mutateAsync({ body, images, routing })
-			}
+			send={post.mutateAsync}
 			lastSpeaker={lastSpeaker}
 			focusWhen
 			placeholder="Reply in this thread, or @ someone"

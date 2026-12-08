@@ -794,15 +794,14 @@ api.post(
 	json(
 		z.object({
 			place: PlaceSchema,
-			// Only in an agent's own room. In a shared room, `routing` says
-			// who the first message is for, as in /crew/messages.
-			agent: z.enum(crewKeys).nullable().default(null),
 			start: ThreadStartSchema,
 			body: z.string().trim().max(8000).default(''),
 			images: z.array(z.number().int()).max(MAX_IMAGES_PER_MESSAGE).default([]),
+			// The admin's pick from the chip for the first message, in a shared
+			// room, as in /crew/messages.
 			routing: RoutingSchema.nullable().default(null),
 		}),
-		'Send { place, agent?, start, body?, images?, routing? }'
+		'Send { place, start, body?, images?, routing? }'
 	),
 	async (c) => {
 		const admin = c.get('admin')
@@ -814,7 +813,6 @@ api.post(
 			uid: admin.uid,
 			name: admin.name,
 			place: input.place,
-			agent: input.agent,
 			start: input.start,
 			body: input.body,
 			images,

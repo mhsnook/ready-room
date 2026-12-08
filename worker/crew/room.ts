@@ -3,7 +3,8 @@ import {
 	adminAuthor,
 	AnswerPickSchema,
 	isSharedPlace,
-	isThreadPlace,
+	activeAgent,
+	threadRootOf,
 	projectOfPlace,
 	mergeTicksOf,
 	projectPlace,
@@ -1777,13 +1778,16 @@ export class CrewRoom extends Agent<Env, RoomStateType> {
 	// wakes. A thread's first message counts, so a thread started from an
 	// agent's message replies to that agent.
 	private lastSpeaker(place: MessagePlaceType): CrewKey | null {
-		const root = isThreadPlace(place) ? place.slice('thread:'.length) : null
-		const author = this.sql<{ author: string }>`
-			select author from message
-			where (place = ${place} or id = ${root}) and receipt = 0
-				and author in (select value from json_each(${CREW_KEYS}))
-			order by at desc, id desc limit 1`[0]?.author
-		return author && isCrewKey(author) && crew[author].active ? author : null
+		const speaker = (where: MessagePlaceType) =>
+			this.sql<{ author: string }>`
+				select author from message
+				where place = ${where} and receipt = 0
+					and author in (select value from json_each(${CREW_KEYS}))
+				order by at desc, id desc limit 1`[0]?.author
+		const root = threadRootOf(place)
+		return activeAgent(
+			speaker(place) ?? (root ? this.messageById(root)?.author : undefined)
+		)
 	}
 
 	private async askClef(
@@ -1855,7 +1859,7 @@ export class CrewRoom extends Agent<Env, RoomStateType> {
 			card: null,
 			place: input.place,
 		})
-		this.recordClef(message, text, predicted, routing)
+		this.recordClef(message, { text, predicted, routing })
 		const body = [...stacked, text].join('\n')
 		const wake = wakesFor(routing, routing.agents, {
 			body,
@@ -1887,9 +1891,7 @@ export class CrewRoom extends Agent<Env, RoomStateType> {
 
 	private recordClef(
 		message: CrewMessageType,
-		text: string,
-		predicted: RoutingType,
-		routing: RoutingType
+		{ text, predicted, routing }: AdminRouting
 	) {
 		this.sql`insert into clef_decision (message_id, text, predicted, final, at)
 			values (${message.id}, ${text}, ${labelOf(predicted)}, ${labelOf(routing)}, ${message.at})`
@@ -2021,26 +2023,27 @@ export class CrewRoom extends Agent<Env, RoomStateType> {
 					? this.wokenBy(input.agent, input.place, input.run)
 					: null,
 		})
-		const placeRoom = roomOfPlace(input.place)
 		if (input.card) {
 			this.push({ type: 'workspace', agent: input.agent })
 			this.openCardsChanged()
 		}
-		const reachable = mentionedCrew(input.body).filter(
-			(agent) =>
-				agent !== input.agent && crew[agent].active && placeRoom === null
-		)
-		const wake: Array<Wake> = []
-		for (const agent of reachable) {
-			if (!this.takeAgentWake()) continue
-			wake.push({
-				agent,
-				body: input.body,
-				messageId: message.id,
-				place: input.place,
-			})
-		}
+		const wake: Array<Wake> = roomOfPlace(input.place)
+			? []
+			: this.mentionedToWake(input.agent, input.body).map((agent) => ({
+					agent,
+					body: input.body,
+					messageId: message.id,
+					place: input.place,
+				}))
 		return { message, wake }
+	}
+
+	// The started agents `author` @mentions in `body`, as many as the hourly
+	// limit on agents waking each other still allows.
+	private mentionedToWake(author: CrewKey, body: string) {
+		return mentionedCrew(body).filter(
+			(agent) => agent !== author && crew[agent].active && this.takeAgentWake()
+		)
 	}
 
 	// The admin's message in `place` that the agent's current main run is
@@ -2224,14 +2227,9 @@ export class CrewRoom extends Agent<Env, RoomStateType> {
 		}
 	}
 
-	// A post in a thread: the admin's or a member's in the admin's thread,
-	// the asker's or the owner's in a favour (planPost). Whoever it is for
-	// hears it. In the admin's thread, that is the agents the admin's routing
-	// names in a shared room, else its one agent, each in its own
-	// conversation as a user turn, and any agent a member @mentions in a
-	// shared room. In a favour, the owner hears the asker in the favour's
-	// conversation, and the asker hears the owner in the conversation that
-	// asked.
+	// A post in a thread. Who may post, and who hears it, is planPost's
+	// call; the admin's routing, else the thread's one agent, says which
+	// agents.
 	private postInThread(input: {
 		author: string
 		authorName: string
@@ -2270,38 +2268,17 @@ export class CrewRoom extends Agent<Env, RoomStateType> {
 			: []
 		const message = this.insertReply({ ...input, routing, root: row.root })
 		if (plan.closing) this.endThread(row, input.author)
-		const wake: Array<Wake> = []
 		const text = withImageLines(input.body, input.images ?? [])
-		if (plan.wakes === 'members') {
+		const wake: Array<Wake> = []
+		if (plan.wakes === 'members' || plan.wakes === 'owner') {
 			wake.push(
-				...(routing
-					? this.wakeMembers(
-							row,
-							routing.agents,
-							message.id,
-							[...stacked, text].join('\n'),
-							true
-						)
-					: row.agent
-						? this.threadWake(
-								row.agent,
-								row.root,
-								message.id,
-								text,
-								true,
-								row.place
-							)
-						: [])
-			)
-		} else if (plan.wakes === 'owner' && row.agent) {
-			wake.push(
-				...this.threadWake(
-					row.agent,
-					row.root,
+				...this.wakeMembers(
+					row,
+					routing?.agents ?? (row.agent ? [row.agent] : []),
 					message.id,
-					text,
-					false,
-					row.place
+					[...stacked, text].join('\n'),
+					// A favour's asker reaches the owner as a signal.
+					plan.wakes === 'members'
 				)
 			)
 		} else if (plan.wakes === 'asker' && isCrewKey(row.started_by)) {
@@ -2314,12 +2291,15 @@ export class CrewRoom extends Agent<Env, RoomStateType> {
 			})
 		}
 		if (isCrewKey(input.author) && routesThroughClef(row)) {
-			const author = input.author
-			const mentioned = mentionedCrew(text).filter(
-				(agent) =>
-					agent !== author && crew[agent].active && this.takeAgentWake()
+			wake.push(
+				...this.wakeMembers(
+					row,
+					this.mentionedToWake(input.author, text),
+					message.id,
+					text,
+					false
+				)
 			)
-			wake.push(...this.wakeMembers(row, mentioned, message.id, text, false))
 		}
 		return { ok: true, message, wake, closed: plan.closing }
 	}
@@ -2350,14 +2330,7 @@ export class CrewRoom extends Agent<Env, RoomStateType> {
 			images: input.images,
 			routing: routed?.routing ?? null,
 		})
-		if (posted.ok && routed) {
-			this.recordClef(
-				posted.message,
-				routed.text,
-				routed.predicted,
-				routed.routing
-			)
-		}
+		if (posted.ok && routed) this.recordClef(posted.message, routed)
 		return posted
 	}
 
@@ -2502,8 +2475,6 @@ export class CrewRoom extends Agent<Env, RoomStateType> {
 		uid: string
 		name: string
 		place: PlaceType
-		// Only in an agent's own room, where it can only be that agent.
-		agent: CrewKey | null
 		start: ThreadStartType
 		body: string
 		images: Array<MessageImageType>
@@ -2515,16 +2486,8 @@ export class CrewRoom extends Agent<Env, RoomStateType> {
 	> {
 		const { place } = input
 		const owner = roomOfPlace(place)
-		if (owner ? (input.agent ?? owner) !== owner : !this.isSharedRoom(place)) {
-			return { ok: false, status: 404, error: 'No such room for that agent' }
-		}
-		if (!owner && input.agent) {
-			return {
-				ok: false,
-				status: 400,
-				error:
-					"A shared room's thread is with whoever your messages in it wake: send a routing, not an agent",
-			}
+		if (!owner && !this.isSharedRoom(place)) {
+			return { ok: false, status: 404, error: 'No such room' }
 		}
 		const author = adminAuthor(input.uid)
 		const text = withImageLines(input.body, input.images)
@@ -2574,11 +2537,15 @@ export class CrewRoom extends Agent<Env, RoomStateType> {
 		}
 		const row = threadRow(sql, root.id)!
 		let wake: Array<Wake> = []
-		if (routed) {
-			this.recordClef(root, routed.text, routed.predicted, routed.routing)
-			wake = this.wakeMembers(row, routed.routing.agents, root.id, text, true)
-		} else if (input.start.from === 'compose' && owner) {
-			wake = this.threadWake(owner, root.id, root.id, text, true, place)
+		if (input.start.from === 'compose') {
+			if (routed) this.recordClef(root, routed)
+			wake = this.wakeMembers(
+				row,
+				routed?.routing.agents ?? (owner ? [owner] : []),
+				root.id,
+				text,
+				true
+			)
 		} else if (text && !row.closed_at) {
 			// A thread from a message starts quiet unless the admin wrote
 			// something with it, which becomes its next reply.
@@ -2633,16 +2600,18 @@ export class CrewRoom extends Agent<Env, RoomStateType> {
 					'The crew has woken too often this hour. Answer here instead, or try later.',
 			}
 		}
+		const at = now()
 		insertThread(sql, {
 			root: source.id,
 			place: from,
-			agent,
+			agent: null,
 			kind: 'message',
 			project: projectOfPlace(from),
 			source: null,
 			started_by: agent,
-			at: now(),
+			at,
 		})
+		addMember(sql, source.id, agent, at)
 		const message = this.insertReply({
 			author: agent,
 			authorName: displayName(agent),
@@ -2690,17 +2659,16 @@ export class CrewRoom extends Agent<Env, RoomStateType> {
 		})
 	}
 
-	// The thread's owner hears the admin's message in the thread's
-	// conversation as a user turn. A planned agent hears nothing until it
-	// starts.
+	// An agent in a thread hears a message in its own conversation there, as
+	// a user turn when it is the admin's, or else as a signal. A planned
+	// agent hears nothing until it starts.
 	private threadWake(
 		agent: CrewKey,
 		root: string,
 		messageId: string,
 		body: string,
-		// False for a favour's asker, whose post reaches the owner as a signal.
-		userTurn = true,
-		place: PlaceType = placeOf(roomOf(agent))
+		userTurn: boolean,
+		place: PlaceType
 	): Array<Wake> {
 		if (!crew[agent].active) return []
 		return [
@@ -2715,8 +2683,8 @@ export class CrewRoom extends Agent<Env, RoomStateType> {
 		]
 	}
 
-	// Agents woken in a shared room's thread join it, and each hears the
-	// message in its own conversation there.
+	// Agents woken in a thread join it, if they were not in it, and each
+	// hears the message in its own conversation there.
 	private wakeMembers(
 		row: ThreadRow,
 		agents: ReadonlyArray<CrewKey>,
@@ -2728,7 +2696,7 @@ export class CrewRoom extends Agent<Env, RoomStateType> {
 		const at = now()
 		const joined = agents.filter((agent) => addMember(sql, row.root, agent, at))
 		if (joined.length) {
-			this.push({ type: 'thread', thread: this.threadById(row.root, null) })
+			this.push({ type: 'thread', thread: this.toThread(row, null)! })
 		}
 		return agents.flatMap((agent) =>
 			this.threadWake(agent, row.root, messageId, body, userTurn, row.place)
@@ -6531,12 +6499,7 @@ export class CrewRoom extends Agent<Env, RoomStateType> {
 		this.sql`delete from agent_wake where at < ${hourAgo}`
 		const { count } = this.sql<CountRow>`
 			select count(*) as count from agent_wake`[0]
-		// The scripted model's dev server (e2e/) runs every test in one room
-		// within the hour, and would run out.
-		const limit =
-			this.env.CREW_FAUX_MODEL === 'on'
-				? AGENT_WAKES_PER_HOUR * 10
-				: AGENT_WAKES_PER_HOUR
+		const limit = Number(this.env.AGENT_WAKES_PER_HOUR ?? AGENT_WAKES_PER_HOUR)
 		if (count >= limit) return false
 		this.sql`insert into agent_wake (at) values (${now()})`
 		return true

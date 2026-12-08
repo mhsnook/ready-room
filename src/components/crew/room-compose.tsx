@@ -46,11 +46,11 @@ export function RoutedCompose({
 	whileEmpty,
 }: {
 	draftKey: string
-	send: (
-		body: string,
-		images: Array<DraftImage>,
+	send: (input: {
+		body: string
+		images: Array<DraftImage>
 		routing: RoutingType | null
-	) => Promise<unknown>
+	}) => Promise<unknown>
 	lastSpeaker: CrewKey | null
 	focusWhen: boolean
 	placeholder: string
@@ -63,7 +63,7 @@ export function RoutedCompose({
 	const composer = useComposer(draftKey, (body, images) => {
 		const chosen = override && !locked ? override : null
 		setOverride(null)
-		return send(body, images, chosen)
+		return send({ body, images, routing: chosen })
 	})
 
 	const text = composer.draft.trim()
@@ -135,9 +135,7 @@ export function RoomCompose({
 	return (
 		<RoutedCompose
 			draftKey={place}
-			send={(body, images, routing) =>
-				post.mutateAsync({ body, images, routing })
-			}
+			send={post.mutateAsync}
 			lastSpeaker={lastSpeaker}
 			focusWhen={focusWhen}
 			placeholder="Message the crew, or @ someone"

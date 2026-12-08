@@ -3,6 +3,7 @@ import {
 	placeOf,
 	roomOf,
 	threadPlace,
+	threadRootOf,
 	type AgentStatusType,
 	type CrewKey,
 	type MessagePlaceType,
@@ -20,8 +21,7 @@ export type RunKey = string
 export const MAIN_RUN: RunKey = 'memory'
 export const threadRun = (root: string): RunKey => `thread:${root}`
 // The thread a run is in, or null for a run outside threads.
-export const threadOfRun = (run: RunKey) =>
-	run.startsWith('thread:') ? run.slice('thread:'.length) : null
+export const threadOfRun = (run: RunKey) => threadRootOf(run)
 
 export const sharedRun = (place: SharedPlaceType): RunKey => `shared:${place}`
 // The shared room a run is in, or null for a run outside shared rooms.

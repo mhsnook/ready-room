@@ -19,6 +19,7 @@ function withPreviewBindings(flueConfig: (config: WorkerConfig) => void) {
 				DEV_ADMIN_EMAIL: 'admin@example.test',
 				...config.vars,
 				CREW_FAUX_MODEL: 'on',
+				AGENT_WAKES_PER_HOUR: '60',
 			}
 		}
 		if (!config.previews) return

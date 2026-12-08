@@ -2,6 +2,7 @@ import { readFileSync } from 'node:fs'
 import { DatabaseSync } from 'node:sqlite'
 import { describe, expect, it } from 'vitest'
 import { columnsOf } from './github-log.fixture'
+import { roomTable } from './rituals.fixture'
 import {
 	addConversationKeys,
 	addThreadMembers,
@@ -353,12 +354,6 @@ const columnValues = (sql: Sql, table: string, column: string) => {
 	return sql<{ value: string }>(strings).map((row) => row.value)
 }
 
-// A table from the room's own DDL, as the constructor creates it.
-const roomTable = (name: string) =>
-	new RegExp(
-		`create table if not exists ${name} \\([\\s\\S]*?\\n\\t\\t\\t\\);`
-	).exec(readFileSync('worker/crew/room.ts', 'utf8'))?.[0] ?? ''
-
 function sqlOf(db: DatabaseSync): Sql {
 	return <T>(
 		strings: TemplateStringsArray,
@@ -426,7 +421,7 @@ describe('keyTurnsByAgent', () => {
 })
 
 describe('addThreadMembers', () => {
-	it("lets a thread have no agent, and makes each thread's agent its member, once", () => {
+	it("makes each thread's agent its member, once, and a shared room's thread with no one agent", () => {
 		const db = new DatabaseSync(':memory:')
 		db.exec(`
 			create table thread (
@@ -443,13 +438,22 @@ describe('addThreadMembers', () => {
 		sql`
 			insert into thread (root, place, agent, kind, started_by, at)
 			values ('b', 'room:command-1', 'command-1', 'compose', 'admin:u', 'T2')`
-		const before = sql`select * from thread order by root`
+		sql`
+			insert into thread (root, place, agent, kind, started_by, at)
+			values ('m', 'ready', 'command-1', 'meeting', 'admin:u', 'T3')`
+		const before = sql`select * from thread where root != 'a' order by root`
 		addThreadMembers(sql)
 		addThreadMembers(sql)
-		expect(sql`select * from thread order by root`).toEqual(before)
+		expect(sql`select * from thread where root != 'a' order by root`).toEqual(
+			before
+		)
+		expect(sql`select agent from thread where root = 'a'`).toEqual([
+			{ agent: null },
+		])
 		expect(sql`select * from thread_member order by root`).toEqual([
 			{ root: 'a', agent: 'product-1', at: 'T1' },
 			{ root: 'b', agent: 'command-1', at: 'T2' },
+			{ root: 'm', agent: 'command-1', at: 'T3' },
 		])
 		sql`
 			insert into thread (root, place, kind, started_by, at)

@@ -7,8 +7,9 @@ interface Env {
 	GITHUB_APP_PRIVATE_KEY?: string
 	GITHUB_WEBHOOK_SECRET?: string
 	IMAGE_URL_SECRET?: string
-	// As below, for the room's own `env`.
-	CREW_FAUX_MODEL?: string
+	// Only the end-to-end tests' dev server sets it (vite.config.ts), since
+	// it runs every test in one room within the hour.
+	AGENT_WAKES_PER_HOUR?: string
 }
 
 // Set only by the dev server for the end-to-end tests (vite.config.ts), and

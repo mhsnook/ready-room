@@ -152,10 +152,11 @@ export function foldThreads(sql: Sql, columns: (table: string) => Set<string>) {
 }
 
 // A thread has members (the room's `thread_member`, which its DDL creates),
-// and a thread in a shared room may have none yet, so `thread.agent`, the
-// agent a thread was started with, may be null. SQLite cannot drop NOT NULL
-// in place, so the table is rebuilt. Every thread so far has the one agent
-// it was started with as its member. Safe to run again.
+// and `thread.agent` becomes the one agent a thread is with, or null for a
+// shared room's thread, which is with whoever the admin's messages in it
+// wake. SQLite cannot drop NOT NULL in place, so the table is rebuilt.
+// Every thread so far has the one agent it was started with as its member,
+// and a shared room's thread keeps it as a member only. Safe to run again.
 export function addThreadMembers(sql: Sql) {
 	const required = sql<{ notnull: number }>`
 		select "notnull" from pragma_table_info('thread') where name = 'agent'`[0]
@@ -188,6 +189,9 @@ export function addThreadMembers(sql: Sql) {
 	sql`
 		insert or ignore into thread_member (root, agent, at)
 		select root, agent, at from thread where agent is not null`
+	sql`
+		update thread set agent = null
+		where place not like 'room:%' and kind not in ('meeting', 'favour')`
 }
 
 // One admin message in a thread with several agents is a user turn for each
