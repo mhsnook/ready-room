@@ -504,8 +504,11 @@ type CountRow = { count: number }
 type Playbook = { kind: 'metric' | 'chart' | 'style'; domain: string | null }
 
 // An agent's mention of an agent from another room wakes it, at most this
-// many times an hour, so two agents cannot keep waking each other.
+// many times an hour, so two agents cannot keep waking each other. Every
+// end-to-end test file shares one room, and their favours would use up six
+// and starve whichever file ran last, so the scripted model gets more.
 const AGENT_WAKES_PER_HOUR = 6
+const FAUX_WAKES_PER_HOUR = 100
 // A room's principal and associate may talk back and forth this many turns
 // in a row before the admin says something; a discussion longer than that
 // waits.
@@ -6360,7 +6363,11 @@ export class CrewRoom extends Agent<Env, RoomStateType> {
 		this.sql`delete from agent_wake where at < ${hourAgo}`
 		const { count } = this.sql<CountRow>`
 			select count(*) as count from agent_wake`[0]
-		if (count >= AGENT_WAKES_PER_HOUR) return false
+		const budget =
+			this.env.CREW_FAUX_MODEL === 'on'
+				? FAUX_WAKES_PER_HOUR
+				: AGENT_WAKES_PER_HOUR
+		if (count >= budget) return false
 		this.sql`insert into agent_wake (at) values (${now()})`
 		return true
 	}
