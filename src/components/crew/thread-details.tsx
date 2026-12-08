@@ -23,7 +23,7 @@ export function ThreadDetailsPanel({
 		...documentsQuery(),
 		select: (all) => all.filter((doc) => linked.has(doc.id)),
 	})
-	const source = row.kind === 'thread' ? row.thread.source : null
+	const source = row.thread.source
 	return (
 		<SidePanel
 			title="Thread details"

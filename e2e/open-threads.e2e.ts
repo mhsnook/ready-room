@@ -40,9 +40,9 @@ describe('Open threads', () => {
 			return found.row?.waiting ? found : null
 		})
 		expect(row).toMatchObject({
-			kind: 'thread',
-			room: 'product-2',
+			place: 'room:product-2',
 			owner: 'product-2',
+			helper: null,
 			waiting: 1,
 			closedAt: null,
 		})

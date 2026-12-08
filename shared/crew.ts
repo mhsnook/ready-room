@@ -205,6 +205,8 @@ export const PlaceSchema = z.union([
 	z.templateLiteral(['room:', z.enum(roomKeys)]),
 ])
 export type PlaceType = z.infer<typeof PlaceSchema>
+export const isPlace = (place: unknown): place is PlaceType =>
+	PlaceSchema.safeParse(place).success
 
 // A thread's replies live in a place of their own, named for the thread's
 // first message, so no query of a room's timeline meets them.
@@ -1147,16 +1149,14 @@ export type ThreadsType = z.infer<typeof ThreadsSchema>
 // The admin starts a thread with one of these, beside an optional message.
 export const ThreadStartSchema = z.union([
 	z.object({ from: z.literal('compose') }),
-	// A message in the agent's own room, which becomes the thread's first.
+	// A message in the room, which becomes the thread's first.
 	z.object({ from: z.literal('message'), messageId: z.string() }),
-	// A message in a project's room, which the thread links back to.
-	z.object({ from: z.literal('project'), messageId: z.string() }),
 ])
 export type ThreadStartType = z.infer<typeof ThreadStartSchema>
 
-// A link to a thread in an agent's room, as `[text](thread:product-2/<id>)`.
-export const dmThreadHref = (room: RoomKey, root: string) =>
-	`thread:${room}/${root}`
+// A link to a thread, in any room, as `[text](thread:<id>)`. Text written
+// before threads lived outside agents' rooms links as `thread:<room>/<id>`.
+export const threadHref = (root: string) => `thread:${root}`
 
 // One subject's room: its latest messages, and when this admin last opened
 // it. Its threads are in the threads list (ThreadsSchema).
@@ -1170,8 +1170,7 @@ export type AgentRoomType = z.infer<typeof AgentRoomSchema>
 export const CommandSchema = z.object({
 	// Set while this week's meeting is under way.
 	meetingStartedAt: z.string().nullable(),
-	// The meeting's thread in the coach's room, while it is under way
-	// there.
+	// The meeting's thread, while it is under way.
 	meetingThread: z.string().nullable(),
 	// How many milestones, and how many epics, may be open at once.
 	cap: z.number().int().nullable(),
@@ -1242,6 +1241,8 @@ export const RunSchema = z.object({
 	thread: z.string().nullable(),
 	// The Flue conversation the run is in (AgentStatusSchema's `in`).
 	conversation: z.string().nullable(),
+	// Where the run posts: its room's timeline, or its thread's.
+	place: MessagePlaceSchema,
 	startedAt: z.string(),
 	endedAt: z.string().nullable(),
 	outcome: z.enum(['working', 'done', 'failed']),

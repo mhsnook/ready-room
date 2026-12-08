@@ -17,6 +17,7 @@ import {
 	roomKeys,
 	MessagePlaceSchema,
 	READY_ROOM,
+	PlaceSchema,
 	SharedPlaceSchema,
 	ProjectSchema,
 	projectPlace,
@@ -787,17 +788,18 @@ api.post(
 	}
 )
 
-// A thread in an agent's room (README, "Threads in an agent's room").
+// A thread in any room (README, "Threads").
 api.post(
-	'/crew/rooms/:room/threads',
-	roomParam,
+	'/crew/threads',
 	json(
 		z.object({
+			place: PlaceSchema,
+			agent: z.enum(crewKeys),
 			start: ThreadStartSchema,
 			body: z.string().trim().max(8000).default(''),
 			images: z.array(z.number().int()).max(MAX_IMAGES_PER_MESSAGE).default([]),
 		}),
-		'Send { start, body?, images? }'
+		'Send { place, agent, start, body?, images? }'
 	),
 	async (c) => {
 		const admin = c.get('admin')
@@ -808,7 +810,8 @@ api.post(
 		const started = await room.startThread({
 			uid: admin.uid,
 			name: admin.name,
-			room: c.req.valid('param').room,
+			place: input.place,
+			agent: input.agent,
 			start: input.start,
 			body: input.body,
 			images,
