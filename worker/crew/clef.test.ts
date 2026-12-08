@@ -196,6 +196,21 @@ describe('routeTo and everyoneTo', () => {
 })
 
 describe('clefRequest', () => {
+	// The epic layer is shared: Miles answers for the state of the work and
+	// its order, Janeway for what to prioritise and why.
+	it('tells Clef who answers for tracking and who for priorities', () => {
+		const { criteria } = clefRequest(
+			'clef',
+			'which epic first?',
+			['command-1', 'product-1'],
+			[]
+		).questions.agent as { criteria: Record<string, string> }
+		expect(criteria['product-1']).toContain('What depends on what')
+		expect(criteria['product-1']).toContain('half done')
+		expect(criteria['command-1']).toContain('What to prioritise')
+		expect(criteria['command-1']).not.toContain('depends')
+	})
+
 	it('asks the kind, the agent, and whether each agent is needed', () => {
 		const request = clefRequest(
 			'clef',

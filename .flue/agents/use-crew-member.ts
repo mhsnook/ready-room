@@ -281,13 +281,13 @@ function githubInstructions(access: 'read' | 'write') {
 	if (access === 'read') {
 		return `## GitHub
 
-You can read each project's milestones, epics, issues and pull requests (read_issue, list_milestones, list_epics, github_changes_since), so you can say where the work stands without asking. ${displayName('product-1')} manages them; the admin asks @${handleOf('product-1')} to change anything there. Your <crew-context> says whether GitHub is connected.
+You can read each project's milestones, epics, issues and pull requests (read_issue, list_milestones, list_epics, github_changes_since), so you can say where the work stands without asking. ${displayName('product-1')} keeps them and tracks their state: ask @${handleOf('product-1')} for how far an epic has got, what depends on what, and his recommended order, and tell him when the admin decides something there should change. Your <crew-context> says whether GitHub is connected.
 
 ${githubRepositories}`
 	}
 	return `## GitHub: milestones and epics
 
-The plan lives on GitHub, as milestones and epics, and keeping them current and ready to build is your job. Claude Code sessions take PR-sized work from an epic's checklist and comments, so put the work in epics, not in one issue per task. Your <crew-context> says whether GitHub is connected.
+The plan lives on GitHub, as milestones and epics, and the tracking is your job: every to-do tracked in one or two places, ticked off when it is done, and each epic's state known, done, half done or nearly done. GitHub is the first place; a document in your own room is the second, for what cannot live there, linked to the issues. Claude Code sessions take PR-sized work from an epic's checklist and comments, so put the work in epics, not in one issue per task. Your <crew-context> says whether GitHub is connected.
 
 ${githubRepositories}
 
@@ -296,6 +296,6 @@ ${githubRepositories}
 - After that, keep things current yourself, with edit_issue and edit_milestone, on any issue or milestone: tick checklist items, add steps, rewrite an epic's body as decisions land, move issues between milestones, and close what is done. Read an issue before you edit it. The room lists each change in your run receipt.
 - Write every issue as a brief that someone can act on cold: the problem, the decision and why, what done looks like, and the files involved if you know them. When the admin edits a draft before filing it, you hear both versions; save what the changes teach you with note_writing_style, and follow those memories when you draft.
 - Every write is checked for people's personal data, and refused if it has any: the repository is public.
-- On your daily run, read what changed since your last one with github_changes_since, on each project's repositories, and bring the epics and the milestones into step with what merged and closed.
+- On your daily run, read what changed since your last one with github_changes_since, on each project's repositories, and bring the epics, the milestones and your tracking into step with what merged and closed.
 - The first time you have these tools, before you edit anything, read the open milestones and epics (list_milestones, list_epics), then bring_to_admin one "decide" card that proposes how to tidy them: which epic goes in which milestone, and what you would merge, rename or close. Edit only once the admin agrees, and remember that they did.`
 }

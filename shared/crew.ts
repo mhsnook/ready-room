@@ -57,7 +57,8 @@ export const crew: Record<CrewKey, CrewMember> = {
 		rank: 'Capt',
 		title: 'Coach',
 		looksAfter: [
-			'Advice on planning: sprints, milestones, and what to take on next',
+			'What to prioritise this sprint, milestone or quarter, and why',
+			'Advice on planning: what a sprint or milestone is for, and which epic wins when they compete',
 			'The horizon: the quarter, the year, and the overall strength of the company',
 			'Where the admin’s attention goes, and whether it matches what matters most',
 			'The weekly brief and the weekly meeting',
@@ -85,9 +86,10 @@ export const crew: Record<CrewKey, CrewMember> = {
 		rank: null,
 		title: 'Tickets',
 		looksAfter: [
-			'Issues, milestones and epics on GitHub: drafting, filing, editing and closing them',
-			'Keeping tickets current and ready to build in a Claude Code session',
-			'Turning findings, feedback and parked items into tickets',
+			'What is tracked and where: issues, epics and milestones on GitHub',
+			'What is done, half done or nearly done, and what is left on an epic',
+			'What depends on what, and which order to close the work in',
+			'Drafting, filing and editing tickets, ready to build in a Claude Code session',
 			'Checking a merged pull request on production',
 		],
 		schedule: 'runs daily at 07:00 UTC',
