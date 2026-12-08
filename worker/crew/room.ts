@@ -12,6 +12,7 @@ import {
 	READY_ROOM,
 	type SharedPlaceType,
 	crew,
+	crewNames,
 	crewKeys,
 	displayName,
 	draftTitle,
@@ -2039,7 +2040,10 @@ export class CrewRoom extends Agent<Env, RoomStateType> {
 		}
 		const wake: Array<Wake> = roomOfPlace(input.place)
 			? []
-			: this.mentionedToWake(input.agent, input.body).map((agent) => ({
+			: this.mentionedToWake(input.agent, input.body, {
+					place: input.place,
+					parent: null,
+				}).map((agent) => ({
 					agent,
 					body: input.body,
 					messageId: message.id,
@@ -2049,11 +2053,36 @@ export class CrewRoom extends Agent<Env, RoomStateType> {
 	}
 
 	// The started agents `author` @mentions in `body`, as many as the hourly
-	// limit on agents waking each other still allows.
-	private mentionedToWake(author: CrewKey, body: string) {
-		return mentionedCrew(body).filter(
-			(agent) => agent !== author && crew[agent].active && this.takeAgentWake()
+	// limit on agents waking each other still allows. Those it refuses are
+	// named in a line where the mention was written (`at`).
+	private mentionedToWake(author: CrewKey, body: string, at: RunPlace) {
+		const mentioned = mentionedCrew(body).filter(
+			(agent) => agent !== author && crew[agent].active
 		)
+		const woken = mentioned.filter(() => this.takeAgentWake())
+		const refused = mentioned.filter((agent) => !woken.includes(agent))
+		if (refused.length) this.noteWakeRefused(author, refused, at)
+		return woken
+	}
+
+	// The hourly limit kept `author` from waking `refused`, which the admin
+	// sees in the timeline as well as the agent, so nobody waits on an
+	// answer that is not coming.
+	private noteWakeRefused(
+		author: CrewKey,
+		refused: ReadonlyArray<CrewKey>,
+		at: RunPlace
+	) {
+		this.insert({
+			author,
+			authorName: displayName(author),
+			body: `${displayName(author)} could not wake ${crewNames(refused)}: the crew has woken each other too often this hour. Write to them yourself, or try later.`,
+			routing: null,
+			card: null,
+			place: at.place,
+			parent: at.parent,
+			receipt: true,
+		})
 	}
 
 	// The admin's message in `place` that the agent's current main run is
@@ -2188,6 +2217,7 @@ export class CrewRoom extends Agent<Env, RoomStateType> {
 			}
 		}
 		if (!this.takeAgentWake()) {
+			this.noteWakeRefused(asker, [helper], at)
 			return {
 				ok: false,
 				error:
@@ -2304,7 +2334,10 @@ export class CrewRoom extends Agent<Env, RoomStateType> {
 			wake.push(
 				...this.wakeMembers(
 					row,
-					this.mentionedToWake(input.author, text),
+					this.mentionedToWake(input.author, text, {
+						place: threadPlace(row.root),
+						parent: row.root,
+					}),
 					message.id,
 					text,
 					false
@@ -3591,7 +3624,11 @@ export class CrewRoom extends Agent<Env, RoomStateType> {
 		if (row && routesThroughClef(row)) {
 			const wakes = this.wakeMembers(
 				row,
-				this.mentionedToWake(turn.agent, text),
+				this.mentionedToWake(
+					turn.agent,
+					text,
+					placeForRun(turn.agent, turn.run)
+				),
 				message.id,
 				text,
 				false
