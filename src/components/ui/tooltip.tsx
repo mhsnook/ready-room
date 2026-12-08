@@ -67,4 +67,15 @@ const TooltipContent = ({
 	</TooltipPrimitive.Portal>
 )
 
-export { Tooltip, TooltipTrigger, TooltipContent, TooltipProvider }
+// An icon-only control, often a link passed as `render`, named by its tooltip.
+const IconTip = ({
+	label,
+	...props
+}: Omit<TooltipPrimitive.Trigger.Props, 'aria-label'> & { label: string }) => (
+	<Tooltip>
+		<TooltipTrigger aria-label={label} {...props} />
+		<TooltipContent>{label}</TooltipContent>
+	</Tooltip>
+)
+
+export { Tooltip, TooltipTrigger, TooltipContent, TooltipProvider, IconTip }

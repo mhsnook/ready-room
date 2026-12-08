@@ -1,8 +1,10 @@
 import { Suspense, type ReactNode } from 'react'
 import { Link } from '@tanstack/react-router'
 import { useQuery, useSuspenseQuery } from '@tanstack/react-query'
-import { CheckCheck, ExternalLink, FileText } from 'lucide-react'
+import { CheckCheck, ExternalLink, FileText, Maximize2 } from 'lucide-react'
 import { Loader } from '@/components/ui/loader'
+import { buttonVariants } from '@/components/ui/button'
+import { IconTip } from '@/components/ui/tooltip'
 import {
 	Accordion,
 	AccordionContent,
@@ -32,10 +34,11 @@ import { CREW, roomDocuments, type DetailsRoom } from '@/lib/documents'
 import { dayLabel } from '@/lib/format'
 import { CharacterEditor } from './character-editor'
 import {
+	BriefNow,
 	CharterPanel,
 	OpenWorkCap,
 	ProjectRulesPanel,
-	WeeklySettings,
+	TimeZoneSetting,
 } from './charter-panel'
 import { CrewCharterSection } from './common-knowledge-panel'
 import { DocumentLink } from './document-link'
@@ -49,37 +52,40 @@ import { MemoryList } from './memory-list'
 import { OverviewSection } from './overview-panel'
 import { dataReadersQuery } from '@/lib/project-data'
 import { hasActivity } from '../../../shared/project-data'
+import { ProjectDataForm } from '@/components/project-data-form'
+import { ProjectForm } from '@/components/project-form'
 import { PainterStyles } from './painter-styles'
 import { ParkedList } from './parked-list'
 import { AgentRituals } from './rituals-panel'
 import { Empty, Section, TodoList } from './workspace-parts'
 import { SidePanel, useSidePanel } from './side-panel'
 
-type Section = { key: string; title: string; content: ReactNode }
+export type DetailsSection = {
+	key: string
+	title: string
+	content: ReactNode
+}
 
 const roomTitle = (room: DetailsRoom, project: ProjectType | null) =>
 	project ? project.name : room === CREW ? 'the Ready Room' : displayName(room)
 
-// Beside a timeline, what the room is about. An agent's room: its documents,
-// with the Situation Report pinned first since every agent reads it, its
-// charter, the agent's profile, to-dos, what is open with the admin and
-// memory, then the room's own settings. The Ready Room: the Situation
-// Report, the handbook, the focus, the crew's charter and the standards. A project's room: the project, its charter, and
-// its activity when the activity queries fit its database. On a phone the
-// sections fold, with the first open. A document opens in the dialog.
-export function DetailsPanel({
-	room,
-	project = null,
-	onClose,
-}: {
-	room: DetailsRoom
-	// The project whose room this is, for a project's room.
-	project?: ProjectType | null
-	onClose: () => void
-}) {
+// What a room is about, for its details beside the timeline and for its page
+// on Settings. An agent's room: its documents, with the Situation Report
+// pinned first since every agent reads it, its charter, the agent's profile,
+// to-dos, what is open with the admin and memory, then the room's own
+// settings. The Ready Room: the Situation Report, the handbook, the focus,
+// the crew's charter and the standards. A project's room: the project, its
+// charter, and its activity when the activity queries fit its database.
+// A project's page on Settings edits the project in place, and holds its
+// database reader, both of which the room's details leave to the Projects
+// page.
+export function useDetailsSections(
+	room: DetailsRoom,
+	project: ProjectType | null = null,
+	{ page = false } = {}
+): Array<DetailsSection> {
 	const { data: all } = useSuspenseQuery(documentsQuery())
 	const documents = roomDocuments(room, all)
-	const testKey = project ? projectPlace(project.key) : room
 	const { data: readers } = useQuery(dataReadersQuery())
 
 	const loading = <Loader className="mx-auto my-6 opacity-50" />
@@ -88,12 +94,16 @@ export function DetailsPanel({
 		title: 'Documents',
 		content: <DocumentList documents={documents} />,
 	}
-	const sections: Array<Section> = project
+	return project
 		? [
 				{
 					key: 'project',
 					title: project.name,
-					content: <ProjectFacts project={project} />,
+					content: page ? (
+						<ProjectForm project={project} />
+					) : (
+						<ProjectFacts project={project} />
+					),
 				},
 				{
 					key: 'focus',
@@ -157,6 +167,19 @@ export function DetailsPanel({
 							},
 						]
 					: []),
+				...(page
+					? [
+							{
+								key: 'reader',
+								title: 'Database reader',
+								content: (
+									<Suspense fallback={loading}>
+										<ProjectDataForm project={project} />
+									</Suspense>
+								),
+							},
+						]
+					: []),
 			]
 		: room === CREW
 			? [
@@ -185,6 +208,15 @@ export function DetailsPanel({
 						content: <CrewCharterSection />,
 					},
 					{
+						key: 'timezone',
+						title: 'Time zone',
+						content: (
+							<Section title="Time zone">
+								<TimeZoneSetting />
+							</Section>
+						),
+					},
+					{
 						key: 'standards',
 						title: 'Fleet standards',
 						content: (
@@ -207,10 +239,10 @@ export function DetailsPanel({
 									key: 'weekly',
 									title: 'Weekly meeting',
 									content: (
-										<>
-											<WeeklySettings />
+										<Section title="Weekly meeting">
+											<BriefNow />
 											<OpenWorkCap />
-										</>
+										</Section>
 									),
 								},
 							]
@@ -260,13 +292,28 @@ export function DetailsPanel({
 							]
 						: []),
 				]
+}
 
+// Beside a timeline, what the room is about, with a link to the same at full
+// width on Settings. On a phone the sections fold, with the first open.
+export function DetailsPanel({
+	room,
+	project = null,
+	onClose,
+}: {
+	room: DetailsRoom
+	// The project whose room this is, for a project's room.
+	project?: ProjectType | null
+	onClose: () => void
+}) {
+	const sections = useDetailsSections(room, project)
 	return (
 		<SidePanel
 			title="Details"
 			label={`About ${roomTitle(room, project)}`}
 			testId="details-panel"
-			testKey={testKey}
+			testKey={project ? projectPlace(project.key) : room}
+			actions={<FullDetailsLink room={room} project={project} />}
 			onClose={onClose}
 		>
 			<DetailsSections sections={sections} />
@@ -274,9 +321,60 @@ export function DetailsPanel({
 	)
 }
 
+function FullDetailsLink({
+	room,
+	project,
+}: {
+	room: DetailsRoom
+	project: ProjectType | null
+}) {
+	const target = project
+		? ({ to: '/settings/projects/$key', params: { key: project.key } } as const)
+		: room === CREW
+			? ({ to: '/settings/general' } as const)
+			: ({ to: '/settings/agents/$agent', params: { agent: room } } as const)
+	return (
+		<IconTip
+			label="Open on Settings"
+			render={
+				<Link
+					{...target}
+					className={buttonVariants({ variant: 'ghost', size: 'icon' })}
+					data-testid="details-full"
+				/>
+			}
+		>
+			<Maximize2 />
+		</IconTip>
+	)
+}
+
+// The details at full width, for the settings page: two newspaper columns
+// on a wide screen, so a long section does not leave a hole beside it. Each
+// section keeps a reading width and clear space on its right, so a card in
+// one column never runs up against the next column's heading.
+export function DetailsPage({ sections }: { sections: Array<DetailsSection> }) {
+	return (
+		<div className="@container">
+			<div className="@4xl:columns-2 @4xl:gap-x-8">
+				{sections.map((section) => (
+					<div
+						key={section.key}
+						className="mb-8 max-w-2xl min-w-0 break-inside-avoid @4xl:pe-10"
+						data-testid="details-section"
+						data-key={section.key}
+					>
+						{section.content}
+					</div>
+				))}
+			</div>
+		</div>
+	)
+}
+
 // Plain stacked sections on a wide screen; an accordion on a phone, where
 // the panel covers the room and the sections together run long.
-function DetailsSections({ sections }: { sections: Array<Section> }) {
+function DetailsSections({ sections }: { sections: Array<DetailsSection> }) {
 	const isMobile = useIsMobile()
 	if (!isMobile) {
 		return (
@@ -529,6 +627,7 @@ function ProjectFacts({ project }: { project: ProjectType }) {
 				</dl>
 				<Link
 					to="/projects"
+					hash={project.key}
 					className="text-muted-foreground hover:text-foreground inline-block underline underline-offset-2"
 					data-testid="project-facts-edit"
 				>
