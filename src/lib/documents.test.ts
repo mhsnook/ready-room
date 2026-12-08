@@ -28,7 +28,7 @@ describe('roomDocuments', () => {
 		expect(roomDocuments(CREW, all)).toEqual([sitrep])
 	})
 
-	it('pins the Situation Report first in the Command room', () => {
+	it("pins the Situation Report first in the coach's room", () => {
 		expect(roomDocuments('command-1', all)).toEqual([sitrep, plan])
 	})
 
@@ -40,7 +40,7 @@ describe('roomDocuments', () => {
 		expect(roomDocuments('library-1', [roadmap])).toEqual([])
 	})
 
-	it("pins the first officer's weekly plan after the Situation Report everywhere", () => {
+	it("pins the coach's weekly plan after the Situation Report everywhere", () => {
 		const weekly = doc('command-1', WEEKLY_PLAN)
 		const withPlan = [roadmap, weekly, plan, sitrep]
 		expect(roomDocuments(CREW, withPlan)).toEqual([sitrep, weekly])
