@@ -50,6 +50,7 @@ const run = (extra: Partial<RunType>): RunType => ({
 	id: 1,
 	agent: 'product-1',
 	thread: null,
+	place: 'room:product-1',
 	conversation: null,
 	startedAt: at(0),
 	endedAt: null,

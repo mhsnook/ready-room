@@ -41,11 +41,16 @@ async function api<T>(path: string, body?: unknown): Promise<T> {
 export const faux = (tool: string, args: Record<string, unknown>) =>
 	`faux ${tool} ${JSON.stringify(args)}`
 
-export const startThread = (room: RoomKey, body: string) =>
-	api<ThreadType>(`/crew/rooms/${room}/threads`, {
-		start: { from: 'compose' },
-		body,
-	})
+// A thread with `agent` in its own room, from the compose bar.
+export const startThread = (agent: RoomKey, body: string) =>
+	startThreadIn(`room:${agent}`, agent, { from: 'compose' }, body)
+
+export const startThreadIn = (
+	place: string,
+	agent: RoomKey,
+	start: { from: 'compose' } | { from: 'message'; messageId: string },
+	body = ''
+) => api<ThreadType>('/crew/threads', { place, agent, start, body })
 
 export const closeThread = (root: string) =>
 	api<ThreadType>(`/crew/threads/${root}/close`, {})
@@ -60,6 +65,10 @@ export const postInShared = (
 		body,
 		routing: { kind: 'route', agents: [agent], by: 'you' },
 	})
+
+// The admin writing in an agent's own room.
+export const postInRoom = (agent: RoomKey, body: string) =>
+	api<CrewMessageType>(`/crew/rooms/${agent}/messages`, { body })
 
 export const answer = (messageId: string, actionId: string) =>
 	api<{ ok: true }>(`/crew/messages/${messageId}/answer`, { actionId })

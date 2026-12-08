@@ -407,7 +407,7 @@ function cardsText(room: string, cards: NonNullable<BriefingInput['cards']>) {
 	const answered = cards.answered
 		.map(
 			(message) =>
-				`- ${message.card?.title ?? message.body}: "${message.answer?.label}"${inThread(message)}`
+				`- [from ${message.authorName}] ${message.card?.title ?? message.body}: "${message.answer?.label}"${inThread(message)}`
 		)
 		.join('\n')
 	return [

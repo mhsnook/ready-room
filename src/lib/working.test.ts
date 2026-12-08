@@ -23,7 +23,7 @@ describe('isWorkingIn', () => {
 		expect(isWorkingIn(status, ready)).toBe(false)
 	})
 
-	it("shows a run in the agent's own room or a side-thread in its own room only", () => {
+	it("shows a run in the agent's own room or one of its threads only", () => {
 		for (const status of [working('memory'), working('thread:abc')]) {
 			expect(isWorkingIn(status, ownRoom)).toBe(true)
 			expect(isWorkingIn(status, sunlo)).toBe(false)

@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import type { CrewMessageType, ThreadType } from '../../shared/crew'
-import { threadsInRoom } from './open-threads'
-import { tabRows } from './room-tabs'
+import { threadsIn } from './open-threads'
+import { placeLink, tabRows } from './room-tabs'
 
 const ME = 'admin:dev'
 
@@ -47,8 +47,8 @@ describe('tabRows', () => {
 	const older = message('older', '2026-12-01T09:00:00.000Z')
 	const later = message('later', '2026-12-02T09:00:00.000Z')
 	const closed = message('closed', '2026-12-02T10:00:00.000Z')
-	const rows = threadsInRoom(
-		'product-1',
+	const rows = threadsIn(
+		'room:product-1',
 		{
 			threads: [
 				thread(older, { at: '2026-12-03T09:00:00.000Z' }),
@@ -82,5 +82,19 @@ describe('tabRows', () => {
 			'older',
 		])
 		expect(keys({}, 'closed')).toEqual(['later', 'closed', 'older'])
+	})
+})
+
+describe('placeLink', () => {
+	it('links each kind of room to its route', () => {
+		expect(placeLink('room:product-1')).toEqual({
+			to: '/room/$room',
+			params: { room: 'product-1' },
+		})
+		expect(placeLink('project:sunlo')).toEqual({
+			to: '/project/$key',
+			params: { key: 'sunlo' },
+		})
+		expect(placeLink('ready')).toEqual({ to: '/' })
 	})
 })

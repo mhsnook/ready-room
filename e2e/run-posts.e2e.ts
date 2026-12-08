@@ -7,6 +7,7 @@ import {
 	eventually,
 	faux,
 	listen,
+	postInRoom,
 	postInShared,
 	request,
 	runs,
@@ -175,24 +176,31 @@ describe('a shared room', () => {
 	})
 })
 
-const noteTo = (helper: RoomKey) =>
-	eventually(async () => {
-		const room = await agentRoom('command-1')
-		return room.messages.find((message) => message.thread?.with === helper)
-	})
+// The note of the favour asked of `helper`, once it is there: from the
+// thread `asked`, or with a note that begins with `asked`.
+const noteTo = (helper: RoomKey, asked: string) =>
+	eventually(
+		async () =>
+			(await threads()).threads.find(
+				(thread) =>
+					thread.kind === 'favour' &&
+					thread.agent === helper &&
+					(thread.root.parent === asked || thread.root.body.startsWith(asked))
+			)?.root
+	)
 
 describe('a favour', () => {
 	it('keeps its helper’s card in the favour, counts it in the asker’s room, and sends the answer back to the favour', async () => {
 		const before = await openCards('room:command-1')
 		const helperBefore = await openCards('room:product-2')
-		await startThread(
+		const asking = await startThread(
 			'command-1',
 			faux('pass_note', {
 				to: handleOf('product-2'),
 				body: decide('Lend a hand?'),
 			})
 		)
-		const note = await noteTo('product-2')
+		const note = await noteTo('product-2', asking.root.id)
 		const card = await eventually(async () =>
 			cardIn(await repliesIn(note.id), 'Lend a hand?')
 		)
@@ -206,9 +214,21 @@ describe('a favour', () => {
 	})
 
 	it('is no message to start the admin’s thread from', async () => {
-		const note = await noteTo('product-2')
-		const started = await request('/crew/rooms/command-1/threads', {
-			body: { start: { from: 'message', messageId: note.id } },
+		await postInRoom(
+			'command-1',
+			faux('pass_note', {
+				to: handleOf('command-2'),
+				body: 'One number, please.',
+			})
+		)
+		const note = await noteTo('command-2', 'One number, please.')
+		expect(note.place).toBe('room:command-1')
+		const started = await request('/crew/threads', {
+			body: {
+				place: 'room:command-1',
+				agent: 'command-1',
+				start: { from: 'message', messageId: note.id },
+			},
 		})
 		expect(started.status).toBe(409)
 	})
@@ -227,7 +247,7 @@ describe('a favour', () => {
 				)}`,
 			})
 		)
-		const note = await noteTo('product-1')
+		const note = await noteTo('product-1', asking.root.id)
 		const reply = await eventually(async () =>
 			(await repliesIn(note.id)).find(
 				(message) => message.author === 'product-1' && !message.receipt
@@ -251,7 +271,7 @@ describe('a favour', () => {
 			author: 'command-1',
 			parent: asking.root.id,
 		})
-		const closed = await noteTo('product-1')
+		const closed = await noteTo('product-1', asking.root.id)
 		expect(closed.thread?.closedAt).not.toBeNull()
 	})
 })
@@ -261,7 +281,7 @@ describe('a favour’s cards', () => {
 		const cards = Array.from({ length: 9 }, (_, index) =>
 			decide(`Card ${index + 1}?`)
 		)
-		await startThread(
+		const asking = await startThread(
 			'command-1',
 			faux('pass_note', {
 				to: handleOf('command-2'),
@@ -272,7 +292,7 @@ describe('a favour’s cards', () => {
 				].join('\n'),
 			})
 		)
-		const note = await noteTo('command-2')
+		const note = await noteTo('command-2', asking.root.id)
 		await eventually(async () =>
 			(await repliesIn(note.id)).some(
 				(reply) => reply.body === 'Done with all nine.'
@@ -280,7 +300,9 @@ describe('a favour’s cards', () => {
 		)
 		const replies = await repliesIn(note.id)
 		expect(replies.filter((reply) => reply.card)).toHaveLength(9)
-		expect((await noteTo('command-2')).thread?.closedAt).toBeNull()
+		expect(
+			(await noteTo('command-2', asking.root.id)).thread?.closedAt
+		).toBeNull()
 	})
 })
 

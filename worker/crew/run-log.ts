@@ -5,7 +5,13 @@ import {
 	type RunType,
 } from '../../shared/crew'
 import type { Sql } from './paintings'
-import { threadOfRun, type RunKey } from './runs'
+import {
+	MAIN_RUN,
+	placeForRun,
+	threadOfRun,
+	threadRun,
+	type RunKey,
+} from './runs'
 import { applyStep, RUNS_KEPT, type StepChange } from './steps'
 
 // One Flue submission of one agent, in one of its conversations.
@@ -38,6 +44,10 @@ const toRun = (row: RunRow): RunType => ({
 	agent: row.agent,
 	thread: row.thread,
 	conversation: row.conversation,
+	place: placeForRun(
+		row.agent,
+		row.conversation ?? (row.thread ? threadRun(row.thread) : MAIN_RUN)
+	).place,
 	startedAt: row.started_at,
 	endedAt: row.ended_at,
 	outcome: row.outcome,
