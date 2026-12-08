@@ -1,0 +1,1059 @@
+/* The dark colour of every shade of Tailwind's own palettes, through the
+ * shade curve in theme.css, so `bg-red-100` or `text-teal-700` follows the
+ * mode like the app's palettes do. Light mode uses Tailwind's palettes
+ * untouched. Each origin is Tailwind 4.3's light value, copied from
+ * node_modules/tailwindcss/theme.css; Tailwind's `neutral` is left out,
+ * since that name is the app's semantic grey.
+ */
+
+@supports (color: oklab(from red calc(pow(l, 1) / hypot(a, 1)) a b)) {
+	.dark {
+		--color-red-50: oklab(
+			from oklch(97.1% 0.013 17.38) var(--shade-l) var(--shade-a) var(--shade-b)
+		);
+		--color-red-100: oklab(
+			from oklch(93.6% 0.032 17.717) var(--shade-l) var(--shade-a)
+				var(--shade-b)
+		);
+		--color-red-200: oklab(
+			from oklch(88.5% 0.062 18.334) var(--shade-l) var(--shade-a)
+				var(--shade-b)
+		);
+		--color-red-300: oklab(
+			from oklch(80.8% 0.114 19.571) var(--shade-l) var(--shade-a)
+				var(--shade-b)
+		);
+		--color-red-400: oklab(
+			from oklch(70.4% 0.191 22.216) var(--shade-l) var(--shade-a)
+				var(--shade-b)
+		);
+		--color-red-500: oklab(
+			from oklch(63.7% 0.237 25.331) var(--shade-l) var(--shade-a)
+				var(--shade-b)
+		);
+		--color-red-600: oklab(
+			from oklch(57.7% 0.245 27.325) var(--shade-l) var(--shade-a)
+				var(--shade-b)
+		);
+		--color-red-700: oklab(
+			from oklch(50.5% 0.213 27.518) var(--shade-l) var(--shade-a)
+				var(--shade-b)
+		);
+		--color-red-800: oklab(
+			from oklch(44.4% 0.177 26.899) var(--shade-l) var(--shade-a)
+				var(--shade-b)
+		);
+		--color-red-900: oklab(
+			from oklch(39.6% 0.141 25.723) var(--shade-l) var(--shade-a)
+				var(--shade-b)
+		);
+		--color-red-950: oklab(
+			from oklch(25.8% 0.092 26.042) var(--shade-l) var(--shade-a)
+				var(--shade-b)
+		);
+
+		--color-orange-50: oklab(
+			from oklch(98% 0.016 73.684) var(--shade-l) var(--shade-a) var(--shade-b)
+		);
+		--color-orange-100: oklab(
+			from oklch(95.4% 0.038 75.164) var(--shade-l) var(--shade-a)
+				var(--shade-b)
+		);
+		--color-orange-200: oklab(
+			from oklch(90.1% 0.076 70.697) var(--shade-l) var(--shade-a)
+				var(--shade-b)
+		);
+		--color-orange-300: oklab(
+			from oklch(83.7% 0.128 66.29) var(--shade-l) var(--shade-a) var(--shade-b)
+		);
+		--color-orange-400: oklab(
+			from oklch(75% 0.183 55.934) var(--shade-l) var(--shade-a) var(--shade-b)
+		);
+		--color-orange-500: oklab(
+			from oklch(70.5% 0.213 47.604) var(--shade-l) var(--shade-a)
+				var(--shade-b)
+		);
+		--color-orange-600: oklab(
+			from oklch(64.6% 0.222 41.116) var(--shade-l) var(--shade-a)
+				var(--shade-b)
+		);
+		--color-orange-700: oklab(
+			from oklch(55.3% 0.195 38.402) var(--shade-l) var(--shade-a)
+				var(--shade-b)
+		);
+		--color-orange-800: oklab(
+			from oklch(47% 0.157 37.304) var(--shade-l) var(--shade-a) var(--shade-b)
+		);
+		--color-orange-900: oklab(
+			from oklch(40.8% 0.123 38.172) var(--shade-l) var(--shade-a)
+				var(--shade-b)
+		);
+		--color-orange-950: oklab(
+			from oklch(26.6% 0.079 36.259) var(--shade-l) var(--shade-a)
+				var(--shade-b)
+		);
+
+		--color-amber-50: oklab(
+			from oklch(98.7% 0.022 95.277) var(--shade-l) var(--shade-a)
+				var(--shade-b)
+		);
+		--color-amber-100: oklab(
+			from oklch(96.2% 0.059 95.617) var(--shade-l) var(--shade-a)
+				var(--shade-b)
+		);
+		--color-amber-200: oklab(
+			from oklch(92.4% 0.12 95.746) var(--shade-l) var(--shade-a) var(--shade-b)
+		);
+		--color-amber-300: oklab(
+			from oklch(87.9% 0.169 91.605) var(--shade-l) var(--shade-a)
+				var(--shade-b)
+		);
+		--color-amber-400: oklab(
+			from oklch(82.8% 0.189 84.429) var(--shade-l) var(--shade-a)
+				var(--shade-b)
+		);
+		--color-amber-500: oklab(
+			from oklch(76.9% 0.188 70.08) var(--shade-l) var(--shade-a) var(--shade-b)
+		);
+		--color-amber-600: oklab(
+			from oklch(66.6% 0.179 58.318) var(--shade-l) var(--shade-a)
+				var(--shade-b)
+		);
+		--color-amber-700: oklab(
+			from oklch(55.5% 0.163 48.998) var(--shade-l) var(--shade-a)
+				var(--shade-b)
+		);
+		--color-amber-800: oklab(
+			from oklch(47.3% 0.137 46.201) var(--shade-l) var(--shade-a)
+				var(--shade-b)
+		);
+		--color-amber-900: oklab(
+			from oklch(41.4% 0.112 45.904) var(--shade-l) var(--shade-a)
+				var(--shade-b)
+		);
+		--color-amber-950: oklab(
+			from oklch(27.9% 0.077 45.635) var(--shade-l) var(--shade-a)
+				var(--shade-b)
+		);
+
+		--color-yellow-50: oklab(
+			from oklch(98.7% 0.026 102.212) var(--shade-l) var(--shade-a)
+				var(--shade-b)
+		);
+		--color-yellow-100: oklab(
+			from oklch(97.3% 0.071 103.193) var(--shade-l) var(--shade-a)
+				var(--shade-b)
+		);
+		--color-yellow-200: oklab(
+			from oklch(94.5% 0.129 101.54) var(--shade-l) var(--shade-a)
+				var(--shade-b)
+		);
+		--color-yellow-300: oklab(
+			from oklch(90.5% 0.182 98.111) var(--shade-l) var(--shade-a)
+				var(--shade-b)
+		);
+		--color-yellow-400: oklab(
+			from oklch(85.2% 0.199 91.936) var(--shade-l) var(--shade-a)
+				var(--shade-b)
+		);
+		--color-yellow-500: oklab(
+			from oklch(79.5% 0.184 86.047) var(--shade-l) var(--shade-a)
+				var(--shade-b)
+		);
+		--color-yellow-600: oklab(
+			from oklch(68.1% 0.162 75.834) var(--shade-l) var(--shade-a)
+				var(--shade-b)
+		);
+		--color-yellow-700: oklab(
+			from oklch(55.4% 0.135 66.442) var(--shade-l) var(--shade-a)
+				var(--shade-b)
+		);
+		--color-yellow-800: oklab(
+			from oklch(47.6% 0.114 61.907) var(--shade-l) var(--shade-a)
+				var(--shade-b)
+		);
+		--color-yellow-900: oklab(
+			from oklch(42.1% 0.095 57.708) var(--shade-l) var(--shade-a)
+				var(--shade-b)
+		);
+		--color-yellow-950: oklab(
+			from oklch(28.6% 0.066 53.813) var(--shade-l) var(--shade-a)
+				var(--shade-b)
+		);
+
+		--color-lime-50: oklab(
+			from oklch(98.6% 0.031 120.757) var(--shade-l) var(--shade-a)
+				var(--shade-b)
+		);
+		--color-lime-100: oklab(
+			from oklch(96.7% 0.067 122.328) var(--shade-l) var(--shade-a)
+				var(--shade-b)
+		);
+		--color-lime-200: oklab(
+			from oklch(93.8% 0.127 124.321) var(--shade-l) var(--shade-a)
+				var(--shade-b)
+		);
+		--color-lime-300: oklab(
+			from oklch(89.7% 0.196 126.665) var(--shade-l) var(--shade-a)
+				var(--shade-b)
+		);
+		--color-lime-400: oklab(
+			from oklch(84.1% 0.238 128.85) var(--shade-l) var(--shade-a)
+				var(--shade-b)
+		);
+		--color-lime-500: oklab(
+			from oklch(76.8% 0.233 130.85) var(--shade-l) var(--shade-a)
+				var(--shade-b)
+		);
+		--color-lime-600: oklab(
+			from oklch(64.8% 0.2 131.684) var(--shade-l) var(--shade-a) var(--shade-b)
+		);
+		--color-lime-700: oklab(
+			from oklch(53.2% 0.157 131.589) var(--shade-l) var(--shade-a)
+				var(--shade-b)
+		);
+		--color-lime-800: oklab(
+			from oklch(45.3% 0.124 130.933) var(--shade-l) var(--shade-a)
+				var(--shade-b)
+		);
+		--color-lime-900: oklab(
+			from oklch(40.5% 0.101 131.063) var(--shade-l) var(--shade-a)
+				var(--shade-b)
+		);
+		--color-lime-950: oklab(
+			from oklch(27.4% 0.072 132.109) var(--shade-l) var(--shade-a)
+				var(--shade-b)
+		);
+
+		--color-green-50: oklab(
+			from oklch(98.2% 0.018 155.826) var(--shade-l) var(--shade-a)
+				var(--shade-b)
+		);
+		--color-green-100: oklab(
+			from oklch(96.2% 0.044 156.743) var(--shade-l) var(--shade-a)
+				var(--shade-b)
+		);
+		--color-green-200: oklab(
+			from oklch(92.5% 0.084 155.995) var(--shade-l) var(--shade-a)
+				var(--shade-b)
+		);
+		--color-green-300: oklab(
+			from oklch(87.1% 0.15 154.449) var(--shade-l) var(--shade-a)
+				var(--shade-b)
+		);
+		--color-green-400: oklab(
+			from oklch(79.2% 0.209 151.711) var(--shade-l) var(--shade-a)
+				var(--shade-b)
+		);
+		--color-green-500: oklab(
+			from oklch(72.3% 0.219 149.579) var(--shade-l) var(--shade-a)
+				var(--shade-b)
+		);
+		--color-green-600: oklab(
+			from oklch(62.7% 0.194 149.214) var(--shade-l) var(--shade-a)
+				var(--shade-b)
+		);
+		--color-green-700: oklab(
+			from oklch(52.7% 0.154 150.069) var(--shade-l) var(--shade-a)
+				var(--shade-b)
+		);
+		--color-green-800: oklab(
+			from oklch(44.8% 0.119 151.328) var(--shade-l) var(--shade-a)
+				var(--shade-b)
+		);
+		--color-green-900: oklab(
+			from oklch(39.3% 0.095 152.535) var(--shade-l) var(--shade-a)
+				var(--shade-b)
+		);
+		--color-green-950: oklab(
+			from oklch(26.6% 0.065 152.934) var(--shade-l) var(--shade-a)
+				var(--shade-b)
+		);
+
+		--color-emerald-50: oklab(
+			from oklch(97.9% 0.021 166.113) var(--shade-l) var(--shade-a)
+				var(--shade-b)
+		);
+		--color-emerald-100: oklab(
+			from oklch(95% 0.052 163.051) var(--shade-l) var(--shade-a) var(--shade-b)
+		);
+		--color-emerald-200: oklab(
+			from oklch(90.5% 0.093 164.15) var(--shade-l) var(--shade-a)
+				var(--shade-b)
+		);
+		--color-emerald-300: oklab(
+			from oklch(84.5% 0.143 164.978) var(--shade-l) var(--shade-a)
+				var(--shade-b)
+		);
+		--color-emerald-400: oklab(
+			from oklch(76.5% 0.177 163.223) var(--shade-l) var(--shade-a)
+				var(--shade-b)
+		);
+		--color-emerald-500: oklab(
+			from oklch(69.6% 0.17 162.48) var(--shade-l) var(--shade-a) var(--shade-b)
+		);
+		--color-emerald-600: oklab(
+			from oklch(59.6% 0.145 163.225) var(--shade-l) var(--shade-a)
+				var(--shade-b)
+		);
+		--color-emerald-700: oklab(
+			from oklch(50.8% 0.118 165.612) var(--shade-l) var(--shade-a)
+				var(--shade-b)
+		);
+		--color-emerald-800: oklab(
+			from oklch(43.2% 0.095 166.913) var(--shade-l) var(--shade-a)
+				var(--shade-b)
+		);
+		--color-emerald-900: oklab(
+			from oklch(37.8% 0.077 168.94) var(--shade-l) var(--shade-a)
+				var(--shade-b)
+		);
+		--color-emerald-950: oklab(
+			from oklch(26.2% 0.051 172.552) var(--shade-l) var(--shade-a)
+				var(--shade-b)
+		);
+
+		--color-teal-50: oklab(
+			from oklch(98.4% 0.014 180.72) var(--shade-l) var(--shade-a)
+				var(--shade-b)
+		);
+		--color-teal-100: oklab(
+			from oklch(95.3% 0.051 180.801) var(--shade-l) var(--shade-a)
+				var(--shade-b)
+		);
+		--color-teal-200: oklab(
+			from oklch(91% 0.096 180.426) var(--shade-l) var(--shade-a) var(--shade-b)
+		);
+		--color-teal-300: oklab(
+			from oklch(85.5% 0.138 181.071) var(--shade-l) var(--shade-a)
+				var(--shade-b)
+		);
+		--color-teal-400: oklab(
+			from oklch(77.7% 0.152 181.912) var(--shade-l) var(--shade-a)
+				var(--shade-b)
+		);
+		--color-teal-500: oklab(
+			from oklch(70.4% 0.14 182.503) var(--shade-l) var(--shade-a)
+				var(--shade-b)
+		);
+		--color-teal-600: oklab(
+			from oklch(60% 0.118 184.704) var(--shade-l) var(--shade-a) var(--shade-b)
+		);
+		--color-teal-700: oklab(
+			from oklch(51.1% 0.096 186.391) var(--shade-l) var(--shade-a)
+				var(--shade-b)
+		);
+		--color-teal-800: oklab(
+			from oklch(43.7% 0.078 188.216) var(--shade-l) var(--shade-a)
+				var(--shade-b)
+		);
+		--color-teal-900: oklab(
+			from oklch(38.6% 0.063 188.416) var(--shade-l) var(--shade-a)
+				var(--shade-b)
+		);
+		--color-teal-950: oklab(
+			from oklch(27.7% 0.046 192.524) var(--shade-l) var(--shade-a)
+				var(--shade-b)
+		);
+
+		--color-cyan-50: oklab(
+			from oklch(98.4% 0.019 200.873) var(--shade-l) var(--shade-a)
+				var(--shade-b)
+		);
+		--color-cyan-100: oklab(
+			from oklch(95.6% 0.045 203.388) var(--shade-l) var(--shade-a)
+				var(--shade-b)
+		);
+		--color-cyan-200: oklab(
+			from oklch(91.7% 0.08 205.041) var(--shade-l) var(--shade-a)
+				var(--shade-b)
+		);
+		--color-cyan-300: oklab(
+			from oklch(86.5% 0.127 207.078) var(--shade-l) var(--shade-a)
+				var(--shade-b)
+		);
+		--color-cyan-400: oklab(
+			from oklch(78.9% 0.154 211.53) var(--shade-l) var(--shade-a)
+				var(--shade-b)
+		);
+		--color-cyan-500: oklab(
+			from oklch(71.5% 0.143 215.221) var(--shade-l) var(--shade-a)
+				var(--shade-b)
+		);
+		--color-cyan-600: oklab(
+			from oklch(60.9% 0.126 221.723) var(--shade-l) var(--shade-a)
+				var(--shade-b)
+		);
+		--color-cyan-700: oklab(
+			from oklch(52% 0.105 223.128) var(--shade-l) var(--shade-a) var(--shade-b)
+		);
+		--color-cyan-800: oklab(
+			from oklch(45% 0.085 224.283) var(--shade-l) var(--shade-a) var(--shade-b)
+		);
+		--color-cyan-900: oklab(
+			from oklch(39.8% 0.07 227.392) var(--shade-l) var(--shade-a)
+				var(--shade-b)
+		);
+		--color-cyan-950: oklab(
+			from oklch(30.2% 0.056 229.695) var(--shade-l) var(--shade-a)
+				var(--shade-b)
+		);
+
+		--color-sky-50: oklab(
+			from oklch(97.7% 0.013 236.62) var(--shade-l) var(--shade-a)
+				var(--shade-b)
+		);
+		--color-sky-100: oklab(
+			from oklch(95.1% 0.026 236.824) var(--shade-l) var(--shade-a)
+				var(--shade-b)
+		);
+		--color-sky-200: oklab(
+			from oklch(90.1% 0.058 230.902) var(--shade-l) var(--shade-a)
+				var(--shade-b)
+		);
+		--color-sky-300: oklab(
+			from oklch(82.8% 0.111 230.318) var(--shade-l) var(--shade-a)
+				var(--shade-b)
+		);
+		--color-sky-400: oklab(
+			from oklch(74.6% 0.16 232.661) var(--shade-l) var(--shade-a)
+				var(--shade-b)
+		);
+		--color-sky-500: oklab(
+			from oklch(68.5% 0.169 237.323) var(--shade-l) var(--shade-a)
+				var(--shade-b)
+		);
+		--color-sky-600: oklab(
+			from oklch(58.8% 0.158 241.966) var(--shade-l) var(--shade-a)
+				var(--shade-b)
+		);
+		--color-sky-700: oklab(
+			from oklch(50% 0.134 242.749) var(--shade-l) var(--shade-a) var(--shade-b)
+		);
+		--color-sky-800: oklab(
+			from oklch(44.3% 0.11 240.79) var(--shade-l) var(--shade-a) var(--shade-b)
+		);
+		--color-sky-900: oklab(
+			from oklch(39.1% 0.09 240.876) var(--shade-l) var(--shade-a)
+				var(--shade-b)
+		);
+		--color-sky-950: oklab(
+			from oklch(29.3% 0.066 243.157) var(--shade-l) var(--shade-a)
+				var(--shade-b)
+		);
+
+		--color-blue-50: oklab(
+			from oklch(97% 0.014 254.604) var(--shade-l) var(--shade-a) var(--shade-b)
+		);
+		--color-blue-100: oklab(
+			from oklch(93.2% 0.032 255.585) var(--shade-l) var(--shade-a)
+				var(--shade-b)
+		);
+		--color-blue-200: oklab(
+			from oklch(88.2% 0.059 254.128) var(--shade-l) var(--shade-a)
+				var(--shade-b)
+		);
+		--color-blue-300: oklab(
+			from oklch(80.9% 0.105 251.813) var(--shade-l) var(--shade-a)
+				var(--shade-b)
+		);
+		--color-blue-400: oklab(
+			from oklch(70.7% 0.165 254.624) var(--shade-l) var(--shade-a)
+				var(--shade-b)
+		);
+		--color-blue-500: oklab(
+			from oklch(62.3% 0.214 259.815) var(--shade-l) var(--shade-a)
+				var(--shade-b)
+		);
+		--color-blue-600: oklab(
+			from oklch(54.6% 0.245 262.881) var(--shade-l) var(--shade-a)
+				var(--shade-b)
+		);
+		--color-blue-700: oklab(
+			from oklch(48.8% 0.243 264.376) var(--shade-l) var(--shade-a)
+				var(--shade-b)
+		);
+		--color-blue-800: oklab(
+			from oklch(42.4% 0.199 265.638) var(--shade-l) var(--shade-a)
+				var(--shade-b)
+		);
+		--color-blue-900: oklab(
+			from oklch(37.9% 0.146 265.522) var(--shade-l) var(--shade-a)
+				var(--shade-b)
+		);
+		--color-blue-950: oklab(
+			from oklch(28.2% 0.091 267.935) var(--shade-l) var(--shade-a)
+				var(--shade-b)
+		);
+
+		--color-indigo-50: oklab(
+			from oklch(96.2% 0.018 272.314) var(--shade-l) var(--shade-a)
+				var(--shade-b)
+		);
+		--color-indigo-100: oklab(
+			from oklch(93% 0.034 272.788) var(--shade-l) var(--shade-a) var(--shade-b)
+		);
+		--color-indigo-200: oklab(
+			from oklch(87% 0.065 274.039) var(--shade-l) var(--shade-a) var(--shade-b)
+		);
+		--color-indigo-300: oklab(
+			from oklch(78.5% 0.115 274.713) var(--shade-l) var(--shade-a)
+				var(--shade-b)
+		);
+		--color-indigo-400: oklab(
+			from oklch(67.3% 0.182 276.935) var(--shade-l) var(--shade-a)
+				var(--shade-b)
+		);
+		--color-indigo-500: oklab(
+			from oklch(58.5% 0.233 277.117) var(--shade-l) var(--shade-a)
+				var(--shade-b)
+		);
+		--color-indigo-600: oklab(
+			from oklch(51.1% 0.262 276.966) var(--shade-l) var(--shade-a)
+				var(--shade-b)
+		);
+		--color-indigo-700: oklab(
+			from oklch(45.7% 0.24 277.023) var(--shade-l) var(--shade-a)
+				var(--shade-b)
+		);
+		--color-indigo-800: oklab(
+			from oklch(39.8% 0.195 277.366) var(--shade-l) var(--shade-a)
+				var(--shade-b)
+		);
+		--color-indigo-900: oklab(
+			from oklch(35.9% 0.144 278.697) var(--shade-l) var(--shade-a)
+				var(--shade-b)
+		);
+		--color-indigo-950: oklab(
+			from oklch(25.7% 0.09 281.288) var(--shade-l) var(--shade-a)
+				var(--shade-b)
+		);
+
+		--color-violet-50: oklab(
+			from oklch(96.9% 0.016 293.756) var(--shade-l) var(--shade-a)
+				var(--shade-b)
+		);
+		--color-violet-100: oklab(
+			from oklch(94.3% 0.029 294.588) var(--shade-l) var(--shade-a)
+				var(--shade-b)
+		);
+		--color-violet-200: oklab(
+			from oklch(89.4% 0.057 293.283) var(--shade-l) var(--shade-a)
+				var(--shade-b)
+		);
+		--color-violet-300: oklab(
+			from oklch(81.1% 0.111 293.571) var(--shade-l) var(--shade-a)
+				var(--shade-b)
+		);
+		--color-violet-400: oklab(
+			from oklch(70.2% 0.183 293.541) var(--shade-l) var(--shade-a)
+				var(--shade-b)
+		);
+		--color-violet-500: oklab(
+			from oklch(60.6% 0.25 292.717) var(--shade-l) var(--shade-a)
+				var(--shade-b)
+		);
+		--color-violet-600: oklab(
+			from oklch(54.1% 0.281 293.009) var(--shade-l) var(--shade-a)
+				var(--shade-b)
+		);
+		--color-violet-700: oklab(
+			from oklch(49.1% 0.27 292.581) var(--shade-l) var(--shade-a)
+				var(--shade-b)
+		);
+		--color-violet-800: oklab(
+			from oklch(43.2% 0.232 292.759) var(--shade-l) var(--shade-a)
+				var(--shade-b)
+		);
+		--color-violet-900: oklab(
+			from oklch(38% 0.189 293.745) var(--shade-l) var(--shade-a) var(--shade-b)
+		);
+		--color-violet-950: oklab(
+			from oklch(28.3% 0.141 291.089) var(--shade-l) var(--shade-a)
+				var(--shade-b)
+		);
+
+		--color-purple-50: oklab(
+			from oklch(97.7% 0.014 308.299) var(--shade-l) var(--shade-a)
+				var(--shade-b)
+		);
+		--color-purple-100: oklab(
+			from oklch(94.6% 0.033 307.174) var(--shade-l) var(--shade-a)
+				var(--shade-b)
+		);
+		--color-purple-200: oklab(
+			from oklch(90.2% 0.063 306.703) var(--shade-l) var(--shade-a)
+				var(--shade-b)
+		);
+		--color-purple-300: oklab(
+			from oklch(82.7% 0.119 306.383) var(--shade-l) var(--shade-a)
+				var(--shade-b)
+		);
+		--color-purple-400: oklab(
+			from oklch(71.4% 0.203 305.504) var(--shade-l) var(--shade-a)
+				var(--shade-b)
+		);
+		--color-purple-500: oklab(
+			from oklch(62.7% 0.265 303.9) var(--shade-l) var(--shade-a) var(--shade-b)
+		);
+		--color-purple-600: oklab(
+			from oklch(55.8% 0.288 302.321) var(--shade-l) var(--shade-a)
+				var(--shade-b)
+		);
+		--color-purple-700: oklab(
+			from oklch(49.6% 0.265 301.924) var(--shade-l) var(--shade-a)
+				var(--shade-b)
+		);
+		--color-purple-800: oklab(
+			from oklch(43.8% 0.218 303.724) var(--shade-l) var(--shade-a)
+				var(--shade-b)
+		);
+		--color-purple-900: oklab(
+			from oklch(38.1% 0.176 304.987) var(--shade-l) var(--shade-a)
+				var(--shade-b)
+		);
+		--color-purple-950: oklab(
+			from oklch(29.1% 0.149 302.717) var(--shade-l) var(--shade-a)
+				var(--shade-b)
+		);
+
+		--color-fuchsia-50: oklab(
+			from oklch(97.7% 0.017 320.058) var(--shade-l) var(--shade-a)
+				var(--shade-b)
+		);
+		--color-fuchsia-100: oklab(
+			from oklch(95.2% 0.037 318.852) var(--shade-l) var(--shade-a)
+				var(--shade-b)
+		);
+		--color-fuchsia-200: oklab(
+			from oklch(90.3% 0.076 319.62) var(--shade-l) var(--shade-a)
+				var(--shade-b)
+		);
+		--color-fuchsia-300: oklab(
+			from oklch(83.3% 0.145 321.434) var(--shade-l) var(--shade-a)
+				var(--shade-b)
+		);
+		--color-fuchsia-400: oklab(
+			from oklch(74% 0.238 322.16) var(--shade-l) var(--shade-a) var(--shade-b)
+		);
+		--color-fuchsia-500: oklab(
+			from oklch(66.7% 0.295 322.15) var(--shade-l) var(--shade-a)
+				var(--shade-b)
+		);
+		--color-fuchsia-600: oklab(
+			from oklch(59.1% 0.293 322.896) var(--shade-l) var(--shade-a)
+				var(--shade-b)
+		);
+		--color-fuchsia-700: oklab(
+			from oklch(51.8% 0.253 323.949) var(--shade-l) var(--shade-a)
+				var(--shade-b)
+		);
+		--color-fuchsia-800: oklab(
+			from oklch(45.2% 0.211 324.591) var(--shade-l) var(--shade-a)
+				var(--shade-b)
+		);
+		--color-fuchsia-900: oklab(
+			from oklch(40.1% 0.17 325.612) var(--shade-l) var(--shade-a)
+				var(--shade-b)
+		);
+		--color-fuchsia-950: oklab(
+			from oklch(29.3% 0.136 325.661) var(--shade-l) var(--shade-a)
+				var(--shade-b)
+		);
+
+		--color-pink-50: oklab(
+			from oklch(97.1% 0.014 343.198) var(--shade-l) var(--shade-a)
+				var(--shade-b)
+		);
+		--color-pink-100: oklab(
+			from oklch(94.8% 0.028 342.258) var(--shade-l) var(--shade-a)
+				var(--shade-b)
+		);
+		--color-pink-200: oklab(
+			from oklch(89.9% 0.061 343.231) var(--shade-l) var(--shade-a)
+				var(--shade-b)
+		);
+		--color-pink-300: oklab(
+			from oklch(82.3% 0.12 346.018) var(--shade-l) var(--shade-a)
+				var(--shade-b)
+		);
+		--color-pink-400: oklab(
+			from oklch(71.8% 0.202 349.761) var(--shade-l) var(--shade-a)
+				var(--shade-b)
+		);
+		--color-pink-500: oklab(
+			from oklch(65.6% 0.241 354.308) var(--shade-l) var(--shade-a)
+				var(--shade-b)
+		);
+		--color-pink-600: oklab(
+			from oklch(59.2% 0.249 0.584) var(--shade-l) var(--shade-a) var(--shade-b)
+		);
+		--color-pink-700: oklab(
+			from oklch(52.5% 0.223 3.958) var(--shade-l) var(--shade-a) var(--shade-b)
+		);
+		--color-pink-800: oklab(
+			from oklch(45.9% 0.187 3.815) var(--shade-l) var(--shade-a) var(--shade-b)
+		);
+		--color-pink-900: oklab(
+			from oklch(40.8% 0.153 2.432) var(--shade-l) var(--shade-a) var(--shade-b)
+		);
+		--color-pink-950: oklab(
+			from oklch(28.4% 0.109 3.907) var(--shade-l) var(--shade-a) var(--shade-b)
+		);
+
+		--color-rose-50: oklab(
+			from oklch(96.9% 0.015 12.422) var(--shade-l) var(--shade-a)
+				var(--shade-b)
+		);
+		--color-rose-100: oklab(
+			from oklch(94.1% 0.03 12.58) var(--shade-l) var(--shade-a) var(--shade-b)
+		);
+		--color-rose-200: oklab(
+			from oklch(89.2% 0.058 10.001) var(--shade-l) var(--shade-a)
+				var(--shade-b)
+		);
+		--color-rose-300: oklab(
+			from oklch(81% 0.117 11.638) var(--shade-l) var(--shade-a) var(--shade-b)
+		);
+		--color-rose-400: oklab(
+			from oklch(71.2% 0.194 13.428) var(--shade-l) var(--shade-a)
+				var(--shade-b)
+		);
+		--color-rose-500: oklab(
+			from oklch(64.5% 0.246 16.439) var(--shade-l) var(--shade-a)
+				var(--shade-b)
+		);
+		--color-rose-600: oklab(
+			from oklch(58.6% 0.253 17.585) var(--shade-l) var(--shade-a)
+				var(--shade-b)
+		);
+		--color-rose-700: oklab(
+			from oklch(51.4% 0.222 16.935) var(--shade-l) var(--shade-a)
+				var(--shade-b)
+		);
+		--color-rose-800: oklab(
+			from oklch(45.5% 0.188 13.697) var(--shade-l) var(--shade-a)
+				var(--shade-b)
+		);
+		--color-rose-900: oklab(
+			from oklch(41% 0.159 10.272) var(--shade-l) var(--shade-a) var(--shade-b)
+		);
+		--color-rose-950: oklab(
+			from oklch(27.1% 0.105 12.094) var(--shade-l) var(--shade-a)
+				var(--shade-b)
+		);
+
+		--color-slate-50: oklab(
+			from oklch(98.4% 0.003 247.858) var(--shade-l) var(--shade-a)
+				var(--shade-b)
+		);
+		--color-slate-100: oklab(
+			from oklch(96.8% 0.007 247.896) var(--shade-l) var(--shade-a)
+				var(--shade-b)
+		);
+		--color-slate-200: oklab(
+			from oklch(92.9% 0.013 255.508) var(--shade-l) var(--shade-a)
+				var(--shade-b)
+		);
+		--color-slate-300: oklab(
+			from oklch(86.9% 0.022 252.894) var(--shade-l) var(--shade-a)
+				var(--shade-b)
+		);
+		--color-slate-400: oklab(
+			from oklch(70.4% 0.04 256.788) var(--shade-l) var(--shade-a)
+				var(--shade-b)
+		);
+		--color-slate-500: oklab(
+			from oklch(55.4% 0.046 257.417) var(--shade-l) var(--shade-a)
+				var(--shade-b)
+		);
+		--color-slate-600: oklab(
+			from oklch(44.6% 0.043 257.281) var(--shade-l) var(--shade-a)
+				var(--shade-b)
+		);
+		--color-slate-700: oklab(
+			from oklch(37.2% 0.044 257.287) var(--shade-l) var(--shade-a)
+				var(--shade-b)
+		);
+		--color-slate-800: oklab(
+			from oklch(27.9% 0.041 260.031) var(--shade-l) var(--shade-a)
+				var(--shade-b)
+		);
+		--color-slate-900: oklab(
+			from oklch(20.8% 0.042 265.755) var(--shade-l) var(--shade-a)
+				var(--shade-b)
+		);
+		--color-slate-950: oklab(
+			from oklch(12.9% 0.042 264.695) var(--shade-l) var(--shade-a)
+				var(--shade-b)
+		);
+
+		--color-gray-50: oklab(
+			from oklch(98.5% 0.002 247.839) var(--shade-l) var(--shade-a)
+				var(--shade-b)
+		);
+		--color-gray-100: oklab(
+			from oklch(96.7% 0.003 264.542) var(--shade-l) var(--shade-a)
+				var(--shade-b)
+		);
+		--color-gray-200: oklab(
+			from oklch(92.8% 0.006 264.531) var(--shade-l) var(--shade-a)
+				var(--shade-b)
+		);
+		--color-gray-300: oklab(
+			from oklch(87.2% 0.01 258.338) var(--shade-l) var(--shade-a)
+				var(--shade-b)
+		);
+		--color-gray-400: oklab(
+			from oklch(70.7% 0.022 261.325) var(--shade-l) var(--shade-a)
+				var(--shade-b)
+		);
+		--color-gray-500: oklab(
+			from oklch(55.1% 0.027 264.364) var(--shade-l) var(--shade-a)
+				var(--shade-b)
+		);
+		--color-gray-600: oklab(
+			from oklch(44.6% 0.03 256.802) var(--shade-l) var(--shade-a)
+				var(--shade-b)
+		);
+		--color-gray-700: oklab(
+			from oklch(37.3% 0.034 259.733) var(--shade-l) var(--shade-a)
+				var(--shade-b)
+		);
+		--color-gray-800: oklab(
+			from oklch(27.8% 0.033 256.848) var(--shade-l) var(--shade-a)
+				var(--shade-b)
+		);
+		--color-gray-900: oklab(
+			from oklch(21% 0.034 264.665) var(--shade-l) var(--shade-a) var(--shade-b)
+		);
+		--color-gray-950: oklab(
+			from oklch(13% 0.028 261.692) var(--shade-l) var(--shade-a) var(--shade-b)
+		);
+
+		--color-zinc-50: oklab(
+			from oklch(98.5% 0 none) var(--shade-l) var(--shade-a) var(--shade-b)
+		);
+		--color-zinc-100: oklab(
+			from oklch(96.7% 0.001 286.375) var(--shade-l) var(--shade-a)
+				var(--shade-b)
+		);
+		--color-zinc-200: oklab(
+			from oklch(92% 0.004 286.32) var(--shade-l) var(--shade-a) var(--shade-b)
+		);
+		--color-zinc-300: oklab(
+			from oklch(87.1% 0.006 286.286) var(--shade-l) var(--shade-a)
+				var(--shade-b)
+		);
+		--color-zinc-400: oklab(
+			from oklch(70.5% 0.015 286.067) var(--shade-l) var(--shade-a)
+				var(--shade-b)
+		);
+		--color-zinc-500: oklab(
+			from oklch(55.2% 0.016 285.938) var(--shade-l) var(--shade-a)
+				var(--shade-b)
+		);
+		--color-zinc-600: oklab(
+			from oklch(44.2% 0.017 285.786) var(--shade-l) var(--shade-a)
+				var(--shade-b)
+		);
+		--color-zinc-700: oklab(
+			from oklch(37% 0.013 285.805) var(--shade-l) var(--shade-a) var(--shade-b)
+		);
+		--color-zinc-800: oklab(
+			from oklch(27.4% 0.006 286.033) var(--shade-l) var(--shade-a)
+				var(--shade-b)
+		);
+		--color-zinc-900: oklab(
+			from oklch(21% 0.006 285.885) var(--shade-l) var(--shade-a) var(--shade-b)
+		);
+		--color-zinc-950: oklab(
+			from oklch(14.1% 0.005 285.823) var(--shade-l) var(--shade-a)
+				var(--shade-b)
+		);
+
+		--color-stone-50: oklab(
+			from oklch(98.5% 0.001 106.423) var(--shade-l) var(--shade-a)
+				var(--shade-b)
+		);
+		--color-stone-100: oklab(
+			from oklch(97% 0.001 106.424) var(--shade-l) var(--shade-a) var(--shade-b)
+		);
+		--color-stone-200: oklab(
+			from oklch(92.3% 0.003 48.717) var(--shade-l) var(--shade-a)
+				var(--shade-b)
+		);
+		--color-stone-300: oklab(
+			from oklch(86.9% 0.005 56.366) var(--shade-l) var(--shade-a)
+				var(--shade-b)
+		);
+		--color-stone-400: oklab(
+			from oklch(70.9% 0.01 56.259) var(--shade-l) var(--shade-a) var(--shade-b)
+		);
+		--color-stone-500: oklab(
+			from oklch(55.3% 0.013 58.071) var(--shade-l) var(--shade-a)
+				var(--shade-b)
+		);
+		--color-stone-600: oklab(
+			from oklch(44.4% 0.011 73.639) var(--shade-l) var(--shade-a)
+				var(--shade-b)
+		);
+		--color-stone-700: oklab(
+			from oklch(37.4% 0.01 67.558) var(--shade-l) var(--shade-a) var(--shade-b)
+		);
+		--color-stone-800: oklab(
+			from oklch(26.8% 0.007 34.298) var(--shade-l) var(--shade-a)
+				var(--shade-b)
+		);
+		--color-stone-900: oklab(
+			from oklch(21.6% 0.006 56.043) var(--shade-l) var(--shade-a)
+				var(--shade-b)
+		);
+		--color-stone-950: oklab(
+			from oklch(14.7% 0.004 49.25) var(--shade-l) var(--shade-a) var(--shade-b)
+		);
+
+		--color-mauve-50: oklab(
+			from oklch(98.5% 0 none) var(--shade-l) var(--shade-a) var(--shade-b)
+		);
+		--color-mauve-100: oklab(
+			from oklch(96% 0.003 325.6) var(--shade-l) var(--shade-a) var(--shade-b)
+		);
+		--color-mauve-200: oklab(
+			from oklch(92.2% 0.005 325.62) var(--shade-l) var(--shade-a)
+				var(--shade-b)
+		);
+		--color-mauve-300: oklab(
+			from oklch(86.5% 0.012 325.68) var(--shade-l) var(--shade-a)
+				var(--shade-b)
+		);
+		--color-mauve-400: oklab(
+			from oklch(71.1% 0.019 323.02) var(--shade-l) var(--shade-a)
+				var(--shade-b)
+		);
+		--color-mauve-500: oklab(
+			from oklch(54.2% 0.034 322.5) var(--shade-l) var(--shade-a) var(--shade-b)
+		);
+		--color-mauve-600: oklab(
+			from oklch(43.5% 0.029 321.78) var(--shade-l) var(--shade-a)
+				var(--shade-b)
+		);
+		--color-mauve-700: oklab(
+			from oklch(36.4% 0.029 323.89) var(--shade-l) var(--shade-a)
+				var(--shade-b)
+		);
+		--color-mauve-800: oklab(
+			from oklch(26.3% 0.024 320.12) var(--shade-l) var(--shade-a)
+				var(--shade-b)
+		);
+		--color-mauve-900: oklab(
+			from oklch(21.2% 0.019 322.12) var(--shade-l) var(--shade-a)
+				var(--shade-b)
+		);
+		--color-mauve-950: oklab(
+			from oklch(14.5% 0.008 326) var(--shade-l) var(--shade-a) var(--shade-b)
+		);
+
+		--color-olive-50: oklab(
+			from oklch(98.8% 0.003 106.5) var(--shade-l) var(--shade-a) var(--shade-b)
+		);
+		--color-olive-100: oklab(
+			from oklch(96.6% 0.005 106.5) var(--shade-l) var(--shade-a) var(--shade-b)
+		);
+		--color-olive-200: oklab(
+			from oklch(93% 0.007 106.5) var(--shade-l) var(--shade-a) var(--shade-b)
+		);
+		--color-olive-300: oklab(
+			from oklch(88% 0.011 106.6) var(--shade-l) var(--shade-a) var(--shade-b)
+		);
+		--color-olive-400: oklab(
+			from oklch(73.7% 0.021 106.9) var(--shade-l) var(--shade-a) var(--shade-b)
+		);
+		--color-olive-500: oklab(
+			from oklch(58% 0.031 107.3) var(--shade-l) var(--shade-a) var(--shade-b)
+		);
+		--color-olive-600: oklab(
+			from oklch(46.6% 0.025 107.3) var(--shade-l) var(--shade-a) var(--shade-b)
+		);
+		--color-olive-700: oklab(
+			from oklch(39.4% 0.023 107.4) var(--shade-l) var(--shade-a) var(--shade-b)
+		);
+		--color-olive-800: oklab(
+			from oklch(28.6% 0.016 107.4) var(--shade-l) var(--shade-a) var(--shade-b)
+		);
+		--color-olive-900: oklab(
+			from oklch(22.8% 0.013 107.4) var(--shade-l) var(--shade-a) var(--shade-b)
+		);
+		--color-olive-950: oklab(
+			from oklch(15.3% 0.006 107.1) var(--shade-l) var(--shade-a) var(--shade-b)
+		);
+
+		--color-mist-50: oklab(
+			from oklch(98.7% 0.002 197.1) var(--shade-l) var(--shade-a) var(--shade-b)
+		);
+		--color-mist-100: oklab(
+			from oklch(96.3% 0.002 197.1) var(--shade-l) var(--shade-a) var(--shade-b)
+		);
+		--color-mist-200: oklab(
+			from oklch(92.5% 0.005 214.3) var(--shade-l) var(--shade-a) var(--shade-b)
+		);
+		--color-mist-300: oklab(
+			from oklch(87.2% 0.007 219.6) var(--shade-l) var(--shade-a) var(--shade-b)
+		);
+		--color-mist-400: oklab(
+			from oklch(72.3% 0.014 214.4) var(--shade-l) var(--shade-a) var(--shade-b)
+		);
+		--color-mist-500: oklab(
+			from oklch(56% 0.021 213.5) var(--shade-l) var(--shade-a) var(--shade-b)
+		);
+		--color-mist-600: oklab(
+			from oklch(45% 0.017 213.2) var(--shade-l) var(--shade-a) var(--shade-b)
+		);
+		--color-mist-700: oklab(
+			from oklch(37.8% 0.015 216) var(--shade-l) var(--shade-a) var(--shade-b)
+		);
+		--color-mist-800: oklab(
+			from oklch(27.5% 0.011 216.9) var(--shade-l) var(--shade-a) var(--shade-b)
+		);
+		--color-mist-900: oklab(
+			from oklch(21.8% 0.008 223.9) var(--shade-l) var(--shade-a) var(--shade-b)
+		);
+		--color-mist-950: oklab(
+			from oklch(14.8% 0.004 228.8) var(--shade-l) var(--shade-a) var(--shade-b)
+		);
+
+		--color-taupe-50: oklab(
+			from oklch(98.6% 0.002 67.8) var(--shade-l) var(--shade-a) var(--shade-b)
+		);
+		--color-taupe-100: oklab(
+			from oklch(96% 0.002 17.2) var(--shade-l) var(--shade-a) var(--shade-b)
+		);
+		--color-taupe-200: oklab(
+			from oklch(92.2% 0.005 34.3) var(--shade-l) var(--shade-a) var(--shade-b)
+		);
+		--color-taupe-300: oklab(
+			from oklch(86.8% 0.007 39.5) var(--shade-l) var(--shade-a) var(--shade-b)
+		);
+		--color-taupe-400: oklab(
+			from oklch(71.4% 0.014 41.2) var(--shade-l) var(--shade-a) var(--shade-b)
+		);
+		--color-taupe-500: oklab(
+			from oklch(54.7% 0.021 43.1) var(--shade-l) var(--shade-a) var(--shade-b)
+		);
+		--color-taupe-600: oklab(
+			from oklch(43.8% 0.017 39.3) var(--shade-l) var(--shade-a) var(--shade-b)
+		);
+		--color-taupe-700: oklab(
+			from oklch(36.7% 0.016 35.7) var(--shade-l) var(--shade-a) var(--shade-b)
+		);
+		--color-taupe-800: oklab(
+			from oklch(26.8% 0.011 36.5) var(--shade-l) var(--shade-a) var(--shade-b)
+		);
+		--color-taupe-900: oklab(
+			from oklch(21.4% 0.009 43.1) var(--shade-l) var(--shade-a) var(--shade-b)
+		);
+		--color-taupe-950: oklab(
+			from oklch(14.7% 0.004 49.3) var(--shade-l) var(--shade-a) var(--shade-b)
+		);
+	}
+}

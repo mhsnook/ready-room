@@ -21,6 +21,20 @@ The Ready Room app's design language, as set on Dec 3, 2026, when the Captain mo
 - Amber #fbecd2 / #6b4100, only for "Waiting on you".
 - Crew avatars as tinted squares: Janeway #e0b878, Data #a8d8c8, Miles #8cc8ff, Keiko #d9b3e6, the Captain #c4ccd5. Project favicons: Sunlo #f4b740, RR App #8cc8ff, Emju #a8d8c8.
 
+### Dark mode
+
+Every colour above is a light-mode value, and dark mode computes its own from it (`src/styles/theme.css`). Each palette shade, the app's graphite and azure and every Tailwind palette, goes through one curve in OKLab: the light shades become dark surfaces and the dark shades become light text. Components write light-mode classes such as `bg-neutral-50` or `text-primary-700`, and `dark:` variants are for a dark mode that wants a different idea, not the other end of the scale.
+
+- Lightness: the General column (L 0.98 in light) lands at L 0.30 in dark, above the chrome's 0.24, and graphite-950 (L 0.2) lands at 0.96, with ink (graphite-900) at 0.93. The curve's exponent of 0.6 spaces the pale shades further apart once they are dark, since a step in lightness shows less near black. The General column, the page and its panels, borders and secondary text come out at about L 0.30, 0.35, 0.45 and 0.77.
+- Chroma: pale shades gain colour as they turn into dark fills, so a blue fill stays blue; deep shades lose some as they turn into light text, so it does not glare. Chroma is capped near black and white and at 0.14, so dark mode leaves sRGB no further than Tailwind's light palettes already do; a P3 display shows the rest.
+- The constants are `--dark-page`, `--dark-ink`, `--dark-curve`, `--dark-chroma-pale`, `--dark-chroma-deep` and `--dark-paper-raise`, together in `.dark` in `theme.css`. A lower curve lifts secondary text and darkens borders.
+- Fixed in both modes: the chrome, the tints, and the dot for cards waiting on you on the chrome (`chrome-waiting`). Letters on a tint use `tint-foreground`.
+- `paper` (cards, the thread column, text on a filled button) is white in light and sits `--dark-paper-raise` above the page and panels in dark, which the curve alone would put below them.
+- A shade's dark value starts from a copy of its light value, since a variable cannot refer to itself; `src/styles/theme.test.ts` fails when a copy no longer matches `@theme` or the installed Tailwind.
+- Amber stays the "Waiting on you" colour in both modes: a dark amber chip with light amber text in dark.
+- It needs relative colour syntax, `pow()` and `hypot()`: Chrome and Edge 125, Firefox 128, Safari 18. Dark mode sits inside `@supports`, and the app checks the same colour before it sets `.dark`, so an older browser shows light mode in both.
+- Settings › General has the picker: System (the default, following the device), Light or Dark. It is this browser's alone, kept in localStorage, so it is not in the Ready Room's details panel. `index.html` applies it before the first paint.
+
 ## Components
 
 - **Sidebar counts:** a light-blue filled pill for unread, a grey outlined pill for open threads, explained by a key at the bottom. Open question: unread should count threads with something new, everywhere, not messages.

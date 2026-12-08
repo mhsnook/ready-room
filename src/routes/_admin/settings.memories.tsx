@@ -110,7 +110,7 @@ function MemoriesTab() {
 						className={cn(
 							'shrink-0 rounded-full border px-3 py-1 text-sm whitespace-nowrap hover:bg-neutral-100',
 							option.key === kind &&
-								'border-neutral-900 bg-neutral-900 text-white hover:bg-neutral-800'
+								'border-neutral-900 bg-neutral-900 text-paper hover:bg-neutral-800'
 						)}
 						aria-current={option.key === kind ? 'page' : undefined}
 						data-testid="settings-kind"

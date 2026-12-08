@@ -1,5 +1,6 @@
 import { useState, type MouseEvent } from 'react'
 import {
+	keepPreviousData,
 	queryOptions,
 	useQuery,
 	useQueryClient,
@@ -8,6 +9,7 @@ import {
 import { Images, TriangleAlert } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import { useTheme } from '@/components/theme-provider'
+import type { Mode } from '@/lib/theme'
 import { sketchImageQuery } from '@/lib/crew'
 import { asDataUrl, encode } from '@/lib/images'
 import {
@@ -18,8 +20,6 @@ import {
 	withPictures,
 } from '@/lib/mermaid-sketches'
 import { SketchViewer, type ViewerScreen } from './sketch-viewer'
-
-type Mode = 'light' | 'dark'
 
 let mermaidLoad: Promise<typeof import('mermaid').default> | null = null
 
@@ -36,7 +36,17 @@ const loadMermaid = () =>
 
 let drawings = 0
 
-async function drawMermaid(source: string, mode: Mode) {
+// initialize() is global, so drawings take turns: a drawing in the other
+// theme must not set the config between this one's initialize and render.
+let drawingQueue: Promise<unknown> = Promise.resolve()
+
+function drawMermaid(source: string, mode: Mode) {
+	const drawing = drawingQueue.then(() => drawOne(source, mode))
+	drawingQueue = drawing.catch(() => {})
+	return drawing
+}
+
+async function drawOne(source: string, mode: Mode) {
 	const mermaid = await loadMermaid()
 	// initialize() replaces the whole config, so every option goes in here;
 	// render() reads whatever the last call set.
@@ -114,24 +124,17 @@ async function withSketches(
 	}
 }
 
-const useMode = (): Mode => {
-	const { theme } = useTheme()
-	if (theme !== 'system') return theme
-	return window.matchMedia('(prefers-color-scheme: dark)').matches
-		? 'dark'
-		: 'light'
-}
-
 // A ```mermaid block, such as a Roadmap's gantt chart. Agents write these
 // as text the Worker cannot check, so one that fails shows its source.
 export function MermaidBlock({ source }: { source: string }) {
-	const mode = useMode()
+	const mode = useTheme().resolvedTheme
 	const queryClient = useQueryClient()
 	const nodes = sketchNodes(source)
 	const screens = sketchScreens(nodes)
 	const [viewing, setViewing] = useState<number | null>(null)
 	const diagram = useQuery({
 		queryKey: ['mermaid', mode, source],
+		placeholderData: keepPreviousData,
 		queryFn: async () => {
 			void loadMermaid().catch(() => {})
 			const { drawn, missing } = await withSketches(

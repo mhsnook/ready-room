@@ -167,7 +167,7 @@ function StatsBlock({ stats }: { stats: StatsBlockType }) {
 								className={cn(
 									'text-xs font-medium',
 									/^[+]/.test(item.change)
-										? 'text-teal-700 dark:text-teal-300'
+										? 'text-teal-700'
 										: /^[−-]/.test(item.change)
 											? 'text-danger-700'
 											: 'text-muted-foreground'

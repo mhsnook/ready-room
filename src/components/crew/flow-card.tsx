@@ -244,7 +244,7 @@ function FlowStep({
 				<span
 					className={cn(
 						'absolute start-1 top-1 flex items-center gap-0.5 rounded-full px-1.5 text-xs font-semibold',
-						approved ? 'bg-success-700 text-white' : 'bg-card'
+						approved ? 'bg-success-700 text-paper' : 'bg-card'
 					)}
 				>
 					{approved && <Check className="size-3" />}
