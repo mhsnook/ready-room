@@ -187,8 +187,14 @@ describe('effortForRun', () => {
 		)
 	})
 
-	it('thinks at low for a favour', () => {
+	it('thinks at low for a favour, whatever wakes its run', () => {
 		expect(effortForRun(threadRun(THREAD), signal(FAVOUR_SIGNAL))).toBe('low')
+		const favour = conversationData(threadRun(THREAD), true)
+		expect(favour).toEqual({ thread: THREAD, favour: true })
+		expect(effortForRun(threadRun(THREAD), signal('crew.answer'), favour)).toBe(
+			'low'
+		)
+		expect(runOfConversation(favour)).toBe(threadRun(THREAD))
 	})
 
 	it('thinks at low in the agent’s own room and the shared rooms', () => {

@@ -88,7 +88,7 @@ export function useCrewMember(
 	const run = runOfConversation(conversation)
 	const delivery = useDelivery()
 	useModel(model, {
-		thinkingLevel: effortForRun(run, delivery),
+		thinkingLevel: effortForRun(run, delivery, conversation),
 		compaction: compactionFor(resolved.contextWindow),
 	})
 	const seesImages = resolved.input.includes('image')

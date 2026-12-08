@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest'
+import { handleOf } from '../shared/crew'
 import {
 	agentRoom,
 	eventually,
@@ -32,5 +33,22 @@ describe('effort by place', () => {
 			)
 		)
 		expect(posted.body).toBe('Effort ready: low')
+	})
+
+	it('asks for low in a favour', async () => {
+		await postInShared(
+			'ready',
+			'product-1',
+			faux('pass_note', {
+				to: handleOf('product-2'),
+				body: faux('effort', { tag: 'favour' }),
+			})
+		)
+		const posted = await eventually(async () =>
+			Object.values((await threads()).replies)
+				.flat()
+				.find((message) => message.body.startsWith('Effort favour:'))
+		)
+		expect(posted.body).toBe('Effort favour: low')
 	})
 })

@@ -50,8 +50,8 @@ export function placeForRun(agent: CrewKey, run: RunKey): RunPlace {
 }
 
 // The signals that set a run's effort apart from its conversation's: the
-// note or reply that wakes a favour's owner, and the weekly brief, which
-// runs in the Ready Room's conversation.
+// note or reply that wakes a favour's owner, which also creates the favour's
+// conversation, and the weekly brief, which runs in the Ready Room's.
 export const FAVOUR_SIGNAL = 'thread.message'
 export const WEEKLY_BRIEF_SIGNAL = 'weekly.brief'
 
@@ -59,13 +59,17 @@ export type RunEffort = 'low' | 'medium'
 
 // How hard a run thinks: medium in a thread the admin is in, the weekly
 // meeting included, and for the weekly brief; low in the agent's own room,
-// the shared rooms, a favour and a triage.
+// the shared rooms, a favour and a triage. A favour's conversation from
+// before `favour` was recorded is known only by the signal of its run.
 export function effortForRun(
 	run: RunKey,
-	woke: { kind: 'user' } | { kind: 'signal'; type: string }
+	woke: { kind: 'user' } | { kind: 'signal'; type: string },
+	conversation?: ConversationData
 ): RunEffort {
 	const signal = woke.kind === 'signal' ? woke.type : null
-	if (threadOfRun(run)) return signal === FAVOUR_SIGNAL ? 'low' : 'medium'
+	if (threadOfRun(run)) {
+		return conversation?.favour || signal === FAVOUR_SIGNAL ? 'low' : 'medium'
+	}
 	return signal === WEEKLY_BRIEF_SIGNAL ? 'medium' : 'low'
 }
 
@@ -75,14 +79,18 @@ export type ConversationData = {
 	// What a thread's conversation was created with before every thread's key
 	// was `thread:<root>`. Flue keeps it, so a turn it resumes reads it.
 	dm?: string
+	favour?: true
 	place?: SharedPlaceType
 	triage?: true
 	project?: string
 }
 
-export function conversationData(run: RunKey): ConversationData | undefined {
+export function conversationData(
+	run: RunKey,
+	favour = false
+): ConversationData | undefined {
 	const thread = threadOfRun(run)
-	if (thread) return { thread }
+	if (thread) return favour ? { thread, favour: true } : { thread }
 	const place = placeOfRun(run)
 	return place ? { place } : undefined
 }

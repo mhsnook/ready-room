@@ -294,7 +294,7 @@ describe('crewProvider', () => {
 			.stream(
 				model!,
 				context as unknown as Parameters<typeof provider.stream>[1],
-				{ reasoning: 'low' }
+				{ reasoning: 'medium' }
 			)
 			.result()
 		const [run] = runs
@@ -303,7 +303,7 @@ describe('crewProvider', () => {
 			type: 'adaptive',
 			block_binding: { prefix_mismatch_behavior: 'drop_block' },
 		})
-		expect(run.inputs.output_config).toEqual({ effort: 'low' })
+		expect(run.inputs.output_config).toEqual({ effort: 'medium' })
 	})
 
 	it("keeps Flue's fallback for model ids outside the catalogs", () => {

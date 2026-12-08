@@ -216,7 +216,7 @@ export async function deliver(
 ) {
 	const target = crewAgents()[agent]
 	if (!target) return
-	const initialData = conversationData(run)
+	const initialData = conversationData(run, type === FAVOUR_SIGNAL)
 	await dispatch(target, {
 		id: run,
 		...(initialData ? { initialData } : {}),
