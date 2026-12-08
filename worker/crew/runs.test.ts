@@ -197,6 +197,21 @@ describe('effortForRun', () => {
 		expect(runOfConversation(favour)).toBe(threadRun(THREAD))
 	})
 
+	it('thinks at low in a favour asked from inside the admin’s thread', () => {
+		// Its note is the root of a thread of its own, not the asker's thread.
+		const note = 'mhw2-note5678'
+		expect(
+			effortForRun(
+				threadRun(note),
+				signal(FAVOUR_SIGNAL),
+				conversationData(threadRun(note), true)
+			)
+		).toBe('low')
+		expect(effortForRun(threadRun(THREAD), signal('thread.reply'))).toBe(
+			'medium'
+		)
+	})
+
 	it('thinks at low in the agent’s own room and the shared rooms', () => {
 		expect(effortForRun(MAIN_RUN, user)).toBe('low')
 		expect(effortForRun(MAIN_RUN, signal('crew.answer'))).toBe('low')

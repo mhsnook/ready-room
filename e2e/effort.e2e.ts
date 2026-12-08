@@ -1,16 +1,18 @@
 import { describe, expect, it } from 'vitest'
-import { handleOf } from '../shared/crew'
 import {
 	agentRoom,
 	eventually,
 	faux,
 	postInShared,
 	startThread,
+	startThreadIn,
 	threads,
 } from './crew'
 
 // How hard a run thinks follows where it is (effortForRun): the scripted
-// model posts the thinking level its run asked for.
+// model posts the thinking level its run asked for. A favour's case is a unit
+// test: each pass_note takes one of the room's AGENT_WAKES_PER_HOUR, which
+// the other files' favours already use up.
 describe('effort by place', () => {
 	it('asks for medium in a thread the admin is in', async () => {
 		const thread = await startThread(
@@ -35,20 +37,19 @@ describe('effort by place', () => {
 		expect(posted.body).toBe('Effort ready: low')
 	})
 
-	it('asks for low in a favour', async () => {
-		await postInShared(
+	it('asks for medium in a thread in a shared room', async () => {
+		const asked = await postInShared('ready', 'product-1', 'Plan the launch.')
+		await startThreadIn(
 			'ready',
 			'product-1',
-			faux('pass_note', {
-				to: handleOf('product-2'),
-				body: faux('effort', { tag: 'favour' }),
-			})
+			{ from: 'message', messageId: asked.id },
+			faux('effort', { tag: 'shared-thread' })
 		)
-		const posted = await eventually(async () =>
-			Object.values((await threads()).replies)
-				.flat()
-				.find((message) => message.body.startsWith('Effort favour:'))
+		const reply = await eventually(async () =>
+			((await threads()).replies[asked.id] ?? []).find((message) =>
+				message.body.startsWith('Effort shared-thread:')
+			)
 		)
-		expect(posted.body).toBe('Effort favour: low')
+		expect(reply.body).toBe('Effort shared-thread: medium')
 	})
 })
