@@ -453,7 +453,7 @@ const cardLabels: Partial<Record<CardType['kind'], string>> = {
 	question: 'A question for you',
 	decide: 'Your call · on hold',
 	confirm: 'Done in your stead · confirm',
-	escalate: 'Needs more than the crew has',
+	escalate: 'For you or a Claude Code session',
 	charter: 'For the charter',
 	standard: 'A fleet standard, proposed',
 	handbook: 'For the handbook',

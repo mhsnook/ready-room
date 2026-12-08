@@ -809,7 +809,7 @@ export function usePostToThread(room: RoomKey, myAuthor: string) {
 	})
 }
 
-// The meeting is a thread in the first officer's room, which comes back for
+// The meeting is a thread in the coach's room, which comes back for
 // the app to open.
 export function useStartMeeting() {
 	const queryClient = useQueryClient()

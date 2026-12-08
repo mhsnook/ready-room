@@ -27,7 +27,7 @@ import { clip } from './steps'
 
 // The week the brief covers: the seven days before it.
 export const WEEK_DAYS = 7
-// How many items each list in the first officer's facts names; the count
+// How many items each list in the coach's facts names; the count
 // is always the whole.
 export const FACTS_LIST_MAX = 6
 // How many references a posted list names before "and N more".
@@ -232,9 +232,9 @@ const statusText = (status: StatusLineType | null) =>
 const crewLine = (member: CrewFactsType) =>
 	`${displayName(member.agent)} (\`${member.agent}\`): ${statusText(member.status)}. ${plural(member.todos, 'open to-do', 'open to-dos')}, ${plural(member.openItems, 'item', 'items')} open with the admin, ${plural(member.cards, 'card', 'cards')} waiting on the admin.`
 
-// ---- For the first officer ------------------------------------------------
+// ---- For the coach ---------------------------------------------------------
 
-// What the first officer is handed to write the brief around. Titles come
+// What the coach is handed to write the brief around. Titles come
 // from GitHub, where anyone can write, so they are quoted and marked as data.
 export function briefFactsText(facts: WeeklyFactsType) {
 	const ref = (item: GithubItemType) =>

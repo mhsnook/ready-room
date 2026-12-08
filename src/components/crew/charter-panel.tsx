@@ -215,7 +215,7 @@ export function WeeklySettings() {
 }
 
 // How many milestones, and how many epics, may be open at once across the
-// active projects; the first officer argues for it in the weekly meeting.
+// active projects; the coach argues for it in the weekly meeting.
 export function OpenWorkCap() {
 	const { data: command } = useQuery(commandQuery())
 	const setCap = useSetCap()
@@ -268,7 +268,7 @@ export function OpenWorkCap() {
 // It is a paid run, so it asks once per click.
 function BriefNow() {
 	const request = useRequestBrief()
-	const firstOfficer = displayName('command-1')
+	const coach = displayName('command-1')
 	return (
 		<Button
 			size="sm"
@@ -280,13 +280,13 @@ function BriefNow() {
 				request.mutate(undefined, {
 					onSuccess: () =>
 						toastSuccess(
-							`${firstOfficer} is writing this week’s brief in the Ready Room`
+							`${coach} is writing this week’s brief in the Ready Room`
 						),
 					onError: (error) => toastError(error.message),
 				})
 			}
 		>
-			Ask {firstOfficer} for the brief now
+			Ask {coach} for the brief now
 		</Button>
 	)
 }

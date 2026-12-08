@@ -105,7 +105,7 @@ export type BriefingInput = {
 	// The project whose room the run was woken in, if any.
 	wokenIn: string | null
 	sitrep: Sitrep | null
-	// The first officer's weekly plan from the last weekly meeting, if any.
+	// The coach's weekly plan from the last weekly meeting, if any.
 	plan: Sitrep | null
 	// The handbook's documents, and the text of the ones the agent must read.
 	handbook: BriefedHandbookType
@@ -131,7 +131,7 @@ export type BriefingInput = {
 	} | null
 	// The agent's own room's charter.
 	charter: Array<CharterEntryType>
-	// For the first officer and the science officer only.
+	// For the coach only.
 	command: {
 		weekly: WeeklyType
 		meetingStartedAt: string | null
@@ -432,17 +432,16 @@ function charterText(room: string, charter: Array<CharterEntryType>) {
 	].join('\n\n')
 }
 
-// The weekly cycle, which the first officer runs.
+// The weekly cycle, which the coach runs.
 function commandText(
 	command: NonNullable<BriefingInput['command']>,
 	now: string
 ) {
 	const { weekly, meetingStartedAt } = command
-	const firstOfficer = displayName('command-1')
 	const meeting = meetingStartedAt
-		? `The weekly meeting is in progress in a thread in ${firstOfficer}'s room: the admin started it at ${stamp(meetingStartedAt)}. It ends in the week's plan, which close_meeting saves.`
+		? `The weekly meeting is in progress in a thread in your room: the admin started it at ${stamp(meetingStartedAt)}. It ends in the week's plan, which close_meeting saves.`
 		: meetingDue(weekly)
-			? `The weekly meeting is due: ${firstOfficer} wrote the brief at ${stamp(weekly.briefAt ?? now)}, and the admin has not met with ${firstOfficer} since. It comes before anything else. Something truly critical becomes item 1 of the meeting; it does not replace the meeting.`
+			? `The weekly meeting is due: you wrote the brief at ${stamp(weekly.briefAt ?? now)}, and the admin has not met with you since. It comes before anything else. Something truly critical becomes item 1 of the meeting; it does not replace the meeting.`
 			: `The last weekly meeting was ${weekly.meetingAt ? stamp(weekly.meetingAt) : 'never'}.`
 	return [
 		'## The weekly cycle',

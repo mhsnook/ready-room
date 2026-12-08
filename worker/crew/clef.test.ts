@@ -97,15 +97,15 @@ describe('readClefReply', () => {
 		).toEqual({ kind: 'route', agents: ['product-1'], by: 'model' })
 	})
 
-	it('sends a route Clef is unsure of to the first officer', () => {
+	it('leaves a route Clef is unsure of in the room', () => {
 		expect(
 			readClefReply(
 				{
 					answers: { kind: choice('route'), agent: choice('product-1', 0.3) },
 				},
 				two
-			).agents
-		).toEqual(['command-1'])
+			)
+		).toEqual({ kind: 'room', agents: [], by: 'model' })
 	})
 
 	it('routes to the only active agent without asking who', () => {
@@ -120,7 +120,7 @@ describe('readClefReply', () => {
 				{ answers: { kind: choice('route'), agent: choice('library-1') } },
 				two
 			).agents
-		).toEqual(['command-1'])
+		).toEqual([])
 	})
 
 	it('wakes each agent a message to everyone needs', () => {
@@ -206,7 +206,7 @@ describe('clefRequest', () => {
 			type: 'choice',
 			criteria: {
 				'product-1': expect.stringContaining(
-					`${displayName('product-1')}, Product manager`
+					`${displayName('product-1')}, ${crew['product-1'].title}`
 				) as string,
 			},
 		})
