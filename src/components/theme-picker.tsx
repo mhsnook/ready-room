@@ -29,6 +29,7 @@ export function ThemePicker() {
 							type="radio"
 							name="theme"
 							value={key}
+							aria-label={label}
 							checked={theme === key}
 							onChange={() => setTheme(key)}
 							className="sr-only"

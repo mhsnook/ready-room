@@ -1,4 +1,5 @@
 import { readFileSync } from 'node:fs'
+import { runInNewContext } from 'node:vm'
 import { describe, expect, it } from 'vitest'
 import { THEME_KEY, parseTheme, resolveTheme } from './theme'
 
@@ -33,15 +34,17 @@ describe("index.html's theme before the first paint", () => {
 
 	const firstPaint = (stored: string | null, prefersDark: boolean) => {
 		const classes = new Set<string>()
-		new Function('localStorage', 'matchMedia', 'document', script)(
-			{ getItem: (key: string) => (key === THEME_KEY ? stored : null) },
-			() => ({ matches: prefersDark }),
-			{
+		runInNewContext(script, {
+			localStorage: {
+				getItem: (key: string) => (key === THEME_KEY ? stored : null),
+			},
+			matchMedia: () => ({ matches: prefersDark }),
+			document: {
 				documentElement: {
 					classList: { add: (name: string) => classes.add(name) },
 				},
-			}
-		)
+			},
+		})
 		return [...classes]
 	}
 
