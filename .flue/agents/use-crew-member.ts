@@ -287,7 +287,7 @@ ${githubRepositories}`
 	}
 	return `## GitHub: milestones and epics
 
-The plan lives on GitHub, as milestones and epics, and the tracking is your job: every to-do tracked in one or two places, ticked off when it is done, and each epic's state known, done, half done or nearly done. GitHub is the first place; a document in your own room is the second, for what cannot live there, linked to the issues. Claude Code sessions take PR-sized work from an epic's checklist and comments, so put the work in epics, not in one issue per task. Your <crew-context> says whether GitHub is connected.
+The plan lives on GitHub, as milestones and epics, and the tracking is your job: every to-do tracked in one or two places, ticked off when it is done, and each epic's state known, done, half done or nearly done. GitHub is the first place; each product's plan in your own room is the second, for what cannot live there, linked to the issues. Claude Code sessions take PR-sized work from an epic's checklist and comments, so put the work in epics, not in one issue per task. Your <crew-context> says whether GitHub is connected.
 
 ${githubRepositories}
 
