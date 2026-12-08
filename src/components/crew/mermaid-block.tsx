@@ -1,5 +1,6 @@
 import { useState, type MouseEvent } from 'react'
 import {
+	keepPreviousData,
 	queryOptions,
 	useQuery,
 	useQueryClient,
@@ -35,7 +36,17 @@ const loadMermaid = () =>
 
 let drawings = 0
 
-async function drawMermaid(source: string, mode: Mode) {
+// initialize() is global, so drawings take turns: a drawing in the other
+// theme must not set the config between this one's initialize and render.
+let drawingQueue: Promise<unknown> = Promise.resolve()
+
+function drawMermaid(source: string, mode: Mode) {
+	const drawing = drawingQueue.then(() => drawOne(source, mode))
+	drawingQueue = drawing.catch(() => {})
+	return drawing
+}
+
+async function drawOne(source: string, mode: Mode) {
 	const mermaid = await loadMermaid()
 	// initialize() replaces the whole config, so every option goes in here;
 	// render() reads whatever the last call set.
@@ -123,6 +134,7 @@ export function MermaidBlock({ source }: { source: string }) {
 	const [viewing, setViewing] = useState<number | null>(null)
 	const diagram = useQuery({
 		queryKey: ['mermaid', mode, source],
+		placeholderData: keepPreviousData,
 		queryFn: async () => {
 			void loadMermaid().catch(() => {})
 			const { drawn, missing } = await withSketches(

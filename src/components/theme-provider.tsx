@@ -6,6 +6,7 @@ import {
 	useState,
 } from 'react'
 import {
+	DARK_COLOUR_PROBE,
 	THEME_KEY,
 	type Mode,
 	type Theme,
@@ -25,6 +26,7 @@ const ThemeProviderContext = createContext<ThemeProviderState | undefined>(
 )
 
 const darkQuery = () => window.matchMedia('(prefers-color-scheme: dark)')
+const darkRenders = () => CSS.supports('color', DARK_COLOUR_PROBE)
 
 const storedTheme = () => {
 	try {
@@ -37,13 +39,15 @@ const storedTheme = () => {
 export function ThemeProvider({ children }: { children: ReactNode }) {
 	const [theme, setThemeState] = useState<Theme>(storedTheme)
 	const [prefersDark, setPrefersDark] = useState(() => darkQuery().matches)
-	const resolvedTheme = resolveTheme(theme, prefersDark)
+	const resolvedTheme = resolveTheme(theme, prefersDark, darkRenders())
 
 	useEffect(() => {
 		const query = darkQuery()
 		const onSystem = () => setPrefersDark(query.matches)
+		// A key of null is another window clearing all of localStorage.
 		const onStorage = (event: StorageEvent) => {
-			if (event.key === THEME_KEY) setThemeState(parseTheme(event.newValue))
+			if (event.key === THEME_KEY || event.key === null)
+				setThemeState(storedTheme())
 		}
 		query.addEventListener('change', onSystem)
 		window.addEventListener('storage', onStorage)

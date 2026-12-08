@@ -13,14 +13,19 @@
 		<!-- The theme before the first paint, as src/lib/theme.ts resolves it,
 		     so a dark page never flashes light while the app loads. -->
 		<script>
+			let theme = null
 			try {
-				const theme = localStorage.getItem('vite-ui-theme')
-				const dark =
-					theme === 'dark' ||
-					(theme !== 'light' &&
-						matchMedia('(prefers-color-scheme: dark)').matches)
-				document.documentElement.classList.add(dark ? 'dark' : 'light')
+				theme = localStorage.getItem('vite-ui-theme')
 			} catch {}
+			const dark =
+				CSS.supports(
+					'color',
+					'oklab(from red calc(pow(l, 1) / hypot(a, 1)) a b)'
+				) &&
+				(theme === 'dark' ||
+					(theme !== 'light' &&
+						matchMedia('(prefers-color-scheme: dark)').matches))
+			document.documentElement.classList.add(dark ? 'dark' : 'light')
 		</script>
 	</head>
 	<body>
