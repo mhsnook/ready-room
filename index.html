@@ -10,6 +10,18 @@
 		<link rel="icon" type="image/png" href="/favicon.png" sizes="64x64" />
 		<link rel="apple-touch-icon" href="/apple-touch-icon.png" />
 		<title>Ready Room</title>
+		<!-- The theme before the first paint, as src/lib/theme.ts resolves it,
+		     so a dark page never flashes light while the app loads. -->
+		<script>
+			try {
+				const theme = localStorage.getItem('vite-ui-theme')
+				const dark =
+					theme === 'dark' ||
+					(theme !== 'light' &&
+						matchMedia('(prefers-color-scheme: dark)').matches)
+				document.documentElement.classList.add(dark ? 'dark' : 'light')
+			} catch {}
+		</script>
 	</head>
 	<body>
 		<div id="root"></div>

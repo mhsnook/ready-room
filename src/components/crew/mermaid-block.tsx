@@ -8,6 +8,7 @@ import {
 import { Images, TriangleAlert } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import { useTheme } from '@/components/theme-provider'
+import type { Mode } from '@/lib/theme'
 import { sketchImageQuery } from '@/lib/crew'
 import { asDataUrl, encode } from '@/lib/images'
 import {
@@ -18,8 +19,6 @@ import {
 	withPictures,
 } from '@/lib/mermaid-sketches'
 import { SketchViewer, type ViewerScreen } from './sketch-viewer'
-
-type Mode = 'light' | 'dark'
 
 let mermaidLoad: Promise<typeof import('mermaid').default> | null = null
 
@@ -114,18 +113,10 @@ async function withSketches(
 	}
 }
 
-const useMode = (): Mode => {
-	const { theme } = useTheme()
-	if (theme !== 'system') return theme
-	return window.matchMedia('(prefers-color-scheme: dark)').matches
-		? 'dark'
-		: 'light'
-}
-
 // A ```mermaid block, such as a Roadmap's gantt chart. Agents write these
 // as text the Worker cannot check, so one that fails shows its source.
 export function MermaidBlock({ source }: { source: string }) {
-	const mode = useMode()
+	const mode = useTheme().resolvedTheme
 	const queryClient = useQueryClient()
 	const nodes = sketchNodes(source)
 	const screens = sketchScreens(nodes)

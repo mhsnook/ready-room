@@ -49,6 +49,7 @@ here.
 | `settings-link`                                                                       | The gear in the sidebar footer                                                                 |
 | `settings-tab` + `data-key=<general\|projects\|agents\|memories\|documents\|rituals>` | One tab of Settings                                                                            |
 | `settings-project` + `data-key=<project key>`, `settings-agent` + `data-key=<agent>`  | One project, or one agent, to show on its tab                                                  |
+| `theme-picker`, `theme-option` + `data-key=<system\|light\|dark>`                     | On General, this browser's theme, and one choice                                               |
 | `settings-projects-link`                                                              | Link to the Projects page                                                                      |
 | `settings-export-link`                                                                | Downloads everything as YAML                                                                   |
 | `settings-kind` + `data-key=<kind>`                                                   | On All memories, what to show: `memory`, `todo`, `open-item`, `charter`, `character`, `parked` |
