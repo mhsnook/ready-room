@@ -41,16 +41,48 @@ async function api<T>(path: string, body?: unknown): Promise<T> {
 export const faux = (tool: string, args: Record<string, unknown>) =>
 	`faux ${tool} ${JSON.stringify(args)}`
 
+// The admin's pick from CLEF's chip, for the agents `to`. With none, CLEF
+// decides, which on the dev server leaves the message in the room.
+const routeTo = (to: Array<RoomKey>) =>
+	to.length ? { kind: 'route', agents: to, by: 'you' } : null
+
 // A thread with `agent` in its own room, from the compose bar.
 export const startThread = (agent: RoomKey, body: string) =>
-	startThreadIn(`room:${agent}`, agent, { from: 'compose' }, body)
+	api<ThreadType>('/crew/threads', {
+		place: `room:${agent}`,
+		start: { from: 'compose' },
+		body,
+	})
 
+// A thread in a shared room. Its first message, if any, goes to `to`.
 export const startThreadIn = (
-	place: string,
-	agent: RoomKey,
+	place: SharedPlaceType,
 	start: { from: 'compose' } | { from: 'message'; messageId: string },
-	body = ''
-) => api<ThreadType>('/crew/threads', { place, agent, start, body })
+	body = '',
+	to: Array<RoomKey> = []
+) =>
+	api<ThreadType>('/crew/threads', {
+		place,
+		start,
+		body,
+		routing: routeTo(to),
+	})
+
+// The admin writing in a thread. In a shared room's, it goes to `to`.
+export const postInThread = (
+	root: string,
+	body: string,
+	to: Array<RoomKey> = []
+) =>
+	api<CrewMessageType>(`/crew/threads/${root}/messages`, {
+		body,
+		routing: routeTo(to),
+	})
+
+export const correct = (messageId: string, to: Array<RoomKey>) =>
+	api<CrewMessageType>(`/crew/messages/${messageId}/correct`, {
+		routing: routeTo(to),
+	})
 
 export const closeThread = (root: string) =>
 	api<ThreadType>(`/crew/threads/${root}/close`, {})
@@ -63,7 +95,7 @@ export const postInShared = (
 	api<CrewMessageType>('/crew/messages', {
 		place,
 		body,
-		routing: { kind: 'route', agents: [agent], by: 'you' },
+		routing: routeTo([agent]),
 	})
 
 // The admin writing in an agent's own room.

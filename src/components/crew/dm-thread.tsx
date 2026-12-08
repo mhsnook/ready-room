@@ -6,22 +6,15 @@ import { ComposeBar } from '@/components/ui/compose-bar'
 import { MessageScroller } from '@/components/ui/message-scroller'
 import { toastError } from '@/components/ui/sonner'
 import {
-	DropdownMenu,
-	DropdownMenuContent,
-	DropdownMenuItem,
-	DropdownMenuLabel,
-	DropdownMenuTrigger,
-} from '@/components/ui/dropdown-menu'
-import {
-	activeCrew,
 	displayName,
+	lastSpeakerIn,
 	placeOf,
+	routesThroughClef,
 	threadPlace,
 	type CrewKey,
 	type CrewMessageType,
 	type PlaceType,
 	type RoomKey,
-	type SharedPlaceType,
 	type ThreadType,
 } from '../../../shared/crew'
 import {
@@ -42,6 +35,7 @@ import { RoomTimeline } from './room-timeline'
 import { StreamingReply, useStreamingLength } from './streaming-reply'
 import { AddressBar } from './address-bar'
 import { useComposer } from './composer'
+import { RoutedCompose } from './room-compose'
 
 const repliesText = (count: number) => plural(count, 'reply', 'replies')
 
@@ -98,12 +92,12 @@ export function ThreadFooter({ row }: { row: ThreadRow }) {
 	)
 }
 
-// "Start a thread" on a message in an agent's own room.
+// "Start a thread" on a message, in any room.
 export function StartThreadButton({
-	room,
+	place,
 	message,
 }: {
-	room: RoomKey
+	place: PlaceType
 	message: CrewMessageType
 }) {
 	const start = useStartThread()
@@ -120,8 +114,7 @@ export function StartThreadButton({
 				// which unmounts it before a mutate callback would run.
 				void openWhenStarted(
 					start.mutateAsync({
-						place: placeOf(room),
-						agent: room,
+						place,
 						start: { from: 'message', messageId: message.id },
 						body: '',
 						images: [],
@@ -131,54 +124,6 @@ export function StartThreadButton({
 		>
 			<MessageSquare className="size-3" /> Start a thread
 		</button>
-	)
-}
-
-// "Take to a thread" on a message in a shared room: a thread with the chosen
-// agent, which hangs off the message in that room.
-export function TakeToThreadMenu({
-	place,
-	message,
-}: {
-	place: SharedPlaceType
-	message: CrewMessageType
-}) {
-	const start = useStartThread()
-	const openWhenStarted = useOpenWhenStarted()
-	const take = (agent: CrewKey) =>
-		void openWhenStarted(
-			start.mutateAsync({
-				place,
-				agent,
-				start: { from: 'message', messageId: message.id },
-				body: '',
-				images: [],
-			})
-		).catch((error: Error) => toastError(error.message))
-	return (
-		<DropdownMenu>
-			<DropdownMenuTrigger
-				className="text-muted-foreground hover:text-foreground inline-flex items-center gap-1 text-xs opacity-0 group-hover/message:opacity-100 focus:opacity-100 data-popup-open:opacity-100 [@media(hover:none)]:opacity-100"
-				disabled={start.isPending}
-				data-testid="crew-take-to-thread"
-				data-key={message.id}
-			>
-				<MessageSquare className="size-3" /> Take to a thread
-			</DropdownMenuTrigger>
-			<DropdownMenuContent align="start">
-				<DropdownMenuLabel>A thread with whom?</DropdownMenuLabel>
-				{activeCrew.map((key) => (
-					<DropdownMenuItem
-						key={key}
-						data-testid="crew-take-to-thread-agent"
-						data-key={key}
-						onClick={() => take(key)}
-					>
-						{displayName(key)}
-					</DropdownMenuItem>
-				))}
-			</DropdownMenuContent>
-		</DropdownMenu>
 	)
 }
 
@@ -208,17 +153,18 @@ export function ThreadBody({
 	myAuthor: string
 }) {
 	const root = row.root.id
-	const agent = row.thread.agent
+	const { members } = row.thread
 	const [newSince] = useState(row.thread.seenAt)
 	useThreadSeen(root, row.replies.length)
 	const foot = threadFoot(row)
+	// With its favour, the note would fold the replies under itself a second
+	// time.
+	const messages = [{ ...row.root, thread: null }, ...row.replies]
 	return (
 		<>
 			<ThreadScroll
-				agent={agent}
-				// With its favour, the note would fold the replies under itself
-				// a second time.
-				messages={[{ ...row.root, thread: null }, ...row.replies]}
+				members={members}
+				messages={messages}
 				shown={threadConversation(root)}
 				myAuthor={myAuthor}
 				newSince={newSince}
@@ -231,24 +177,34 @@ export function ThreadBody({
 				>
 					{foot.text}
 				</p>
+			) : routesThroughClef(row.thread) ? (
+				<SharedThreadCompose
+					root={root}
+					myAuthor={myAuthor}
+					lastSpeaker={lastSpeakerIn(messages)}
+				/>
 			) : (
-				<ThreadCompose agent={agent} root={root} myAuthor={myAuthor} />
+				<ThreadCompose
+					with={row.thread.agent}
+					root={root}
+					myAuthor={myAuthor}
+				/>
 			)}
 		</>
 	)
 }
 
-// A thread's messages, with what `agent` is doing in the conversation
-// `shown` as it works.
+// A thread's messages, with what each of its `members` is doing in the
+// conversation `shown` as they work.
 function ThreadScroll({
-	agent,
+	members,
 	messages,
 	shown,
 	myAuthor,
 	newSince,
 	root,
 }: {
-	agent: CrewKey
+	members: Array<CrewKey>
 	messages: Array<CrewMessageType>
 	shown: (conversation: string) => boolean
 	myAuthor: string
@@ -256,10 +212,13 @@ function ThreadScroll({
 	root: string
 }) {
 	const { data: crewRoom } = useQuery(roomQuery())
-	const working = isWorkingIn(crewRoom?.statuses[agent], shown) ? [agent] : []
-	const runs = useRunParts(messages, [agent], shown)
+	const working = members.filter((agent) =>
+		isWorkingIn(crewRoom?.statuses[agent], shown)
+	)
+	const runs = useRunParts(messages, members, shown)
 	const liveSteps = runs.live.reduce((sum, run) => sum + run.steps.length, 0)
-	const streamed = useStreamingLength(agent, threadPlace(root))
+	const place = threadPlace(root)
+	const streamed = useStreamingLength(members, place)
 	return (
 		<MessageScroller
 			className="min-h-0 flex-1"
@@ -273,17 +232,20 @@ function ThreadScroll({
 			/>
 			<WorkingMarker agents={working} />
 			<LiveRuns runs={runs.live} thread={root} />
-			<StreamingReply agent={agent} place={threadPlace(root)} />
+			{members.map((agent) => (
+				<StreamingReply key={agent} agent={agent} place={place} />
+			))}
 		</MessageScroller>
 	)
 }
 
+// In an agent's own room, and at the meeting: the thread is with one agent.
 function ThreadCompose({
-	agent,
+	with: agent,
 	root,
 	myAuthor,
 }: {
-	agent: CrewKey
+	with: CrewKey | null
 	root: string
 	myAuthor: string
 }) {
@@ -296,11 +258,42 @@ function ThreadCompose({
 			<ComposeBar
 				{...composer.barProps}
 				focusWhen
-				placeholder={`Reply in this thread with ${displayName(agent)}`}
+				placeholder={
+					agent
+						? `Reply in this thread with ${displayName(agent)}`
+						: 'Reply in this thread'
+				}
 				inputTestId="thread-compose-input"
 				sendTestId="thread-compose-send"
 			/>
 		</div>
+	)
+}
+
+// In a shared room, the admin's messages in a thread go where CLEF sends
+// them, as in the room.
+function SharedThreadCompose({
+	root,
+	myAuthor,
+	lastSpeaker,
+}: {
+	root: string
+	myAuthor: string
+	lastSpeaker: CrewKey | null
+}) {
+	const post = usePostInThread(root, myAuthor)
+	return (
+		<RoutedCompose
+			draftKey={threadPlace(root)}
+			send={(body, images, routing) =>
+				post.mutateAsync({ body, images, routing })
+			}
+			lastSpeaker={lastSpeaker}
+			focusWhen
+			placeholder="Reply in this thread, or @ someone"
+			inputTestId="thread-compose-input"
+			sendTestId="thread-compose-send"
+		/>
 	)
 }
 
@@ -312,7 +305,6 @@ export function NewThreadPane({ room }: { room: RoomKey }) {
 		openWhenStarted(
 			start.mutateAsync({
 				place: placeOf(room),
-				agent: room,
 				start: { from: 'compose' },
 				body,
 				images,

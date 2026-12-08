@@ -1,8 +1,9 @@
-import { useState } from 'react'
+import { useState, type ReactNode } from 'react'
 import {
 	ChevronDown,
 	Layers,
 	MessageCircle,
+	Reply,
 	Send,
 	Sparkles,
 	Users,
@@ -13,33 +14,56 @@ import {
 	fixedRouting,
 	mentionsEveryone,
 	READY_ROOM,
+	type CrewKey,
 	type RoutingType,
 	type SharedPlaceType,
 } from '../../../shared/crew'
-import { usePostToRoom } from '@/lib/crew'
+import { usePostToRoom, type DraftImage } from '@/lib/crew'
 import { useComposer } from './composer'
 import { RoutingMenu, routingNote } from './routing-menu'
 import { StartMeeting } from './meeting-banner'
 
-// While the admin types, the chip shows only what is certain: "..." stacks
-// and an @mention routes. Otherwise CLEF decides when the message is sent,
-// unless the admin picks a place from the chip first.
-export function RoomCompose({
-	place,
-	myAuthor,
+const routingIcons = {
+	route: Send,
+	reply: Reply,
+	everyone: Users,
+	room: MessageCircle,
+	stack: Layers,
+} satisfies Record<RoutingType['kind'], unknown>
+
+// A shared room's compose bar, or a thread's there, with CLEF's chip. While
+// the admin types, the chip shows only what is certain: "..." stacks and an
+// @mention routes. Otherwise CLEF decides when the message is sent, unless
+// the admin picks a place from the chip first.
+export function RoutedCompose({
+	draftKey,
+	send,
+	lastSpeaker,
 	focusWhen,
+	placeholder,
+	inputTestId,
+	sendTestId,
+	whileEmpty,
 }: {
-	place: SharedPlaceType
-	myAuthor: string
+	draftKey: string
+	send: (
+		body: string,
+		images: Array<DraftImage>,
+		routing: RoutingType | null
+	) => Promise<unknown>
+	lastSpeaker: CrewKey | null
 	focusWhen: boolean
+	placeholder: string
+	inputTestId: string
+	sendTestId: string
+	whileEmpty?: ReactNode
 }) {
 	// The admin's own choice from the chip, which CLEF learns from.
 	const [override, setOverride] = useState<RoutingType | null>(null)
-	const post = usePostToRoom(place, myAuthor)
-	const composer = useComposer(place, (body, images) => {
+	const composer = useComposer(draftKey, (body, images) => {
 		const chosen = override && !locked ? override : null
 		setOverride(null)
-		return post.mutateAsync({ body, images, routing: chosen })
+		return send(body, images, chosen)
 	})
 
 	const text = composer.draft.trim()
@@ -47,14 +71,16 @@ export function RoomCompose({
 	// "..." always stacks; the chip cannot change that.
 	const locked = rule?.kind === 'stack'
 	const routing = locked ? rule : (override ?? rule)
+	const Icon = routing ? routingIcons[routing.kind] : null
 
 	return (
 		<div className="mx-auto w-full max-w-3xl space-y-1.5 px-4 pt-2 pb-4 md:px-7">
-			{place === READY_ROOM && !text && <StartMeeting />}
+			{!text && whileEmpty}
 			{text && (
 				<RoutingMenu
 					label="Where should this go?"
 					onChoose={setOverride}
+					lastSpeaker={lastSpeaker}
 					disabled={locked}
 					testId="crew-clef-chip"
 					className={cn(
@@ -62,17 +88,9 @@ export function RoomCompose({
 						locked && 'cursor-default'
 					)}
 				>
-					{routing ? (
+					{routing && Icon ? (
 						<>
-							{routing.kind === 'route' ? (
-								<Send className="size-3" />
-							) : routing.kind === 'everyone' ? (
-								<Users className="size-3" />
-							) : routing.kind === 'room' ? (
-								<MessageCircle className="size-3" />
-							) : (
-								<Layers className="size-3" />
-							)}
+							<Icon className="size-3" />
 							{routingNote(routing)}
 						</>
 					) : mentionsEveryone(text) ? (
@@ -94,10 +112,38 @@ export function RoomCompose({
 					if (!value.trim()) setOverride(null)
 				}}
 				focusWhen={focusWhen}
-				placeholder="Message the crew, or @ someone"
-				inputTestId="crew-compose-input"
-				sendTestId="crew-compose-send"
+				placeholder={placeholder}
+				inputTestId={inputTestId}
+				sendTestId={sendTestId}
 			/>
 		</div>
+	)
+}
+
+export function RoomCompose({
+	place,
+	myAuthor,
+	lastSpeaker,
+	focusWhen,
+}: {
+	place: SharedPlaceType
+	myAuthor: string
+	lastSpeaker: CrewKey | null
+	focusWhen: boolean
+}) {
+	const post = usePostToRoom(place, myAuthor)
+	return (
+		<RoutedCompose
+			draftKey={place}
+			send={(body, images, routing) =>
+				post.mutateAsync({ body, images, routing })
+			}
+			lastSpeaker={lastSpeaker}
+			focusWhen={focusWhen}
+			placeholder="Message the crew, or @ someone"
+			inputTestId="crew-compose-input"
+			sendTestId="crew-compose-send"
+			whileEmpty={place === READY_ROOM && <StartMeeting />}
+		/>
 	)
 }

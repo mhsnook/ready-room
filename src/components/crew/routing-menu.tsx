@@ -12,6 +12,7 @@ import {
 	activeCrew,
 	crewNames,
 	displayName,
+	type CrewKey,
 	type RoutingType,
 } from '../../../shared/crew'
 
@@ -21,6 +22,7 @@ export function routingNote(routing: RoutingType) {
 	if (routing.kind === 'everyone') {
 		return `To everyone, sent to ${crewNames(routing.agents)}`
 	}
+	if (routing.kind === 'reply') return `Reply to ${crewNames(routing.agents)}`
 	return `Sent to ${crewNames(routing.agents)}`
 }
 
@@ -53,6 +55,7 @@ export function RoutingMenu({
 	label,
 	onChoose,
 	current,
+	lastSpeaker = null,
 	disabled = false,
 	includeStack = true,
 	className,
@@ -62,6 +65,8 @@ export function RoutingMenu({
 	label: string
 	onChoose: (routing: RoutingType) => void
 	current?: RoutingType
+	// Who wrote last where the message goes, whom "Reply" sends it to.
+	lastSpeaker?: CrewKey | null
 	disabled?: boolean
 	// A sent message cannot stack: the next message has already gone.
 	includeStack?: boolean
@@ -121,7 +126,21 @@ export function RoutingMenu({
 						</DropdownMenuItem>
 					</>
 				) : (
-					routingOptions
+					[
+						...(lastSpeaker
+							? [
+									{
+										routing: {
+											kind: 'reply' as const,
+											agents: [lastSpeaker],
+											by: 'you' as const,
+										},
+										label: `Reply to ${displayName(lastSpeaker)}`,
+									},
+								]
+							: []),
+						...routingOptions,
+					]
 						.filter((option) => includeStack || option.routing.kind !== 'stack')
 						.map((option) => (
 							<DropdownMenuItem

@@ -29,6 +29,7 @@ import {
 	handleOf,
 	routeTo,
 	replyTo,
+	routesThroughClef,
 	isCrewKey,
 	roomKeys,
 	roomNames,
@@ -236,7 +237,6 @@ import {
 	openThreadsText,
 	planPost,
 	replyCount,
-	routesThroughClef,
 	SEED_MESSAGES,
 	sharedSource,
 	threadMembers,
@@ -6531,7 +6531,13 @@ export class CrewRoom extends Agent<Env, RoomStateType> {
 		this.sql`delete from agent_wake where at < ${hourAgo}`
 		const { count } = this.sql<CountRow>`
 			select count(*) as count from agent_wake`[0]
-		if (count >= AGENT_WAKES_PER_HOUR) return false
+		// The scripted model's dev server (e2e/) runs every test in one room
+		// within the hour, and would run out.
+		const limit =
+			this.env.CREW_FAUX_MODEL === 'on'
+				? AGENT_WAKES_PER_HOUR * 10
+				: AGENT_WAKES_PER_HOUR
+		if (count >= limit) return false
 		this.sql`insert into agent_wake (at) values (${now()})`
 		return true
 	}

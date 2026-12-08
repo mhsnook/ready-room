@@ -10,7 +10,7 @@ import {
 	type CrewKey,
 	type MessagePlaceType,
 } from '../../../shared/crew'
-import { useLiveReply } from '@/lib/crew'
+import { useLiveReplies, useLiveReply } from '@/lib/crew'
 import { AgentAvatar, CrewText } from './crew-parts'
 
 // The agent's reply as it streams, under the timeline. The saved message
@@ -50,6 +50,9 @@ export function StreamingReply({
 	)
 }
 
-// A live reply's length, for the scroller to follow it.
-export const useStreamingLength = (agent: CrewKey, place: MessagePlaceType) =>
-	useLiveReply(agent, place)?.text.length ?? 0
+// The live replies' length, for the scroller to follow them.
+export const useStreamingLength = (
+	agents: ReadonlyArray<CrewKey>,
+	place: MessagePlaceType
+) =>
+	useLiveReplies(agents, place).reduce((sum, live) => sum + live.text.length, 0)

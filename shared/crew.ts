@@ -329,6 +329,18 @@ const listFormat = new Intl.ListFormat('en', { type: 'conjunction' })
 export const crewNames = (agents: ReadonlyArray<CrewKey>) =>
 	listFormat.format(agents.map(displayName))
 
+// The started agent that wrote last in `messages`, oldest first, whom
+// CLEF's "reply" wakes. The room reads the same from its tables
+// (lastSpeaker in worker/crew/room.ts).
+export function lastSpeakerIn(
+	messages: ReadonlyArray<Pick<CrewMessageType, 'author' | 'receipt'>>
+): CrewKey | null {
+	const last = messages.findLast(
+		(message) => !message.receipt && isCrewKey(message.author)
+	)?.author
+	return last && isCrewKey(last) && crew[last].active ? last : null
+}
+
 // The two fixed rules, checked before CLEF's model: a trailing "..." stacks,
 // and an @mention of someone in `among` routes. Null when neither applies,
 // and for an @everyone, whose agents the caller picks.
@@ -1146,6 +1158,14 @@ export type ThreadType = z.infer<typeof ThreadSchema>
 
 export const isFavour = (thread: Pick<ThreadType, 'kind'>) =>
 	thread.kind === 'favour'
+
+// The admin's messages in a shared room's threads go where CLEF sends them,
+// as in the room, and whoever they wake joins. The meeting and a favour are
+// with one agent, as is every thread in an agent's own room.
+export const routesThroughClef = (thread: Pick<ThreadType, 'place' | 'kind'>) =>
+	isSharedPlace(thread.place) &&
+	thread.kind !== 'meeting' &&
+	thread.kind !== 'favour'
 
 // Every thread the app shows, in every room: the open ones, those closed in
 // the last two weeks, and any closed one that still holds a waiting card,

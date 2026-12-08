@@ -58,6 +58,7 @@ const thread = (
 	root,
 	place: 'room:product-1',
 	agent: 'product-1',
+	members: ['product-1'],
 	kind: 'compose',
 	project: 'sunlo',
 	source: null,
@@ -138,7 +139,7 @@ describe('threadRows', () => {
 
 	it('gives a favour to the agent who asked, with the helper beside it, and counts what is new in it', () => {
 		expect(rows[1]).toMatchObject({
-			owner: 'product-1',
+			faces: ['product-1'],
 			helper: 'command-2',
 			unread: 1,
 			project: null,
@@ -162,6 +163,8 @@ describe('a thread in a shared room', () => {
 		threads: [
 			thread(asked, {
 				place: 'ready',
+				agent: null,
+				members: ['product-1', 'command-1'],
 				kind: 'message',
 				at: '2026-12-02T09:00:00.000Z',
 			}),
@@ -170,7 +173,10 @@ describe('a thread in a shared room', () => {
 
 	it('lives in that room, and counts there', () => {
 		const rows = threadRows(data, ME)
-		expect(rows[0]).toMatchObject({ place: 'ready', owner: 'product-1' })
+		expect(rows[0]).toMatchObject({
+			place: 'ready',
+			faces: ['product-1', 'command-1'],
+		})
 		expect(threadsIn('ready', data, ME).map((row) => row.root.id)).toEqual([
 			'asked',
 		])

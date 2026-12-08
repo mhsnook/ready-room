@@ -62,12 +62,6 @@ export function insertThread(
 	if (row.agent) addMember(sql, row.root, row.agent, row.at)
 }
 
-// The admin's messages in a shared room's threads go where CLEF sends them,
-// as in the room, and whoever they wake joins. The meeting and a favour are
-// with one agent, as is every thread in an agent's own room.
-export const routesThroughClef = (row: Pick<ThreadRow, 'place' | 'kind'>) =>
-	isSharedPlace(row.place) && row.kind !== 'meeting' && row.kind !== 'favour'
-
 // True when the agent was not in the thread before.
 export const addMember = (sql: Sql, root: string, agent: CrewKey, at: string) =>
 	sql`

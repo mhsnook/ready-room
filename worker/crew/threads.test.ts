@@ -1,7 +1,7 @@
 import { readFileSync } from 'node:fs'
 import { DatabaseSync } from 'node:sqlite'
 import { describe, expect, it } from 'vitest'
-import type { CrewMessageType } from '../../shared/crew'
+import { routesThroughClef, type CrewMessageType } from '../../shared/crew'
 import type { Sql } from './paintings'
 import {
 	addMember,
@@ -11,7 +11,6 @@ import {
 	openThreadsText,
 	planPost,
 	replyCount,
-	routesThroughClef,
 	THREAD_REPLIES,
 	threadMembers,
 	threadRow,

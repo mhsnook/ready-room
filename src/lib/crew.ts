@@ -4,6 +4,7 @@ import { z } from 'zod'
 import {
 	queryOptions,
 	useMutation,
+	useQueries,
 	useQuery,
 	useQueryClient,
 	type QueryClient,
@@ -107,6 +108,21 @@ export const useLiveReply = (agent: CrewKey, place: MessagePlaceType) =>
 		queryFn: () => null,
 		staleTime: Infinity,
 	}).data ?? null
+
+// Each of `agents`' reply in progress in `place`, for those that have one.
+export const useLiveReplies = (
+	agents: ReadonlyArray<CrewKey>,
+	place: MessagePlaceType
+) =>
+	useQueries({
+		queries: agents.map((agent) => ({
+			queryKey: liveReplyKey(agent, place),
+			queryFn: (): LiveReply => null,
+			staleTime: Infinity,
+		})),
+		combine: (results) =>
+			results.flatMap((result) => (result.data ? [result.data] : [])),
+	})
 
 // The steps of each agent's last few runs. The live socket keeps them
 // current.
@@ -991,17 +1007,18 @@ export function useThreadSeen(root: string, replies: number) {
 	}, [queryClient, root, replies])
 }
 
-// The admin starts a thread in an agent's room. The new thread comes back,
-// for the app to open it.
+// The admin starts a thread in any room. The new thread comes back, for the
+// app to open it.
 export function useStartThread() {
 	const queryClient = useQueryClient()
 	return useMutation({
 		mutationFn: (input: {
 			place: PlaceType
-			agent: CrewKey
 			start: ThreadStartType
 			body: string
 			images: Array<DraftImage>
+			// The admin's pick from CLEF's chip, in a shared room.
+			routing?: RoutingType | null
 		}) =>
 			sendWithImages(queryClient, input.images, async (images) =>
 				ThreadSchema.parse(
@@ -1023,12 +1040,21 @@ export function useStartThread() {
 export function usePostInThread(root: string, myAuthor: string) {
 	const queryClient = useQueryClient()
 	return useMutation({
-		mutationFn: (input: { body: string; images: Array<DraftImage> }) =>
+		mutationFn: (input: {
+			body: string
+			images: Array<DraftImage>
+			// The admin's pick from CLEF's chip, in a shared room's thread.
+			routing?: RoutingType | null
+		}) =>
 			sendWithImages(queryClient, input.images, async (images) =>
 				CrewMessageSchema.parse(
 					await adminFetch(`crew/threads/${root}/messages`, {
 						method: 'POST',
-						json: { body: input.body, images },
+						json: {
+							body: input.body,
+							images,
+							routing: input.routing ?? null,
+						},
 					})
 				)
 			),

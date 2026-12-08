@@ -4,6 +4,7 @@ import { Hash } from 'lucide-react'
 import { MessageScroller } from '@/components/ui/message-scroller'
 import {
 	adminAuthor,
+	lastSpeakerIn,
 	READY_ROOM,
 	crewKeys,
 	type ProjectType,
@@ -17,7 +18,7 @@ import { DetailsPanel } from './details-panel'
 import { RoomCompose } from './room-compose'
 import { RoomTimeline } from './room-timeline'
 import { TabbedRoom, useRoomThreads } from './tabbed-room'
-import { TakeToThreadMenu } from './dm-thread'
+import { StartThreadButton } from './dm-thread'
 
 // A room the whole crew reads: the Ready Room, or one project's room, with
 // the admin's threads in it as tabs.
@@ -50,7 +51,7 @@ export function SharedRoom({
 	const liveSteps = runs.live.reduce((sum, run) => sum + run.steps.length, 0)
 	const myAuthor = adminAuthor(uid)
 	const { rows, messageExtra } = useRoomThreads(place, myAuthor, (message) => (
-		<TakeToThreadMenu place={place} message={message} />
+		<StartThreadButton place={place} message={message} />
 	))
 
 	return (
@@ -100,7 +101,12 @@ export function SharedRoom({
 				<WorkingMarker agents={working} />
 				<LiveRuns runs={runs.live} />
 			</MessageScroller>
-			<RoomCompose place={place} myAuthor={myAuthor} focusWhen={!selected} />
+			<RoomCompose
+				place={place}
+				myAuthor={myAuthor}
+				lastSpeaker={lastSpeakerIn(room.messages)}
+				focusWhen={!selected}
+			/>
 		</TabbedRoom>
 	)
 }
