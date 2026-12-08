@@ -185,6 +185,8 @@ export function threadText(input: {
 	// The agent whose run it is, and everyone in the thread with it.
 	agent: CrewKey
 	members: ReadonlyArray<CrewKey>
+	// The other agents the admin's message this turn went to.
+	alsoTo: ReadonlyArray<CrewKey>
 	root: CrewMessageType
 	// The room the thread lives in, in words: "your own room", or a shared
 	// room's name.
@@ -203,6 +205,11 @@ export function threadText(input: {
 			? '## This thread since your last run'
 			: '## This thread, latest messages',
 		timelineText(input.unread.messages) || '(nothing new)',
+		...(input.alsoTo.length
+			? [
+					`The admin's message this turn went to ${crewNames(input.alsoTo)} too, each in a conversation of their own, and none of you sees the others' answers before posting: answer only your part.`,
+				]
+			: []),
 	].join('\n\n')
 	if (thread.kind === 'favour') {
 		const asker = isCrewKey(thread.started_by)

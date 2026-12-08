@@ -2319,7 +2319,7 @@ export class CrewRoom extends Agent<Env, RoomStateType> {
 	> {
 		const row = threadRow(this.sql.bind(this), input.root)
 		const routed =
-			row && routesThroughClef(row)
+			row && !row.closed_at && routesThroughClef(row)
 				? await this.routeAdmin(input, threadPlace(row.root))
 				: null
 		const posted = this.postInThread({
@@ -2499,6 +2499,14 @@ export class CrewRoom extends Agent<Env, RoomStateType> {
 				return { ok: false, status: 400, error: 'Write the first message' }
 			}
 			routed = owner ? null : await this.routeAdmin(input, null)
+			// A thread's first message has nothing in the thread to stack with,
+			// and every agent that joins reads it there.
+			if (routed?.routing.kind === 'stack') {
+				routed = {
+					...routed,
+					routing: { kind: 'room', agents: [], by: routed.routing.by },
+				}
+			}
 			root = this.insert({
 				author,
 				authorName: input.name,
@@ -2720,10 +2728,17 @@ export class CrewRoom extends Agent<Env, RoomStateType> {
 		// A first run that fails leaves its cursor unset, and the seed for
 		// the next.
 		const seed = unread.since ? null : this.seedOf(row, rootMessage, source)
+		const turn = turnMessage ? this.messageById(turnMessage) : null
 		return threadText({
 			thread: row,
 			agent,
 			members: threadMembers(sql, root),
+			alsoTo: [
+				...new Set([
+					...(turn?.routing?.agents ?? []),
+					...(turn?.corrected?.agents ?? []),
+				]),
+			].filter((key) => key !== agent),
 			root: rootMessage,
 			room: isSharedPlace(row.place)
 				? this.sharedRoomName(row.place).replace(/^The /, 'the ')
@@ -3284,16 +3299,12 @@ export class CrewRoom extends Agent<Env, RoomStateType> {
 					.filter((one) => one.place === shared)
 					.map((one) => ({
 						name: one.name,
-						timeline: this.withoutThreadStarts(
-							agent,
-							this.unread(agent, one.place)
-						),
+						timeline: this.withoutThreadStarts(this.unread(agent, one.place)),
 					})),
 				own:
 					shared || inThread
 						? null
 						: this.withoutThreadStarts(
-								agent,
 								withoutMessage(
 									this.unread(agent, place),
 									userTurn ? messageId : null
@@ -3312,17 +3323,12 @@ export class CrewRoom extends Agent<Env, RoomStateType> {
 	}
 
 	// A thread's first message, when the admin wrote it to open the thread,
-	// belongs to the thread's conversation, not to `memory`.
-	private withoutThreadStarts(
-		agent: CrewKey,
-		timeline: UnreadTimeline
-	): UnreadTimeline {
+	// belongs to the thread's conversations, not to the room's.
+	private withoutThreadStarts(timeline: UnreadTimeline): UnreadTimeline {
 		const starts = new Set(
 			this.sql<{ root: string }>`
 				select root from thread
-				where agent = ${agent} and kind not in ('message', 'favour')`.map(
-				(row) => row.root
-			)
+				where kind not in ('message', 'favour')`.map((row) => row.root)
 		)
 		return {
 			...timeline,
@@ -3568,7 +3574,7 @@ export class CrewRoom extends Agent<Env, RoomStateType> {
 	// the agent was writing it.
 	private saveDmReply(turn: DmTurn, text: string) {
 		const at = placeForRun(turn.agent, turn.run)
-		return this.insert({
+		const message = this.insert({
 			author: turn.agent,
 			authorName: displayName(turn.agent),
 			body: text,
@@ -3577,7 +3583,28 @@ export class CrewRoom extends Agent<Env, RoomStateType> {
 			place: at.place,
 			parent: at.parent,
 			run: turn.run,
-		}).id
+		})
+		// As with post_to_room in postInThread: an @mention brings an agent in.
+		const root = threadOfRun(turn.run)
+		const row = root ? threadRow(this.sql.bind(this), root) : null
+		if (row && routesThroughClef(row)) {
+			const wakes = this.wakeMembers(
+				row,
+				this.mentionedToWake(turn.agent, text),
+				message.id,
+				text,
+				false
+			)
+			if (wakes.length) {
+				this.ctx.waitUntil(this.sendWakes(wakes, displayName(turn.agent)))
+			}
+		}
+		return message.id
+	}
+
+	private async sendWakes(wakes: Array<Wake>, from: string) {
+		const { wake } = await import('../../.flue/crew')
+		await wake(wakes, from)
 	}
 
 	private pushDmLive() {
@@ -6499,7 +6526,7 @@ export class CrewRoom extends Agent<Env, RoomStateType> {
 		this.sql`delete from agent_wake where at < ${hourAgo}`
 		const { count } = this.sql<CountRow>`
 			select count(*) as count from agent_wake`[0]
-		const limit = Number(this.env.AGENT_WAKES_PER_HOUR ?? AGENT_WAKES_PER_HOUR)
+		const limit = Number(this.env.AGENT_WAKES_PER_HOUR) || AGENT_WAKES_PER_HOUR
 		if (count >= limit) return false
 		this.sql`insert into agent_wake (at) values (${now()})`
 		return true
