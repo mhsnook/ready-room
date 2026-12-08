@@ -26,9 +26,9 @@ export const roomKeys = crewKeys
 export type RoomKey = CrewKey
 
 export const roomNames: Record<RoomKey, string> = {
-	'command-1': 'Janeway, Command',
+	'command-1': 'Janeway, Attention',
 	'command-2': 'Data, Data',
-	'product-1': 'Miles, Product',
+	'product-1': 'Miles, PM',
 	'product-2': 'Keiko, Design',
 	'library-1': 'Hoshi, Content',
 	'learnership-1': 'Guinan, Growth',
@@ -57,10 +57,13 @@ export const crew: Record<CrewKey, CrewMember> = {
 		rank: 'Capt',
 		title: 'Coach',
 		looksAfter: [
-			"The admin's wishes, priorities and judgement, in the charter they keep together",
-			'Where agents overlap or disagree',
-			'What to bring to the admin, and what to decide or hold for them',
+			'What to prioritise this sprint, milestone or quarter, and why, given the admin’s time and attention',
+			'The Roadmap across every product: which milestones come in which month',
+			'Advice on planning: what a sprint or milestone is for, and which epic wins when they compete',
+			'The horizon: the quarter, the year, and the overall strength of the company',
+			'Where the admin’s attention goes, and whether it matches what matters most',
 			'The weekly brief and the weekly meeting',
+			'The charter: what the admin has learned about how they decide',
 		],
 		schedule: 'writes the weekly brief on Sunday at 04:00',
 		active: true,
@@ -69,11 +72,11 @@ export const crew: Record<CrewKey, CrewMember> = {
 		key: 'command-2',
 		name: 'Data',
 		rank: null,
-		title: 'Science officer',
+		title: 'Data',
 		looksAfter: [
-			'Questions that need numbers, careful analysis or several thinking steps',
-			'Charts and explorers built from the database',
-			'Checking the first officer’s instincts against the evidence',
+			'Numbers from a project’s database: signups, retention, who comes back',
+			'Charts, tables and explorers built from the data',
+			'Questions that need careful analysis or several thinking steps',
 		],
 		schedule: null,
 		active: true,
@@ -82,12 +85,14 @@ export const crew: Record<CrewKey, CrewMember> = {
 		key: 'product-1',
 		name: 'Miles',
 		rank: null,
-		title: 'Product manager',
+		title: 'PM',
 		looksAfter: [
-			'The product plan for the next six weeks',
-			'Retention, and how new people get started',
-			"Turning the other agents' findings into work for you",
-			"Pushing back on work that doesn't fit the plan",
+			'What the work is for each product: its plan of epics, grouped and ordered, serial or in parallel',
+			'What is tracked and where: issues, epics and milestones on GitHub, and work with no epic yet',
+			'What is done, half done or nearly done, and what is left on an epic',
+			'What depends on what, and what a path needs first',
+			'Drafting, filing and editing tickets, ready to build in a Claude Code session',
+			'Checking a merged pull request on production',
 		],
 		schedule: 'runs daily at 07:00 UTC',
 		active: true,
@@ -759,15 +764,16 @@ const joinAnd = (items: Array<string>) =>
 // Something an agent brings the admin, with the buttons they answer with.
 // - question: a question in a shared room; change: a proposed change to
 //   the agent's plan
-// - In any subject's room: decide (on hold until the admin answers), confirm
-//   (acted in their stead; was that right?), know (nothing to answer) and
-//   escalate (needs more than the crew has), and charter (a proposed entry
-//   for the room's charter, `ref`), standard (a proposed fleet standard,
-//   `ref`), and handbook (a suggested change to a handbook document, `ref`)
+// - In any subject's room: decide (on hold until the admin answers), know
+//   (nothing to answer) and escalate (needs more than the crew has), and
+//   charter (a proposed entry for the room's charter, `ref`), standard (a
+//   proposed fleet standard, `ref`), and handbook (a suggested change to a
+//   handbook document, `ref`). No tool brings a confirm card (acted in the
+//   admin's stead) any more; older ones still load.
 // - brief (the weekly brief, in the Ready Room, and its part for each
-//   project in that project's room; older ones in the first officer's room)
-//   and report (command-2's pre-meeting report, in each project's room; older
-//   ones in the first officer's room)
+//   project in that project's room; older ones in command-1's room) and
+//   report (command-2's pre-meeting report, in each project's room; older
+//   ones in command-1's room)
 // - github: a draft for GitHub (`draft`), which "File it" publishes
 // - sketches: product-2's mockups (`sketches`). As options, one action for
 //   each, which picks it. As a flow, the screens in order, and one action
@@ -983,12 +989,12 @@ export type CommonKnowledgeType = z.infer<typeof CommonKnowledgeSchema>
 // The longest text the voice model reads in one request.
 export const MAX_SPEECH_CHARS = 2000
 
-// The Situation Report is the first officer's document on where each project and each
-// room stand now. command-1 and the admin write it, and every agent reads the
+// The Situation Report is the coach's document on where each project and
+// each agent's work stand now. command-1 and the admin write it, and every agent reads the
 // whole of it at the top of every run, so it has a cap of its own.
 export const SITREP = 'Situation Report'
 export const SITREP_MAX = 4000
-// The first officer's documents from the weekly meeting: the plan every run
+// The coach's documents from the weekly meeting: the plan every run
 // reads, under a cap of its own, and the week-by-week log.
 export const WEEKLY_PLAN = 'Weekly plan'
 export const WEEKLY_PLAN_MAX = 2000
@@ -1164,7 +1170,7 @@ export type AgentRoomType = z.infer<typeof AgentRoomSchema>
 export const CommandSchema = z.object({
 	// Set while this week's meeting is under way.
 	meetingStartedAt: z.string().nullable(),
-	// The meeting's thread in the first officer's room, while it is under way
+	// The meeting's thread in the coach's room, while it is under way
 	// there.
 	meetingThread: z.string().nullable(),
 	// How many milestones, and how many epics, may be open at once.
@@ -1173,7 +1179,7 @@ export const CommandSchema = z.object({
 })
 export type CommandType = z.infer<typeof CommandSchema>
 
-// An officer's persona: the admin's own text once they have written one,
+// An agent's persona: the admin's own text once they have written one,
 // otherwise the one in code. `original` is the code's, for restoring.
 export const CharacterSchema = z.object({
 	text: z.string(),

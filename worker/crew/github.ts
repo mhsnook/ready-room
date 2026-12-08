@@ -493,16 +493,12 @@ export function filingReport(input: {
 			? result.url
 			: `${input.repo}#${result.number}, ${result.url}`
 	const opening = `${by} filed your ${filed.type} draft "${draftTitle(drafted)}" (${where})`
-	const roadmap =
-		filed.type === 'comment' ? '' : ' Put its number in the Roadmap.'
 	const noted = note ? `Their note to you, in your room: ${note}` : null
 	if (JSON.stringify(drafted) === JSON.stringify(filed)) {
-		return [`${opening} as you wrote it.${roadmap}`, noted]
-			.filter(Boolean)
-			.join('\n\n')
+		return [`${opening} as you wrote it.`, noted].filter(Boolean).join('\n\n')
 	}
 	return [
-		`${opening}, after changing it.${roadmap}`,
+		`${opening}, after changing it.`,
 		noted,
 		`Your draft:\n${JSON.stringify(drafted, null, 2)}`,
 		`What ${by} filed:\n${JSON.stringify(filed, null, 2)}`,

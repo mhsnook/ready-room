@@ -63,7 +63,7 @@ async function resolveUrl(target: string, projectKey: string | undefined) {
 	return new URL(target, project.url).href
 }
 
-// The design officer's tools: looking at the app, and drawing mockups the
+// The designer's tools: looking at the app, and drawing mockups the
 // admin can take away.
 export function designTools(agent: CrewKey, run: RunKey) {
 	const lookAtScreen = defineTool({

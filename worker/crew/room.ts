@@ -1169,7 +1169,7 @@ export class CrewRoom extends Agent<Env, RoomStateType> {
 			);
 			create index if not exists thread_place on thread (place);
 			create index if not exists thread_agent on thread (agent);
-			-- Each weekly meeting the admin holds with the first officer
+			-- Each weekly meeting the admin holds with the coach
 			-- (worker/crew/weekly-plan.ts): in a thread in its room (thread, the
 			-- root), or in the room itself (null). brief_at is the brief it
 			-- follows; briefed_at is when a briefing first carried its section.
@@ -2769,7 +2769,7 @@ export class CrewRoom extends Agent<Env, RoomStateType> {
 		)
 	}
 
-	// The first officer's start_meeting. In a thread in its room, that thread
+	// The coach's start_meeting. In a thread in its room, that thread
 	// becomes the meeting, and the answer is what the room counted. In its
 	// room itself, the room opens the meeting in a new thread and wakes it
 	// there, so the meeting always has a thread the admin can come back to.
@@ -3080,9 +3080,9 @@ export class CrewRoom extends Agent<Env, RoomStateType> {
 
 	// What an agent should wake up knowing: its workspace, the cards in its
 	// room, everything new in the Ready Room and in its room since its last
-	// finished run, and, for the first officer and the science officer, the weekly
-	// cycle. Called once for each message a run receives: messages that
-	// reach a busy agent join its run.
+	// finished run, and, for the coach, the weekly cycle. Called once for
+	// each message a run receives: messages that reach a busy agent join its
+	// run.
 	async agentContext(
 		agent: CrewKey,
 		delivered: string | null,
@@ -3141,7 +3141,7 @@ export class CrewRoom extends Agent<Env, RoomStateType> {
 						answered: this.answeredCards(here),
 					},
 			command:
-				agent === 'command-1' || agent === 'command-2'
+				agent === COACH
 					? {
 							weekly: this.weekly(),
 							meetingStartedAt: this.meetingStartedAt(),
@@ -4700,7 +4700,7 @@ export class CrewRoom extends Agent<Env, RoomStateType> {
 		return { ok: true, messageId }
 	}
 
-	// The admin starting the weekly meeting: a thread in the first officer's
+	// The admin starting the weekly meeting: a thread in the coach's
 	// room, whose first message wakes it there. The meeting counts as
 	// started until it closes it; starting again opens the same thread.
 	startMeeting(input: { uid: string; name: string }) {
@@ -4760,18 +4760,17 @@ export class CrewRoom extends Agent<Env, RoomStateType> {
 		this.workspaceEdited(agent, `set its status line: "${text}"`, run)
 	}
 
-	// The first officer's close_meeting, where it holds the meeting: the plan
-	// replaces the last, the log gains an entry, the Ready Room gets a line
-	// that links both, and each directive goes to its room's principal there.
+	// The coach's close_meeting, where it holds the meeting: the plan replaces
+	// the last, the log gains an entry, and the Ready Room gets a line that
+	// links both.
 	closeMeeting(input: {
 		agent: CrewKey
 		run: RunKey
 		plan: string
 		log: string | null
 		summary: string
-		directives: Array<{ to: CrewKey; text: string }>
 	}):
-		| { ok: true; plan: string; log: string | null; wakes: Array<Wake> }
+		| { ok: true; plan: string; log: string | null }
 		| { ok: false; error: string } {
 		const { agent, run } = input
 		if (agent !== COACH) {
@@ -4860,21 +4859,7 @@ export class CrewRoom extends Agent<Env, RoomStateType> {
 			place: READY_ROOM,
 			receipt: true,
 		})
-		const wakes = input.directives.flatMap(
-			(directive) =>
-				this.postFromAgent({
-					agent,
-					body: `@${handleOf(directive.to)} ${directive.text}`,
-					card: null,
-					place: READY_ROOM,
-				}).wake
-		)
-		return {
-			ok: true,
-			plan: documentHref(savedPlan.id),
-			log: logLink,
-			wakes,
-		}
+		return { ok: true, plan: documentHref(savedPlan.id), log: logLink }
 	}
 
 	projects(): Array<ProjectType> {

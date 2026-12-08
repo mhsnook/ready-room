@@ -1,12 +1,6 @@
 import { defineTool } from '@flue/runtime'
 import * as v from 'valibot'
-import {
-	crewKeys,
-	displayName,
-	WEEKLY_PLAN_MAX,
-	handleOf,
-	resolveHandle,
-} from '../../shared/crew'
+import { displayName, WEEKLY_PLAN_MAX } from '../../shared/crew'
 import type { RunKey } from '../../worker/crew/runs'
 import {
 	COACH,
@@ -16,8 +10,8 @@ import {
 import { roomFor, wake } from '../crew'
 import { assertBlocks, Text } from './posting'
 
-// The weekly cycle, which the first officer runs.
-export function firstOfficerTools(run: RunKey) {
+// The weekly cycle, which the coach runs.
+export function coachTools(run: RunKey) {
 	const writeBrief = defineTool({
 		name: 'write_brief',
 		description:
@@ -66,21 +60,11 @@ export function firstOfficerTools(run: RunKey) {
 
 	const closeMeeting = defineTool({
 		name: 'close_meeting',
-		description: `Close the weekly meeting once the admin agrees the plan. \`plan\` replaces the weekly plan, which every crew member reads at the top of every run: a Markdown list with an item for each day or pair of days, naming the project and the two or three items that matter (issues and pull requests as sunlo#12), an item for any break, then the advice, at most ${WEEKLY_PLAN_MAX} characters in all. \`log\` is this week's entry in the attention log: what shipped, what stayed open, signs of order or of thrash, and anything that fizzled. \`summary\` is one line for the Ready Room, which links the plan and this meeting. \`directives\` go to a crew member only where the plan gives them something specific: the priority in a sentence, and any suggested edits as a short list, each marked as a command or a suggestion.`,
+		description: `Close the weekly meeting once the admin agrees the plan. \`plan\` replaces the weekly plan, which every crew member reads at the top of every run: a Markdown list with an item for each day or pair of days, naming the project and the two or three items that matter (issues and pull requests as sunlo#12), an item for any break, then the advice, at most ${WEEKLY_PLAN_MAX} characters in all. \`log\` is this week's entry in the attention log: what shipped, what stayed open, signs of order or of thrash, and anything that fizzled. \`summary\` is one line for the Ready Room, which links the plan and this meeting.`,
 		input: v.object({
 			plan: v.pipe(Text, v.maxLength(WEEKLY_PLAN_MAX)),
 			log: v.optional(v.pipe(Text, v.maxLength(LOG_ENTRY_MAX))),
 			summary: v.pipe(Text, v.maxLength(MEETING_SUMMARY_MAX)),
-			directives: v.optional(
-				v.array(
-					v.object({
-						// A handle, such as "data", as the roster in the prompt gives it.
-						to: v.picklist(crewKeys.map(handleOf)),
-						text: v.pipe(Text, v.maxLength(2000)),
-					})
-				),
-				[]
-			),
 		}),
 		durable: true,
 		async run({ data, step }) {
@@ -93,27 +77,20 @@ export function firstOfficerTools(run: RunKey) {
 					plan: data.plan,
 					log: data.log ?? null,
 					summary: data.summary.replace(/\s+/g, ' '),
-					directives: data.directives.flatMap((directive) => {
-						const to = resolveHandle(directive.to)
-						return to ? [{ to, text: directive.text }] : []
-					}),
 				})
 			)
 			if (!closed.ok) return closed.error
-			await step.do('wake', () =>
-				wake(closed.wakes, displayName(COACH)).then(() => true)
-			)
-			return `The meeting is closed: [the weekly plan](${closed.plan})${closed.log ? ` and [the attention log](${closed.log})` : ''} are saved, and the Ready Room has a line that links them${closed.wakes.length ? ', with the directives' : ''}. Every crew member reads the plan from their next run. Tell the admin; they close the thread.`
+			return `The meeting is closed: [the weekly plan](${closed.plan})${closed.log ? ` and [the attention log](${closed.log})` : ''} are saved, and the Ready Room has a line that links them. Every crew member reads the plan from their next run. Tell the admin; they close the thread.`
 		},
 	})
 
 	return [writeBrief, startMeeting, closeMeeting]
 }
 
-// The science officer's playbook: the metrics the admin likes in each
-// domain, and how they like charts drawn. It keeps the playbook itself; the
-// admin can delete entries.
-export function scienceOfficerTools(run: RunKey) {
+// Data's playbook: the metrics the admin likes in each domain, and how they
+// like charts drawn. It keeps the playbook itself; the admin can delete
+// entries.
+export function playbookTools(run: RunKey) {
 	const notePlaybook = defineTool({
 		name: 'note_playbook',
 		description:

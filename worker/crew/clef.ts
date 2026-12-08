@@ -7,12 +7,6 @@ import {
 	type RoutingType,
 } from '../../shared/crew'
 
-// Who CLEF names when more than one agent could answer, or it cannot tell:
-// the first officer, who passes it on.
-const fallback: CrewKey = 'command-1'
-
-// Below this, Clef cannot tell who should answer, and the fallback does.
-const ROUTE_CONFIDENCE = 0.5
 // At or above this, a message to everyone wakes the agent.
 const WAKE_PROBABILITY = 0.5
 
@@ -95,9 +89,10 @@ const Choice = z.object({
 const ClefReply = z.object({ answers: z.record(z.string(), z.unknown()) })
 
 // Anything that is not a "route" or an "everyone" becomes "room", which
-// wakes nobody. A route wakes one agent: when Clef cannot tell which, the
-// message goes to the fallback, who passes it on. With `everyone`, the
-// message @mentioned everyone, and each agent Clef says it needs wakes.
+// wakes nobody. A route wakes the one agent Clef thinks most likely, however
+// unsure, since no agent passes messages on; the admin corrects it under the
+// message. With `everyone`, the message @mentioned everyone, and each agent
+// Clef says it needs wakes.
 export function readClefReply(
 	reply: unknown,
 	active: Array<CrewKey>,
@@ -122,14 +117,9 @@ export function readClefReply(
 	}
 	if (kind !== 'route') return room
 	const agent = Choice.safeParse(answers.agent).data
-	const named = active.find((key) => key === agent?.choice)
 	const chosen =
 		active.length === 1
 			? active[0]
-			: named && (agent?.confidence ?? 0) >= ROUTE_CONFIDENCE
-				? named
-				: active.includes(fallback)
-					? fallback
-					: null
+			: active.find((key) => key === agent?.choice)
 	return chosen ? { kind: 'route', agents: [chosen], by: 'model' } : room
 }
