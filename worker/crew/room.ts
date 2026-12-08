@@ -1659,11 +1659,22 @@ export class CrewRoom extends Agent<Env, RoomStateType> {
 					)
 				)
 		)
-		const threads = shownThreadRows(
-			this.sql.bind(this),
-			closedSince(),
-			keep
-		).flatMap((row) => {
+		const sql = this.sql.bind(this)
+		const shown = shownThreadRows(sql, closedSince(), keep)
+		// A favour asked in a thread shows under its note there, for as long
+		// as that thread is listed.
+		const askedIn = sql<{ root: string }>`
+			select thread.root from thread
+			join message on message.id = thread.root
+			where thread.kind = 'favour'
+				and message.parent in (select value from json_each(${JSON.stringify(shown.map((row) => row.root))}))`
+		const rows = askedIn.length
+			? shownThreadRows(sql, closedSince(), [
+					...keep,
+					...askedIn.map((row) => row.root),
+				])
+			: shown
+		const threads = rows.flatMap((row) => {
 			const thread = this.toThread(row, uid)
 			return thread ? [thread] : []
 		})
@@ -2050,6 +2061,17 @@ export class CrewRoom extends Agent<Env, RoomStateType> {
 				error: `${displayName(helper)} has not started yet, so nobody would answer.`,
 			}
 		}
+		// The note is where the asker is talking: in its room, or in the thread
+		// its run is in, which places the favour in that thread's room.
+		const at = placeForRun(asker, input.run)
+		const asking = at.parent ? threadRow(sql, at.parent) : null
+		if (asking?.closed_at) {
+			return {
+				ok: false,
+				error:
+					'The admin closed this thread, so nobody would hear the answer here.',
+			}
+		}
 		if (!this.takeAgentWake()) {
 			return {
 				ok: false,
@@ -2057,11 +2079,8 @@ export class CrewRoom extends Agent<Env, RoomStateType> {
 					'The crew has woken each other too often this hour. Ask in the Ready Room instead, or try later.',
 			}
 		}
-		// The note is where the asker is talking: in its room, or in the thread
-		// its run is in, which places the favour in that thread's room.
-		const at = placeForRun(asker, input.run)
 		const place = at.parent
-			? (threadRow(sql, at.parent)?.place ?? placeOf(roomOf(asker)))
+			? (asking?.place ?? placeOf(roomOf(asker)))
 			: (at.place as PlaceType)
 		const message = this.insert({
 			author: asker,
@@ -2722,10 +2741,11 @@ export class CrewRoom extends Agent<Env, RoomStateType> {
 		)
 	}
 
-	// The first officer's start_meeting. In a thread in its room, that thread
-	// becomes the meeting, and the answer is what the room counted. In its
-	// room itself, the room opens the meeting in a new thread and wakes it
-	// there, so the meeting always has a thread the admin can come back to.
+	// The first officer's start_meeting. In one of its threads with the
+	// admin, wherever it lives, that thread becomes the meeting, and the
+	// answer is what the room counted. Anywhere else, the room opens the
+	// meeting in a new thread in the Ready Room and wakes it there, so the
+	// meeting always has a thread the admin can come back to.
 	async beginMeeting(
 		agent: CrewKey,
 		run: RunKey
@@ -2766,9 +2786,12 @@ export class CrewRoom extends Agent<Env, RoomStateType> {
 		const at = now()
 		if (!inThread) {
 			const asked = this.sql<{ body: string }>`
-				select body from message
-				where place = ${placeForRun(agent, run).place} and author like 'admin:%'
-				order by at desc limit 1`[0]?.body
+				select message.body from run_message
+				join message on message.id = run_message.message_id
+				where run_message.agent = ${agent}
+					and run_message.conversation = ${run}
+					and message.author like 'admin:%'
+				order by message.at desc limit 1`[0]?.body
 			const root = this.insert({
 				author: agent,
 				authorName: displayName(agent),
@@ -4656,8 +4679,8 @@ export class CrewRoom extends Agent<Env, RoomStateType> {
 		return { ok: true, messageId }
 	}
 
-	// The admin starting the weekly meeting: a thread in the first officer's
-	// room, whose first message wakes it there. The meeting counts as
+	// The admin starting the weekly meeting: a thread with the first officer
+	// in the Ready Room, whose first message wakes it there. The meeting counts as
 	// started until it closes it; starting again opens the same thread.
 	startMeeting(input: { uid: string; name: string }) {
 		const { briefAt } = this.weekly()
@@ -4695,7 +4718,14 @@ export class CrewRoom extends Agent<Env, RoomStateType> {
 		this.push({ type: 'command' })
 		return {
 			thread,
-			wake: this.threadWake(COACH, root.id, root.id, MEETING_OPENING),
+			wake: this.threadWake(
+				COACH,
+				root.id,
+				root.id,
+				MEETING_OPENING,
+				true,
+				READY_ROOM
+			),
 		}
 	}
 

@@ -493,7 +493,9 @@ export function OpenThreadPane({
 				>
 					<Link
 						{...placeLink(row.place)}
-						search={withThread(row.helper ? null : row.root.id)}
+						search={withThread(
+							row.helper ? (row.root.parent ?? null) : row.root.id
+						)}
 					>
 						<span className="sr-only">{openInRoom}</span>
 						<ExternalLink />
