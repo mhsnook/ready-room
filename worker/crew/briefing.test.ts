@@ -336,9 +336,9 @@ describe('briefingText', () => {
 			weekly: { briefAt: null, meetingAt: null, timezone: 'Europe/Lisbon' },
 			meetingStartedAt: null,
 		}
-		const firstOfficer = briefingText(input('command-1', { command }))
-		expect(firstOfficer).toContain('## The charter of your own room')
-		expect(firstOfficer).toContain('## The weekly cycle')
+		const coach = briefingText(input('command-1', { command }))
+		expect(coach).toContain('## The charter of your own room')
+		expect(coach).toContain('## The weekly cycle')
 		const product = briefingText(input('product-1', {}))
 		expect(product).not.toContain('## The weekly cycle')
 	})

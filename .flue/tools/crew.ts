@@ -37,16 +37,12 @@ const Id = v.pipe(v.number(), v.integer())
 type Written = { message: CrewMessageType; wake: Array<Wake> }
 
 const defaultActions: Record<
-	'decide' | 'confirm' | 'know' | 'escalate',
+	'decide' | 'know' | 'escalate',
 	Array<ActionType>
 > = {
 	decide: [
 		{ id: 'yes', label: 'Yes' },
 		{ id: 'no', label: 'No' },
-	],
-	confirm: [
-		{ id: 'right', label: "That's right" },
-		{ id: 'undo', label: 'Undo it' },
 	],
 	know: [],
 	escalate: [
@@ -239,12 +235,12 @@ export function crewTools(
 		name: 'bring_to_admin',
 		description: `Bring the admin a card ${here}. Kinds:
 - decide: you need their call, and the matter is on hold until they answer. Give 2 or 3 short options, or leave them out for Yes and No.
-- confirm: you already acted in their stead, and ask whether that was right. Only for reversible actions that a kept charter entry or an earlier answer of theirs clearly covers.
 - know: worth knowing, nothing to answer. One or two sentences.
-- escalate: it needs more than the crew has, such as an engineer or a Claude Code session. Write the body as a brief that a person could act on cold.
+- escalate: it needs more than the crew has, such as the admin's own hands or a Claude Code session. Write the body as a brief that a person or a session could act on cold.
+Never act on the admin's behalf and then ask: when something needs their call, it is a decide card.
 Their answer comes back to you.`,
 		input: v.object({
-			kind: v.picklist(['decide', 'confirm', 'know', 'escalate']),
+			kind: v.picklist(['decide', 'know', 'escalate']),
 			title: v.pipe(Text, v.maxLength(140)),
 			body: v.pipe(Text, v.maxLength(4000)),
 			options: v.optional(Options),
@@ -500,7 +496,7 @@ Their answer comes back to you.`,
 	const passNote = defineTool({
 		name: 'pass_note',
 		description:
-			'Ask another officer for a small favour, such as one check or one number, with a note where you are talking: this room or this thread. Write their handle in `to`. They run as themselves and see only your note and the replies, not where you asked it or anything you have been told, so the note must stand alone: the situation in a few sentences, then the ask. Their reply reaches you as a <thread-reply>.',
+			'Ask another crew member for a small favour, such as one check or one number, with a note where you are talking: this room or this thread. Write their handle in `to`. They run as themselves and see only your note and the replies, not where you asked it or anything you have been told, so the note must stand alone: the situation in a few sentences, then the ask. Their reply reaches you as a <thread-reply>.',
 		input: v.object({
 			to: v.picklist(crewKeys.map(handleOf)),
 			body: v.pipe(Text, v.maxLength(2000)),

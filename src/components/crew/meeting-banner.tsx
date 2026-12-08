@@ -16,7 +16,7 @@ import { useOpenThread } from './dm-thread'
 
 // The weekly meeting's standing invitation. It shows from the moment the
 // weekly brief lands until the meeting closes, wherever the admin is but the
-// Ready Room and the first officer's room, which have the button itself.
+// Ready Room and the coach's room, which have the button itself.
 // The meeting happens in a thread in the Ready Room.
 export function MeetingBanner() {
 	const { data: room } = useQuery(roomQuery())
@@ -28,7 +28,7 @@ export function MeetingBanner() {
 	if (hasButton || !room?.weekly.briefAt || !meetingDue(room.weekly)) {
 		return null
 	}
-	const firstOfficer = displayName(COACH)
+	const coach = displayName(COACH)
 	return (
 		<aside
 			aria-label="Weekly meeting"
@@ -38,8 +38,8 @@ export function MeetingBanner() {
 			<CalendarClock className="size-4 shrink-0" />
 			<span className="me-auto">
 				{command?.meetingStartedAt
-					? `Your weekly meeting with ${firstOfficer} is under way.`
-					: `${firstOfficer}’s brief is ready (${dayLabel(room.weekly.briefAt)}), and your weekly meeting hasn’t happened yet.`}
+					? `Your weekly meeting with ${coach} is under way.`
+					: `${coach}’s brief is ready (${dayLabel(room.weekly.briefAt)}), and your weekly meeting hasn’t happened yet.`}
 			</span>
 			<StartMeeting />
 		</aside>
@@ -47,9 +47,9 @@ export function MeetingBanner() {
 }
 
 // While the weekly meeting is due: one tap starts it, as a thread in the
-// Ready Room, and opens it; while its thread is open, wherever the first
-// officer held it, it opens that thread again. A meeting under way with no
-// open thread, such as one held in a room itself, can still move to a new
+// Ready Room, and opens it; while its thread is open, wherever the coach
+// held it, it opens that thread again. A meeting under way with no open
+// thread, such as one held in a room itself, can still move to a new
 // thread.
 export function StartMeeting() {
 	const { data: room } = useQuery(roomQuery())

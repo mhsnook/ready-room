@@ -97,15 +97,23 @@ describe('readClefReply', () => {
 		).toEqual({ kind: 'route', agents: ['product-1'], by: 'model' })
 	})
 
-	it('sends a route Clef is unsure of to the first officer', () => {
+	it('routes to the agent Clef thinks most likely, however unsure', () => {
 		expect(
 			readClefReply(
 				{
 					answers: { kind: choice('route'), agent: choice('product-1', 0.3) },
 				},
 				two
-			).agents
-		).toEqual(['command-1'])
+			)
+		).toEqual({ kind: 'route', agents: ['product-1'], by: 'model' })
+	})
+
+	it('leaves a route with no agent named in the room', () => {
+		expect(readClefReply({ answers: { kind: choice('route') } }, two)).toEqual({
+			kind: 'room',
+			agents: [],
+			by: 'model',
+		})
 	})
 
 	it('routes to the only active agent without asking who', () => {
@@ -120,7 +128,7 @@ describe('readClefReply', () => {
 				{ answers: { kind: choice('route'), agent: choice('library-1') } },
 				two
 			).agents
-		).toEqual(['command-1'])
+		).toEqual([])
 	})
 
 	it('wakes each agent a message to everyone needs', () => {
@@ -188,6 +196,24 @@ describe('routeTo and everyoneTo', () => {
 })
 
 describe('clefRequest', () => {
+	// The epic layer is shared: Miles answers for the work and what depends
+	// on what, Janeway for what to prioritise against the admin's time.
+	it('tells Clef who answers for tracking and who for priorities', () => {
+		const { criteria } = clefRequest(
+			'clef',
+			'which epic first?',
+			['command-1', 'product-1'],
+			[]
+		).questions.agent as { criteria: Record<string, string> }
+		expect(criteria['product-1']).toContain('What depends on what')
+		expect(criteria['product-1']).toContain('half done')
+		expect(criteria['product-1']).toContain('its plan of epics')
+		expect(criteria['command-1']).toContain('What to prioritise')
+		expect(criteria['command-1']).toContain('time and attention')
+		expect(criteria['command-1']).toContain('The Roadmap')
+		expect(criteria['command-1']).not.toContain('depends')
+	})
+
 	it('asks the kind, the agent, and whether each agent is needed', () => {
 		const request = clefRequest(
 			'clef',
@@ -206,7 +232,7 @@ describe('clefRequest', () => {
 			type: 'choice',
 			criteria: {
 				'product-1': expect.stringContaining(
-					`${displayName('product-1')}, Product manager`
+					`${displayName('product-1')}, ${crew['product-1'].title}`
 				) as string,
 			},
 		})
