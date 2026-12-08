@@ -279,9 +279,10 @@ export const mentionsEveryone = (text: string) =>
 	)
 
 export const RoutingSchema = z.object({
-	// "route" and "everyone" both wake `agents`: "everyone" is a message to
-	// the whole crew, which wakes only the agents CLEF says it needs.
-	kind: z.enum(['stack', 'room', 'route', 'everyone']),
+	// "route", "reply" and "everyone" all wake `agents`: "reply" answers
+	// whoever wrote last where it is, and "everyone" is a message to the
+	// whole crew, which wakes only the agents CLEF says it needs.
+	kind: z.enum(['stack', 'room', 'route', 'reply', 'everyone']),
 	agents: z.array(z.enum(crewKeys)),
 	// Who decided: a fixed rule ("..." or an @mention), the CLEF model, or
 	// the admin, by changing the chip before sending.
@@ -299,7 +300,7 @@ export const activeCrew = activeAmong(crewKeys)
 // A routing that wakes the started agents among `agents`. When none of them
 // can wake, the message waits in the room.
 function wakeRouting(
-	kind: 'route' | 'everyone',
+	kind: 'route' | 'reply' | 'everyone',
 	agents: ReadonlyArray<CrewKey>,
 	by: RoutingType['by']
 ): RoutingType {
@@ -313,6 +314,9 @@ export const routeTo = (
 	agents: ReadonlyArray<CrewKey>,
 	by: RoutingType['by']
 ) => wakeRouting('route', agents, by)
+
+export const replyTo = (agent: CrewKey, by: RoutingType['by']) =>
+	wakeRouting('reply', [agent], by)
 
 export const everyoneTo = (
 	agents: ReadonlyArray<CrewKey>,
@@ -1116,7 +1120,13 @@ export const ThreadSchema = z.object({
 	root: CrewMessageSchema,
 	// The room it lives in.
 	place: PlaceSchema,
-	agent: z.enum(crewKeys),
+	// The agent it was started with, its first member. Null for a shared
+	// room's thread that began with nobody woken.
+	agent: z.enum(crewKeys).nullable(),
+	// Every agent in it, in the order they joined. In an agent's own room, at
+	// the meeting and in a favour, that is `agent` alone; in a shared room,
+	// every agent woken in it joins.
+	members: z.array(z.enum(crewKeys)),
 	kind: z.enum(['compose', 'message', 'project', 'meeting', 'favour']),
 	// The project it is about, a project's key.
 	project: z.string().nullable(),

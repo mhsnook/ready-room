@@ -4,14 +4,16 @@ import { describe, expect, it } from 'vitest'
 import type { CrewMessageType } from '../../shared/crew'
 import type { Sql } from './paintings'
 import {
+	addMember,
 	closeThreadRow,
 	insertThread,
 	openThreadRows,
 	openThreadsText,
 	planPost,
 	replyCount,
-	takeSeed,
+	routesThroughClef,
 	THREAD_REPLIES,
+	threadMembers,
 	threadRow,
 	shownThreadRows,
 	threadText,
@@ -30,8 +32,13 @@ function room() {
 		/create table if not exists message \([\s\S]*?\n\t\t\t\);/.exec(
 			source
 		)?.[0] ?? ''
+	const members =
+		/create table if not exists thread_member \([\s\S]*?\n\t\t\t\);/.exec(
+			source
+		)?.[0] ?? ''
 	const db = new DatabaseSync(':memory:')
 	db.exec(ddl)
+	db.exec(members)
 	db.exec(messages)
 	const sql: Sql = <T>(
 		strings: TemplateStringsArray,
@@ -44,7 +51,7 @@ const thread = (
 	root: string,
 	at: string,
 	extra: Partial<ThreadRow> = {}
-): Omit<ThreadRow, 'seeded' | 'closed_at' | 'closed_by'> => ({
+): Omit<ThreadRow, 'closed_at' | 'closed_by'> => ({
 	root,
 	place: 'room:product-2',
 	agent: 'product-2',
@@ -142,23 +149,52 @@ describe('the thread store', () => {
 		expect(threadRow(sql, 'a')?.closed_at).toBe('2026-12-02T10:00:00Z')
 	})
 
-	it('gives where the thread began to its first run only, and never to a favour', () => {
+	it('starts a thread with its agent as member, or with nobody, and adds each agent once', () => {
 		const sql = room()
 		insertThread(sql, thread('a', '2026-12-01T10:00:00Z'))
-		insertThread(sql, favour('f'))
-		expect(takeSeed(sql, 'a')).toBe(true)
-		expect(takeSeed(sql, 'a')).toBe(false)
-		expect(takeSeed(sql, 'f')).toBe(false)
+		insertThread(sql, thread('b', '2026-12-01T10:00:00Z', { agent: null }))
+		expect(threadMembers(sql, 'a')).toEqual(['product-2'])
+		expect(threadMembers(sql, 'b')).toEqual([])
+		expect(addMember(sql, 'b', 'command-1', '2026-12-01T11:00:00Z')).toBe(true)
+		expect(addMember(sql, 'b', 'product-1', '2026-12-01T12:00:00Z')).toBe(true)
+		expect(addMember(sql, 'b', 'command-1', '2026-12-01T13:00:00Z')).toBe(false)
+		expect(threadMembers(sql, 'b')).toEqual(['command-1', 'product-1'])
+	})
+
+	it('lists a thread in the open threads of every agent in it', () => {
+		const sql = room()
+		insertThread(
+			sql,
+			thread('a', '2026-12-01T10:00:00Z', { agent: null, place: 'ready' })
+		)
+		addMember(sql, 'a', 'command-1', '2026-12-01T11:00:00Z')
+		addMember(sql, 'a', 'product-2', '2026-12-01T12:00:00Z')
+		expect(roots(openThreadRows(sql, 'command-1'))).toEqual(['a'])
+		expect(roots(openThreadRows(sql, 'product-2'))).toEqual(['a'])
+		expect(roots(openThreadRows(sql, 'product-1'))).toEqual([])
+	})
+
+	it("routes the admin's messages through CLEF in a shared room's threads only", () => {
+		expect(routesThroughClef({ place: 'ready', kind: 'message' })).toBe(true)
+		expect(routesThroughClef({ place: 'project:sunlo', kind: 'compose' })).toBe(
+			true
+		)
+		expect(routesThroughClef({ place: 'ready', kind: 'meeting' })).toBe(false)
+		expect(routesThroughClef({ place: 'ready', kind: 'favour' })).toBe(false)
+		expect(
+			routesThroughClef({ place: 'room:product-2', kind: 'compose' })
+		).toBe(false)
 	})
 })
 
 const post = (
-	row: Parameters<typeof planPost>[0]['thread'],
+	row: Parameters<typeof planPost>[0]['thread'] & { agent: string },
 	author: string,
-	extra: { replies?: number; close?: boolean } = {}
+	extra: { replies?: number; close?: boolean; members?: Array<string> } = {}
 ) =>
 	planPost({
 		thread: row,
+		members: extra.members ?? [row.agent],
 		author,
 		replies: extra.replies ?? 0,
 		close: extra.close ?? false,
@@ -178,12 +214,15 @@ describe('planPost', () => {
 		closed_at: null,
 	} as const
 
-	it("lets the admin and the owner talk in the admin's thread, and wakes the owner for the admin", () => {
+	it("lets the admin and the members talk in the admin's thread, and wakes members for the admin", () => {
 		expect(post(admins, 'admin:u')).toEqual({
 			ok: true,
 			closing: false,
-			wakes: 'owner',
+			wakes: 'members',
 		})
+		expect(
+			post(admins, 'product-1', { members: ['product-2', 'product-1'] })
+		).toEqual({ ok: true, closing: false, wakes: null })
 		expect(post(admins, 'product-2')).toEqual({
 			ok: true,
 			closing: false,
@@ -250,14 +289,15 @@ describe('planPost', () => {
 describe("a thread's briefing", () => {
 	const row: ThreadRow = {
 		...thread('a', '2026-12-01T10:00:00Z'),
-		seeded: 0,
 		closed_at: null,
 		closed_by: null,
 	}
+	const alone = { agent: 'product-2', members: ['product-2'] } as const
 
 	it('says where the thread is, what it is about, and where it began', () => {
 		const text = threadText({
 			thread: row,
+			...alone,
 			root: message('a', 'Designs for the streak screen'),
 			room: 'your own room',
 			sourceRoom: 'the Sunlo room',
@@ -275,6 +315,7 @@ describe("a thread's briefing", () => {
 	it('leaves "Where you were" out after the first run', () => {
 		const text = threadText({
 			thread: { ...row, kind: 'compose', project: null },
+			...alone,
 			root: message('a', 'Plan the epic'),
 			room: 'the Ready Room',
 			sourceRoom: null,
@@ -287,9 +328,27 @@ describe("a thread's briefing", () => {
 		expect(text).toContain('Ada: And the second?')
 	})
 
+	it('names the other agents in a thread, and who opened it', () => {
+		const text = threadText({
+			thread: { ...row, place: 'ready', agent: null, started_by: 'command-1' },
+			agent: 'product-2',
+			members: ['command-1', 'product-2', 'product-1'],
+			root: message('a', 'Plan the epic'),
+			room: 'the Ready Room',
+			sourceRoom: null,
+			seed: null,
+			unread: { since: true, messages: [] },
+		})
+		expect(text).toContain('which Capt Janeway opened')
+		expect(text).toContain('Capt Janeway and Miles are in it too')
+		expect(text).not.toContain('Data and')
+	})
+
 	it('gives a favour the note and the replies, and nothing of where it was asked', () => {
 		const text = threadText({
-			thread: { ...favour('f'), seeded: 1, closed_at: null, closed_by: null },
+			thread: { ...favour('f'), closed_at: null, closed_by: null },
+			agent: 'product-1',
+			members: ['product-1'],
 			root: message(
 				'f',
 				'We ship Friday. How many users signed up this week?',

@@ -165,6 +165,57 @@ describe('readClefReply', () => {
 	})
 })
 
+describe("CLEF's reply", () => {
+	const two: Array<CrewKey> = ['command-1', 'product-1']
+	const reply = {
+		answers: { kind: choice('reply'), agent: choice('command-1') },
+	}
+
+	it('wakes whoever wrote last, whichever agent Clef would pick', () => {
+		expect(readClefReply(reply, two, false, 'product-1')).toEqual({
+			kind: 'reply',
+			agents: ['product-1'],
+			by: 'model',
+		})
+	})
+
+	it('leaves the message in the room when nobody wrote last', () => {
+		expect(readClefReply(reply, two)).toEqual({
+			kind: 'room',
+			agents: [],
+			by: 'model',
+		})
+	})
+
+	it('is a choice only when someone wrote last, and names them', () => {
+		const kinds = (lastSpeaker: CrewKey | null) =>
+			(
+				clefRequest('clef', 'and then?', two, [], false, lastSpeaker).questions
+					.kind as { criteria: Record<string, string> }
+			).criteria
+		expect(Object.keys(kinds(null))).toEqual(['route', 'everyone', 'room'])
+		expect(Object.keys(kinds('product-1'))).toEqual([
+			'reply',
+			'route',
+			'everyone',
+			'room',
+		])
+		expect(kinds('product-1').reply).toContain(displayName('product-1'))
+	})
+
+	it('learns from a reply without naming who was last', () => {
+		const request = clefRequest('clef', 'ok', two, [
+			{
+				text: 'sure, go on',
+				routing: { kind: 'reply', agents: ['command-1'] },
+			},
+		])
+		expect(request.state.admin_corrections).toEqual([
+			{ message: 'sure, go on', decision: 'reply' },
+		])
+	})
+})
+
 describe('routeTo and everyoneTo', () => {
 	it('wake the started agents once each, in roster order', () => {
 		const named = ['product-1', 'command-2', 'product-1'] as const

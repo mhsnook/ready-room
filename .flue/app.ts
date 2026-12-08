@@ -794,12 +794,15 @@ api.post(
 	json(
 		z.object({
 			place: PlaceSchema,
-			agent: z.enum(crewKeys),
+			// Only in an agent's own room. In a shared room, `routing` says
+			// who the first message is for, as in /crew/messages.
+			agent: z.enum(crewKeys).nullable().default(null),
 			start: ThreadStartSchema,
 			body: z.string().trim().max(8000).default(''),
 			images: z.array(z.number().int()).max(MAX_IMAGES_PER_MESSAGE).default([]),
+			routing: RoutingSchema.nullable().default(null),
 		}),
-		'Send { place, agent, start, body?, images? }'
+		'Send { place, agent?, start, body?, images?, routing? }'
 	),
 	async (c) => {
 		const admin = c.get('admin')
@@ -815,6 +818,7 @@ api.post(
 			start: input.start,
 			body: input.body,
 			images,
+			routing: input.routing,
 		})
 		if (!started.ok) return c.json({ error: started.error }, started.status)
 		await wake(started.wake, admin.name)
@@ -824,7 +828,16 @@ api.post(
 
 api.post(
 	'/crew/threads/:root/messages',
-	json(AdminMessage, 'Send { body, images? }, with text or images'),
+	json(
+		AdminMessage.and(
+			z.object({
+				// The admin's pick from the chip in a shared room's thread, or
+				// null for CLEF.
+				routing: RoutingSchema.nullable().default(null),
+			})
+		),
+		'Send { body, images?, routing? }, with text or images'
+	),
 	async (c) => {
 		const admin = c.get('admin')
 		const input = c.req.valid('json')
@@ -837,6 +850,7 @@ api.post(
 			root: c.req.param('root'),
 			body: input.body,
 			images,
+			routing: input.routing,
 		})
 		if (!posted.ok) return c.json({ error: posted.error }, posted.status)
 		await wake(posted.wake, admin.name)

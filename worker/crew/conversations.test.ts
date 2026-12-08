@@ -4,9 +4,11 @@ import { describe, expect, it } from 'vitest'
 import { columnsOf } from './github-log.fixture'
 import {
 	addConversationKeys,
+	addThreadMembers,
 	addTurnConversations,
 	foldThreads,
 	keyRunsByConversation,
+	keyTurnsByAgent,
 } from './conversations'
 import type { Sql } from './paintings'
 
@@ -350,3 +352,119 @@ const columnValues = (sql: Sql, table: string, column: string) => {
 	}) as TemplateStringsArray
 	return sql<{ value: string }>(strings).map((row) => row.value)
 }
+
+// A table from the room's own DDL, as the constructor creates it.
+const roomTable = (name: string) =>
+	new RegExp(
+		`create table if not exists ${name} \\([\\s\\S]*?\\n\\t\\t\\t\\);`
+	).exec(readFileSync('worker/crew/room.ts', 'utf8'))?.[0] ?? ''
+
+function sqlOf(db: DatabaseSync): Sql {
+	return <T>(
+		strings: TemplateStringsArray,
+		...values: Array<string | number | null>
+	) => db.prepare(strings.join('?')).all(...values) as Array<T>
+}
+
+describe('keyTurnsByAgent', () => {
+	function oldTurns() {
+		const db = new DatabaseSync(':memory:')
+		db.exec(`
+			create table dm_turn (
+				message_id text primary key, agent text not null, submission text,
+				at text not null, claimed integer not null default 0, reply_id text,
+				done integer not null default 0,
+				conversation text not null default 'memory'
+			)`)
+		const sql = sqlOf(db)
+		sql`
+			insert into dm_turn (message_id, agent, submission, at, claimed, reply_id, done, conversation)
+			values ('m-1', 'product-1', 's1', 'T1', 1, 'r-1', 1, 'thread:t')`
+		sql`
+			insert into dm_turn (message_id, agent, at)
+			values ('m-2', 'product-2', 'T2')`
+		return sql
+	}
+	const everyTurn = (sql: Sql) =>
+		sql`select * from dm_turn order by message_id, agent`
+
+	it('keeps every turn, keyed by message and agent', () => {
+		const sql = oldTurns()
+		const before = everyTurn(sql)
+		keyTurnsByAgent(sql)
+		expect(everyTurn(sql)).toEqual(before)
+		sql`
+			insert or ignore into dm_turn (message_id, agent, at, conversation)
+			values ('m-1', 'command-1', 'T3', 'thread:t')`
+		sql`
+			insert or ignore into dm_turn (message_id, agent, at, conversation)
+			values ('m-1', 'product-1', 'T4', 'thread:t')`
+		expect(
+			sql`select agent, at from dm_turn where message_id = 'm-1' order by agent`
+		).toEqual([
+			{ agent: 'command-1', at: 'T3' },
+			{ agent: 'product-1', at: 'T1' },
+		])
+	})
+
+	it("changes nothing when it runs again, or on the room's own table", () => {
+		const sql = oldTurns()
+		keyTurnsByAgent(sql)
+		const once = everyTurn(sql)
+		keyTurnsByAgent(sql)
+		expect(everyTurn(sql)).toEqual(once)
+
+		const fresh = new DatabaseSync(':memory:')
+		fresh.exec(roomTable('dm_turn'))
+		const freshSql = sqlOf(fresh)
+		freshSql`insert into dm_turn (message_id, agent, at) values ('m', 'product-1', 'T')`
+		keyTurnsByAgent(freshSql)
+		expect(freshSql`select message_id, agent from dm_turn`).toEqual([
+			{ message_id: 'm', agent: 'product-1' },
+		])
+	})
+})
+
+describe('addThreadMembers', () => {
+	it("lets a thread have no agent, and makes each thread's agent its member, once", () => {
+		const db = new DatabaseSync(':memory:')
+		db.exec(`
+			create table thread (
+				root text primary key, place text not null, agent text not null,
+				kind text not null, project text, source text,
+				started_by text not null, at text not null,
+				seeded integer not null default 0, closed_at text, closed_by text
+			)`)
+		db.exec(roomTable('thread_member'))
+		const sql = sqlOf(db)
+		sql`
+			insert into thread (root, place, agent, kind, started_by, at)
+			values ('a', 'ready', 'product-1', 'message', 'admin:u', 'T1')`
+		sql`
+			insert into thread (root, place, agent, kind, started_by, at)
+			values ('b', 'room:command-1', 'command-1', 'compose', 'admin:u', 'T2')`
+		const before = sql`select * from thread order by root`
+		addThreadMembers(sql)
+		addThreadMembers(sql)
+		expect(sql`select * from thread order by root`).toEqual(before)
+		expect(sql`select * from thread_member order by root`).toEqual([
+			{ root: 'a', agent: 'product-1', at: 'T1' },
+			{ root: 'b', agent: 'command-1', at: 'T2' },
+		])
+		sql`
+			insert into thread (root, place, kind, started_by, at)
+			values ('c', 'ready', 'message', 'admin:u', 'T3')`
+		expect(sql`select agent from thread where root = 'c'`).toEqual([
+			{ agent: null },
+		])
+	})
+
+	it("leaves the room's own table as it is", () => {
+		const db = new DatabaseSync(':memory:')
+		db.exec(roomTable('thread'))
+		db.exec(roomTable('thread_member'))
+		const sql = sqlOf(db)
+		addThreadMembers(sql)
+		expect(sql`select count(*) as n from thread_member`).toEqual([{ n: 0 }])
+	})
+})
