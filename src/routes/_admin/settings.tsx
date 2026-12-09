@@ -1,5 +1,5 @@
 import { createFileRoute, Link, Outlet } from '@tanstack/react-router'
-import { Download, FolderGit2 } from 'lucide-react'
+import { Download } from 'lucide-react'
 import { buttonVariants } from '@/components/ui/button'
 import { IconTip } from '@/components/ui/tooltip'
 import { cn } from '@/lib/utils'
@@ -32,18 +32,6 @@ function SettingsLayout() {
 			<div className="flex items-center gap-3">
 				<MobileSidebarButton />
 				<h1 className="me-auto text-2xl font-semibold">Settings</h1>
-				<IconTip
-					label="Add a project on the Projects page"
-					render={
-						<Link
-							to="/projects"
-							className={iconLink}
-							data-testid="settings-projects-link"
-						/>
-					}
-				>
-					<FolderGit2 />
-				</IconTip>
 				<IconTip
 					label="Download everything as YAML"
 					render={

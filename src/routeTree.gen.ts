@@ -27,6 +27,7 @@ import { Route as AdminRoomRoomRouteImport } from './routes/_admin/room.$room'
 import { Route as AdminProjectKeyRouteImport } from './routes/_admin/project.$key'
 import { Route as AdminSettingsProjectsIndexRouteImport } from './routes/_admin/settings.projects.index'
 import { Route as AdminSettingsAgentsIndexRouteImport } from './routes/_admin/settings.agents.index'
+import { Route as AdminSettingsProjectsNewRouteImport } from './routes/_admin/settings.projects.new'
 import { Route as AdminSettingsProjectsKeyRouteImport } from './routes/_admin/settings.projects.$key'
 import { Route as AdminSettingsAgentsAgentRouteImport } from './routes/_admin/settings.agents.$agent'
 
@@ -121,6 +122,12 @@ const AdminSettingsAgentsIndexRoute =
     path: '/',
     getParentRoute: () => AdminSettingsAgentsRoute,
   } as any)
+const AdminSettingsProjectsNewRoute =
+  AdminSettingsProjectsNewRouteImport.update({
+    id: '/new',
+    path: '/new',
+    getParentRoute: () => AdminSettingsProjectsRoute,
+  } as any)
 const AdminSettingsProjectsKeyRoute =
   AdminSettingsProjectsKeyRouteImport.update({
     id: '/$key',
@@ -152,6 +159,7 @@ export interface FileRoutesByFullPath {
   '/settings/': typeof AdminSettingsIndexRoute
   '/settings/agents/$agent': typeof AdminSettingsAgentsAgentRoute
   '/settings/projects/$key': typeof AdminSettingsProjectsKeyRoute
+  '/settings/projects/new': typeof AdminSettingsProjectsNewRoute
   '/settings/agents/': typeof AdminSettingsAgentsIndexRoute
   '/settings/projects/': typeof AdminSettingsProjectsIndexRoute
 }
@@ -170,6 +178,7 @@ export interface FileRoutesByTo {
   '/settings': typeof AdminSettingsIndexRoute
   '/settings/agents/$agent': typeof AdminSettingsAgentsAgentRoute
   '/settings/projects/$key': typeof AdminSettingsProjectsKeyRoute
+  '/settings/projects/new': typeof AdminSettingsProjectsNewRoute
   '/settings/agents': typeof AdminSettingsAgentsIndexRoute
   '/settings/projects': typeof AdminSettingsProjectsIndexRoute
 }
@@ -193,6 +202,7 @@ export interface FileRoutesById {
   '/_admin/settings/': typeof AdminSettingsIndexRoute
   '/_admin/settings/agents/$agent': typeof AdminSettingsAgentsAgentRoute
   '/_admin/settings/projects/$key': typeof AdminSettingsProjectsKeyRoute
+  '/_admin/settings/projects/new': typeof AdminSettingsProjectsNewRoute
   '/_admin/settings/agents/': typeof AdminSettingsAgentsIndexRoute
   '/_admin/settings/projects/': typeof AdminSettingsProjectsIndexRoute
 }
@@ -216,6 +226,7 @@ export interface FileRouteTypes {
     | '/settings/'
     | '/settings/agents/$agent'
     | '/settings/projects/$key'
+    | '/settings/projects/new'
     | '/settings/agents/'
     | '/settings/projects/'
   fileRoutesByTo: FileRoutesByTo
@@ -234,6 +245,7 @@ export interface FileRouteTypes {
     | '/settings'
     | '/settings/agents/$agent'
     | '/settings/projects/$key'
+    | '/settings/projects/new'
     | '/settings/agents'
     | '/settings/projects'
   id:
@@ -256,6 +268,7 @@ export interface FileRouteTypes {
     | '/_admin/settings/'
     | '/_admin/settings/agents/$agent'
     | '/_admin/settings/projects/$key'
+    | '/_admin/settings/projects/new'
     | '/_admin/settings/agents/'
     | '/_admin/settings/projects/'
   fileRoutesById: FileRoutesById
@@ -392,6 +405,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof AdminSettingsAgentsIndexRouteImport
       parentRoute: typeof AdminSettingsAgentsRoute
     }
+    '/_admin/settings/projects/new': {
+      id: '/_admin/settings/projects/new'
+      path: '/new'
+      fullPath: '/settings/projects/new'
+      preLoaderRoute: typeof AdminSettingsProjectsNewRouteImport
+      parentRoute: typeof AdminSettingsProjectsRoute
+    }
     '/_admin/settings/projects/$key': {
       id: '/_admin/settings/projects/$key'
       path: '/$key'
@@ -424,11 +444,13 @@ const AdminSettingsAgentsRouteWithChildren =
 
 interface AdminSettingsProjectsRouteChildren {
   AdminSettingsProjectsKeyRoute: typeof AdminSettingsProjectsKeyRoute
+  AdminSettingsProjectsNewRoute: typeof AdminSettingsProjectsNewRoute
   AdminSettingsProjectsIndexRoute: typeof AdminSettingsProjectsIndexRoute
 }
 
 const AdminSettingsProjectsRouteChildren: AdminSettingsProjectsRouteChildren = {
   AdminSettingsProjectsKeyRoute: AdminSettingsProjectsKeyRoute,
+  AdminSettingsProjectsNewRoute: AdminSettingsProjectsNewRoute,
   AdminSettingsProjectsIndexRoute: AdminSettingsProjectsIndexRoute,
 }
 
