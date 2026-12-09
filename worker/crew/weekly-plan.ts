@@ -286,6 +286,14 @@ export type MeetingFactsInput = {
 	only: string | null
 }
 
+const openCount = (one: { issues: number; prs: number }) =>
+	[
+		one.issues ? plural(one.issues, 'issue', 'issues') : null,
+		one.prs ? plural(one.prs, 'pull request', 'pull requests') : null,
+	]
+		.filter(Boolean)
+		.join(' and ')
+
 // The numbers the meeting starts from, beside the brief's. Titles come from GitHub, where anyone
 // can write, so they are quoted and marked as data; feedback is counts only.
 export function meetingFactsText(input: MeetingFactsInput) {
@@ -348,14 +356,7 @@ export function meetingFactsText(input: MeetingFactsInput) {
 		const { labels, unlabelled } = labelCounts(input.github, key)
 		const shown = labels.slice(0, LABELS_MAX)
 		const left = labels.length - shown.length
-		const count = (one: { issues: number; prs: number }) =>
-			[
-				one.issues ? plural(one.issues, 'issue', 'issues') : null,
-				one.prs ? plural(one.prs, 'pull request', 'pull requests') : null,
-			]
-				.filter(Boolean)
-				.join(' and ')
-		return `- Open by label: ${shown.map((one) => `${quoted(one.label)} ${count(one)}`).join('; ') || 'no labels'}${left ? `; and ${left} more labels` : ''}; ${unlabelled} unlabelled.`
+		return `- Open by label: ${shown.map((one) => `${quoted(one.label)} ${openCount(one)}`).join('; ') || 'no labels'}${left ? `; and ${left} more labels` : ''}; ${unlabelled} unlabelled.`
 	}
 
 	// The open Dependabot alerts as GitHub has them now.
