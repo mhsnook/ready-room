@@ -85,7 +85,7 @@ function SubjectRoom({ room }: { room: RoomKey }) {
 	const { rows, messageExtra } = useRoomThreads(
 		placeOf(room),
 		myAuthor,
-		(message) => <StartThreadButton room={room} message={message} />
+		(message) => <StartThreadButton place={placeOf(room)} message={message} />
 	)
 	const shown = conversationShownIn(
 		null,
@@ -96,7 +96,7 @@ function SubjectRoom({ room }: { room: RoomKey }) {
 	)
 	const runs = useRunParts(timeline.messages, members, shown)
 	const liveSteps = runs.live.reduce((sum, run) => sum + run.steps.length, 0)
-	const streamed = useStreamingLength(room, placeOf(room))
+	const streamed = useStreamingLength([room], placeOf(room))
 
 	return (
 		<TabbedRoom

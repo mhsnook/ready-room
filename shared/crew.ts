@@ -220,6 +220,10 @@ export const isThreadPlace = (
 	place: MessagePlaceType
 ): place is ThreadPlaceType => place.startsWith('thread:')
 
+// The thread's root, for a thread's place or its conversation's key.
+export const threadRootOf = (key: string) =>
+	key.startsWith('thread:') ? key.slice('thread:'.length) : null
+
 export const placeOf = (room: RoomKey): PlaceType => `room:${room}`
 // The room a place is, or null for a shared room.
 export const roomOfPlace = (place: string): RoomKey | null => {
@@ -279,9 +283,10 @@ export const mentionsEveryone = (text: string) =>
 	)
 
 export const RoutingSchema = z.object({
-	// "route" and "everyone" both wake `agents`: "everyone" is a message to
-	// the whole crew, which wakes only the agents CLEF says it needs.
-	kind: z.enum(['stack', 'room', 'route', 'everyone']),
+	// "route", "reply" and "everyone" all wake `agents`: "reply" answers
+	// whoever wrote last where it is, and "everyone" is a message to the
+	// whole crew, which wakes only the agents CLEF says it needs.
+	kind: z.enum(['stack', 'room', 'route', 'reply', 'everyone']),
 	agents: z.array(z.enum(crewKeys)),
 	// Who decided: a fixed rule ("..." or an @mention), the CLEF model, or
 	// the admin, by changing the chip before sending.
@@ -299,7 +304,7 @@ export const activeCrew = activeAmong(crewKeys)
 // A routing that wakes the started agents among `agents`. When none of them
 // can wake, the message waits in the room.
 function wakeRouting(
-	kind: 'route' | 'everyone',
+	kind: 'route' | 'reply' | 'everyone',
 	agents: ReadonlyArray<CrewKey>,
 	by: RoutingType['by']
 ): RoutingType {
@@ -314,6 +319,9 @@ export const routeTo = (
 	by: RoutingType['by']
 ) => wakeRouting('route', agents, by)
 
+export const replyTo = (agent: CrewKey, by: RoutingType['by']) =>
+	wakeRouting('reply', [agent], by)
+
 export const everyoneTo = (
 	agents: ReadonlyArray<CrewKey>,
 	by: RoutingType['by']
@@ -324,6 +332,22 @@ const listFormat = new Intl.ListFormat('en', { type: 'conjunction' })
 // "Capt Janeway, Data, and Miles".
 export const crewNames = (agents: ReadonlyArray<CrewKey>) =>
 	listFormat.format(agents.map(displayName))
+
+// An author who is a started agent, who can be woken.
+export const activeAgent = (author: string | undefined): CrewKey | null =>
+	author && isCrewKey(author) && crew[author].active ? author : null
+
+// The started agent that wrote last in `messages`, oldest first, whom
+// CLEF's "reply" wakes. The room reads the same from its tables
+// (lastSpeaker in worker/crew/room.ts).
+export const lastSpeakerIn = (
+	messages: ReadonlyArray<Pick<CrewMessageType, 'author' | 'receipt'>>
+) =>
+	activeAgent(
+		messages.findLast(
+			(message) => !message.receipt && isCrewKey(message.author)
+		)?.author
+	)
 
 // The two fixed rules, checked before CLEF's model: a trailing "..." stacks,
 // and an @mention of someone in `among` routes. Null when neither applies,
@@ -1116,7 +1140,13 @@ export const ThreadSchema = z.object({
 	root: CrewMessageSchema,
 	// The room it lives in.
 	place: PlaceSchema,
-	agent: z.enum(crewKeys),
+	// The one agent it is with: in an agent's own room, at the meeting, and
+	// the helper in a favour. Null for a shared room's thread, which is with
+	// whoever the admin's messages in it wake.
+	agent: z.enum(crewKeys).nullable(),
+	// Every agent in it, in the order they joined: `agent`, or each agent
+	// woken in a shared room's thread.
+	members: z.array(z.enum(crewKeys)),
 	kind: z.enum(['compose', 'message', 'project', 'meeting', 'favour']),
 	// The project it is about, a project's key.
 	project: z.string().nullable(),
@@ -1136,6 +1166,11 @@ export type ThreadType = z.infer<typeof ThreadSchema>
 
 export const isFavour = (thread: Pick<ThreadType, 'kind'>) =>
 	thread.kind === 'favour'
+
+// The admin's messages in a thread with no one agent go where CLEF sends
+// them, as in the room, and whoever they wake joins.
+export const routesThroughClef = (thread: Pick<ThreadType, 'agent'>) =>
+	thread.agent === null
 
 // Every thread the app shows, in every room: the open ones, those closed in
 // the last two weeks, and any closed one that still holds a waiting card,

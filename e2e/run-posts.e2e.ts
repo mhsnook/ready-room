@@ -226,7 +226,6 @@ describe('a favour', () => {
 		const started = await request('/crew/threads', {
 			body: {
 				place: 'room:command-1',
-				agent: 'command-1',
 				start: { from: 'message', messageId: note.id },
 			},
 		})

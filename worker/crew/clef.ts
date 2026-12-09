@@ -3,6 +3,7 @@ import {
 	crew,
 	displayName,
 	everyoneTo,
+	replyTo,
 	type CrewKey,
 	type RoutingType,
 } from '../../shared/crew'
@@ -22,8 +23,9 @@ type ClefQuestion =
 const describeAgent = (key: CrewKey) =>
 	`${displayName(key)}, ${crew[key].title}, who looks after: ${crew[key].looksAfter.join('; ')}`
 
+// A "reply" example names no agent: who wrote last differs each time.
 const describeRouting = ({ kind, agents }: ClefExample['routing']) =>
-	kind === 'room' ? 'room' : `${kind}: ${agents.join(', ')}`
+	kind === 'room' || kind === 'reply' ? kind : `${kind}: ${agents.join(', ')}`
 
 // The request for Cloudflare's Clef decision model. `model` is the selector
 // the API wants ("clef" or "clef-flash"). The admin's corrections go in the
@@ -34,7 +36,10 @@ export function clefRequest(
 	active: Array<CrewKey>,
 	examples: Array<ClefExample>,
 	// The message @mentions everyone, so the only question is who answers.
-	everyone = false
+	everyone = false,
+	// The agent that wrote last where the message is, if any, whom "reply"
+	// wakes.
+	lastSpeaker: CrewKey | null = null
 ) {
 	const questions: Record<string, ClefQuestion> = {}
 	if (!everyone) {
@@ -43,6 +48,11 @@ export function clefRequest(
 			instructions:
 				'This is a message from a founder in a team chat with AI agents. What should happen to it? When unsure whether it needs an answer now, choose "room". Follow the admin_corrections in the state where a message is like one of them.',
 			criteria: {
+				...(lastSpeaker
+					? {
+							reply: `It answers or follows up on what ${displayName(lastSpeaker)} last said here, and is for ${displayName(lastSpeaker)}.`,
+						}
+					: {}),
 				route:
 					'It asks a question, gives an instruction, or needs an answer now, from one agent.',
 				everyone:
@@ -88,15 +98,16 @@ const Choice = z.object({
 })
 const ClefReply = z.object({ answers: z.record(z.string(), z.unknown()) })
 
-// Anything that is not a "route" or an "everyone" becomes "room", which
-// wakes nobody. A route wakes the one agent Clef thinks most likely, however
-// unsure, since no agent passes messages on; the admin corrects it under the
-// message. With `everyone`, the message @mentioned everyone, and each agent
-// Clef says it needs wakes.
+// Anything that is not a "reply", a "route" or an "everyone" becomes
+// "room", which wakes nobody. A reply wakes `lastSpeaker`. A route wakes the
+// one agent Clef thinks most likely, however unsure, since no agent passes
+// messages on; the admin corrects it under the message. With `everyone`,
+// the message @mentioned everyone, and each agent Clef says it needs wakes.
 export function readClefReply(
 	reply: unknown,
 	active: Array<CrewKey>,
-	everyone = false
+	everyone = false,
+	lastSpeaker: CrewKey | null = null
 ): RoutingType {
 	const room: RoutingType = { kind: 'room', agents: [], by: 'model' }
 	const parsed = ClefReply.safeParse(reply)
@@ -115,6 +126,7 @@ export function readClefReply(
 			'model'
 		)
 	}
+	if (kind === 'reply' && lastSpeaker) return replyTo(lastSpeaker, 'model')
 	if (kind !== 'route') return room
 	const agent = Choice.safeParse(answers.agent).data
 	const chosen =

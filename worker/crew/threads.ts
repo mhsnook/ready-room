@@ -1,6 +1,8 @@
 import { openingLines } from '../../shared/blocks'
 import {
 	threadHref,
+	crewKeys,
+	crewNames,
 	displayName,
 	isAdminAuthor,
 	isCrewKey,
@@ -26,19 +28,19 @@ export type ThreadKind =
 	| 'meeting'
 	| 'favour'
 
-// The room's `thread` table (README, "Threads"). `agent` owns the thread:
-// the thread's conversation, `thread:<root>`, is that agent's. A favour's
-// asker is `started_by`.
+// The room's `thread` table (README, "Threads"). `agent` is the agent it
+// was started with, its first member (`thread_member`), if any. Each member has a
+// conversation of its own in it, `thread:<root>`. A favour's asker is
+// `started_by`, and is not a member.
 export type ThreadRow = {
 	root: string
 	place: PlaceType
-	agent: CrewKey
+	agent: CrewKey | null
 	kind: ThreadKind
 	project: string | null
 	source: string | null
 	started_by: string
 	at: string
-	seeded: number
 	closed_at: string | null
 	closed_by: string | null
 }
@@ -53,12 +55,31 @@ export const THREAD_REPLIES = 10
 
 export function insertThread(
 	sql: Sql,
-	row: Omit<ThreadRow, 'seeded' | 'closed_at' | 'closed_by'>
+	row: Omit<ThreadRow, 'closed_at' | 'closed_by'>
 ) {
 	sql`
-		insert into thread (root, place, agent, kind, project, source, started_by, at, seeded)
-		values (${row.root}, ${row.place}, ${row.agent}, ${row.kind}, ${row.project}, ${row.source}, ${row.started_by}, ${row.at}, ${row.kind === 'favour' ? 1 : 0})`
+		insert into thread (root, place, agent, kind, project, source, started_by, at)
+		values (${row.root}, ${row.place}, ${row.agent}, ${row.kind}, ${row.project}, ${row.source}, ${row.started_by}, ${row.at})`
+	if (row.agent) addMember(sql, row.root, row.agent, row.at)
 }
+
+// True when the agent was not in the thread before.
+export const addMember = (sql: Sql, root: string, agent: CrewKey, at: string) =>
+	sql`
+		insert or ignore into thread_member (root, agent, at)
+		values (${root}, ${agent}, ${at})
+		returning agent`.length > 0
+
+// In the order they joined, and those who joined together in roster order.
+export const threadMembers = (sql: Sql, root: string): Array<CrewKey> =>
+	sql<{ agent: CrewKey; at: string }>`
+		select agent, at from thread_member where root = ${root}`
+		.toSorted(
+			(a, b) =>
+				a.at.localeCompare(b.at) ||
+				crewKeys.indexOf(a.agent) - crewKeys.indexOf(b.agent)
+		)
+		.map((row) => row.agent)
 
 export const threadRow = (sql: Sql, root: string): ThreadRow | null =>
 	sql<ThreadRow>`select * from thread where root = ${root}`[0] ?? null
@@ -92,12 +113,14 @@ export const shownThreadRows = (
 			or root in (select value from json_each(${JSON.stringify(keep)}))
 		order by at desc`
 
-// The open threads an agent owns with the admin, newest first.
+// The open threads an agent is in with the admin, newest first.
 export const openThreadRows = (sql: Sql, agent: CrewKey): Array<ThreadRow> =>
 	sql<ThreadRow>`
-		select * from thread
-		where agent = ${agent} and kind != 'favour' and closed_at is null
-		order by at desc`
+		select thread.* from thread
+		join thread_member on thread_member.root = thread.root
+		where thread_member.agent = ${agent} and kind != 'favour'
+			and closed_at is null
+		order by thread.at desc`
 
 // True when this call closed it.
 export const closeThreadRow = (
@@ -111,14 +134,6 @@ export const closeThreadRow = (
 		where root = ${root} and closed_at is null
 		returning root`.length > 0
 
-// True the first time it is asked: the thread's first run reads where it
-// began, and later runs have that in their own conversation.
-export const takeSeed = (sql: Sql, root: string) =>
-	sql`
-		update thread set seeded = 1
-		where root = ${root} and seeded = 0
-		returning root`.length > 0
-
 export const threadTitle = (root: Pick<CrewMessageType, 'body'>) =>
 	openingLines(root.body, 80) || '(images)'
 
@@ -129,34 +144,36 @@ const refuse = (error: string) => ({
 })
 
 export type PostPlan =
-	| { ok: true; closing: boolean; wakes: 'owner' | 'asker' | null }
+	| { ok: true; closing: boolean; wakes: 'members' | 'owner' | 'asker' | null }
 	| { ok: false; status: 409; error: string }
 
 // Who may post in a thread, whether the post closes it, and who hears it.
-// In the admin's thread, the admin and the owner talk, the owner hears the
-// admin, and only the admin closes it (closeThread). In a favour, the asker
-// and the owner talk: the asker hears every reply from the owner, the one
-// that closes the favour too, and the owner hears the asker only while the
-// favour stays open. Either of them closes a favour, and it closes itself
-// at THREAD_REPLIES.
+// In the admin's thread, the admin and its members talk, the admin's posts
+// go to the members (postInThread says which), and only the admin closes it
+// (closeThread). In a favour, the asker and the owner, its one member, talk:
+// the asker hears every reply from the owner, the one that closes the
+// favour too, and the owner hears the asker only while the favour stays
+// open. Either of them closes a favour, and it closes itself at
+// THREAD_REPLIES.
 export function planPost(input: {
-	thread: Pick<ThreadRow, 'agent' | 'kind' | 'started_by' | 'closed_at'>
+	thread: Pick<ThreadRow, 'kind' | 'started_by' | 'closed_at'>
+	members: ReadonlyArray<string>
 	author: string
 	// Replies so far, receipts left out.
 	replies: number
 	close: boolean
 }): PostPlan {
 	const { thread, author } = input
-	const owner = author === thread.agent
+	const member = input.members.includes(author)
 	if (thread.kind !== 'favour') {
-		if (!owner && !isAdminAuthor(author)) {
-			return refuse('That thread is not yours.')
+		if (!member && !isAdminAuthor(author)) {
+			return refuse('You are not in that thread.')
 		}
 		if (thread.closed_at) return refuse('The admin closed this thread.')
 		if (input.close) return refuse('Only the admin closes a thread.')
-		return { ok: true, closing: false, wakes: owner ? null : 'owner' }
+		return { ok: true, closing: false, wakes: member ? null : 'members' }
 	}
-	if (!owner && author !== thread.started_by) {
+	if (!member && author !== thread.started_by) {
 		return refuse('That favour is between two other agents.')
 	}
 	if (thread.closed_at) return refuse('That favour is closed.')
@@ -164,13 +181,18 @@ export function planPost(input: {
 	return {
 		ok: true,
 		closing,
-		wakes: owner ? 'asker' : closing ? null : 'owner',
+		wakes: member ? 'asker' : closing ? null : 'owner',
 	}
 }
 
 // The run's own thread, for its <crew-context>.
 export function threadText(input: {
 	thread: ThreadRow
+	// The agent whose run it is, and everyone in the thread with it.
+	agent: CrewKey
+	members: ReadonlyArray<CrewKey>
+	// The other agents the admin's message this turn went to.
+	alsoTo: ReadonlyArray<CrewKey>
 	root: CrewMessageType
 	// The room the thread lives in, in words: "your own room", or a shared
 	// room's name.
@@ -189,6 +211,11 @@ export function threadText(input: {
 			? '## This thread since your last run'
 			: '## This thread, latest messages',
 		timelineText(input.unread.messages) || '(nothing new)',
+		...(input.alsoTo.length
+			? [
+					`The admin's message this turn went to ${crewNames(input.alsoTo)} too, each in a conversation of their own: answer only your part.`,
+				]
+			: []),
 	].join('\n\n')
 	if (thread.kind === 'favour') {
 		const asker = isCrewKey(thread.started_by)
@@ -207,12 +234,21 @@ export function threadText(input: {
 				: thread.kind === 'meeting'
 					? ' for the weekly meeting'
 					: ''
-	const opener = thread.started_by === thread.agent ? 'you' : 'the admin'
+	const opener =
+		thread.started_by === input.agent
+			? 'you'
+			: isCrewKey(thread.started_by)
+				? displayName(thread.started_by)
+				: 'the admin'
+	const others = input.members.filter((key) => key !== input.agent)
+	const company = others.length
+		? ` ${crewNames(others)} ${others.length === 1 ? 'is' : 'are'} in it too, each in a conversation of their own: you hear the admin's messages that are for you, as in the room, and an @mention brings another agent in.`
+		: ''
 	const about = thread.project
 		? ` It is about the project \`${thread.project}\`; the GitHub and database tools default to it.`
 		: ''
 	const sections = [
-		`## This thread\n\nThis conversation is a thread in ${input.room}, which ${opener} opened${origin} on ${stamp(thread.at)}.${about} It is a conversation of its own: you see only this thread here, with your memory, to-dos and charter, and not the room's timeline. Its link is [this thread](${threadHref(thread.root)}).\n\nIts first message:\n${timelineText([root])}`,
+		`## This thread\n\nThis conversation is a thread in ${input.room}, which ${opener} opened${origin} on ${stamp(thread.at)}.${about} It is a conversation of its own: you see only this thread here, with your memory, to-dos and charter, and not the room's timeline.${company} Its link is [this thread](${threadHref(thread.root)}).\n\nIts first message:\n${timelineText([root])}`,
 	]
 	if (input.seed?.length) {
 		sections.push(

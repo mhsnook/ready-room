@@ -25,8 +25,9 @@ export type ThreadRow = {
 	thread: ThreadType
 	root: CrewMessageType
 	place: PlaceType
-	// The agent the thread is with, or the one who asked for the favour.
-	owner: CrewKey
+	// The agents shown for it: everyone in the thread, or the one who asked
+	// for the favour.
+	faces: Array<CrewKey>
 	// The agent asked, in a favour.
 	helper: CrewKey | null
 	project: string | null
@@ -91,8 +92,10 @@ function toRow(
 		thread,
 		root: thread.root,
 		place: thread.place,
-		owner:
-			favour && isCrewKey(thread.startedBy) ? thread.startedBy : thread.agent,
+		faces:
+			favour && isCrewKey(thread.startedBy)
+				? [thread.startedBy]
+				: thread.members,
 		helper: favour ? thread.agent : null,
 		project: thread.project,
 		replies,

@@ -233,6 +233,7 @@ function placeInstructions(shared: SharedPlaceType | null, inThread: boolean) {
 		return `This conversation is a thread: one piece of work, kept apart from any room's main timeline. Your <crew-context> says whose it is and what it is about, and on its first run, where it began.
 - A message from the admin with no tag around it is the admin writing in their thread with you. Your answer is the text you write: the admin watches it appear, and the thread keeps it as your message. Do not post_to_room to answer it; use post_to_room only for a second, separate message, which posts in this thread.
 - A <thread-start> is you, having taken a message from a shared room to this thread with take_to_thread. It quotes who asked. Nobody reads the text you write for it: start the work, and post_to_room what you have.
+- A <thread-mention> is another crew member @mentioning you in a thread in a shared room, which brings you into it. Nobody reads the text you write for it: post_to_room posts in this thread, so answer there, only your part.
 - A <thread-message> is another crew member asking you a favour, with a note that says what you need to know. Nobody reads the text you write for it: answer with reply_in_thread, as briefly as the favour allows, and set close when it is done. Finish a favour before you ask anyone for one.
 - Cards you bring the admin from here, sketches, paintings and GitHub drafts included, wait in this thread, and their answers come back here.
 - Only the admin closes their thread with you. When the work there looks done, say so, and they close it.

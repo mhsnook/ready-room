@@ -3,6 +3,7 @@ import {
 	placeOf,
 	roomOf,
 	threadPlace,
+	threadRootOf,
 	type AgentStatusType,
 	type CrewKey,
 	type MessagePlaceType,
@@ -20,8 +21,7 @@ export type RunKey = string
 export const MAIN_RUN: RunKey = 'memory'
 export const threadRun = (root: string): RunKey => `thread:${root}`
 // The thread a run is in, or null for a run outside threads.
-export const threadOfRun = (run: RunKey) =>
-	run.startsWith('thread:') ? run.slice('thread:'.length) : null
+export const threadOfRun = (run: RunKey) => threadRootOf(run)
 
 export const sharedRun = (place: SharedPlaceType): RunKey => `shared:${place}`
 // The shared room a run is in, or null for a run outside shared rooms.
@@ -53,13 +53,16 @@ export function placeForRun(agent: CrewKey, run: RunKey): RunPlace {
 // note or reply that wakes a favour's owner, which also creates the favour's
 // conversation, and the weekly brief, which runs in the Ready Room's.
 export const FAVOUR_SIGNAL = 'thread.message'
+// An agent's @mention in a shared room's thread, which brings the agent
+// it names into the thread.
+export const MENTION_SIGNAL = 'thread.mention'
 export const WEEKLY_BRIEF_SIGNAL = 'weekly.brief'
 
 export type RunEffort = 'low' | 'medium'
 
-// How hard a run thinks: medium in a thread the admin is in, the weekly
-// meeting included, and for the weekly brief; low in the agent's own room,
-// the shared rooms, a favour and a triage. A favour's conversation from
+// How hard a run thinks: medium in a thread the admin is in with one agent,
+// the weekly meeting included, and for the weekly brief; low in the agent's
+// own room, the shared rooms and their threads, a favour and a triage. A favour's conversation from
 // before `favour` was recorded is known only by the signal of its run.
 export function effortForRun(
 	run: RunKey,
@@ -68,7 +71,11 @@ export function effortForRun(
 ): RunEffort {
 	const signal = woke.kind === 'signal' ? woke.type : null
 	if (threadOfRun(run)) {
-		return conversation?.favour || signal === FAVOUR_SIGNAL ? 'low' : 'medium'
+		return conversation?.favour ||
+			conversation?.shared ||
+			signal === FAVOUR_SIGNAL
+			? 'low'
+			: 'medium'
 	}
 	return signal === WEEKLY_BRIEF_SIGNAL ? 'medium' : 'low'
 }
@@ -80,6 +87,8 @@ export type ConversationData = {
 	// was `thread:<root>`. Flue keeps it, so a turn it resumes reads it.
 	dm?: string
 	favour?: true
+	// A shared room's thread, where several agents talk.
+	shared?: true
 	place?: SharedPlaceType
 	triage?: true
 	project?: string
@@ -87,10 +96,16 @@ export type ConversationData = {
 
 export function conversationData(
 	run: RunKey,
-	favour = false
+	made: { favour?: boolean; shared?: boolean } = {}
 ): ConversationData | undefined {
 	const thread = threadOfRun(run)
-	if (thread) return favour ? { thread, favour: true } : { thread }
+	if (thread) {
+		return {
+			thread,
+			...(made.favour ? { favour: true as const } : {}),
+			...(made.shared ? { shared: true as const } : {}),
+		}
+	}
 	const place = placeOfRun(run)
 	return place ? { place } : undefined
 }
