@@ -8,6 +8,7 @@ import {
 	isFlow,
 	isSharedPlace,
 	meetingDue,
+	threadHref,
 	type AdminChangeType,
 	type CharacterType,
 	type CharterEntryType,
@@ -135,6 +136,8 @@ export type BriefingInput = {
 	command: {
 		weekly: WeeklyType
 		meetingStartedAt: string | null
+		// The meeting's thread, while it is under way.
+		meetingThread: string | null
 	} | null
 	// The rooms this run's conversation follows: the shared room it is in,
 	// or the agent's own room.
@@ -437,12 +440,17 @@ function commandText(
 	command: NonNullable<BriefingInput['command']>,
 	now: string
 ) {
-	const { weekly, meetingStartedAt } = command
-	const meeting = meetingStartedAt
-		? `The weekly meeting is in progress in a thread in your room: the admin started it at ${stamp(meetingStartedAt)}. It ends in the week's plan, which close_meeting saves.`
-		: meetingDue(weekly)
+	const { weekly, meetingStartedAt, meetingThread } = command
+	const started = meetingStartedAt
+		? meetingThread
+			? `The weekly meeting is in progress in [its thread](${threadHref(meetingThread)}): it started at ${stamp(meetingStartedAt)}. It ends in the week's plan, which close_meeting saves.`
+			: `The weekly meeting started at ${stamp(meetingStartedAt)}, but the admin closed its thread before it ended. "Start the weekly meeting", or start_meeting, opens a new thread for it. It ends in the week's plan, which close_meeting saves.`
+		: null
+	const meeting =
+		started ??
+		(meetingDue(weekly)
 			? `The weekly meeting is due: you wrote the brief at ${stamp(weekly.briefAt ?? now)}, and the admin has not met with you since. It comes before anything else. Something truly critical becomes item 1 of the meeting; it does not replace the meeting.`
-			: `The last weekly meeting was ${weekly.meetingAt ? stamp(weekly.meetingAt) : 'never'}.`
+			: `The last weekly meeting was ${weekly.meetingAt ? stamp(weekly.meetingAt) : 'never'}.`)
 	return [
 		'## The weekly cycle',
 		`${meeting} The admin's time zone is ${weekly.timezone}.`,
