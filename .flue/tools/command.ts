@@ -16,8 +16,8 @@ export function coachTools(run: RunKey) {
 		name: 'write_brief',
 		description:
 			"Post this week's brief in the Ready Room, across every project, as one post: a short section for each active project (where it stands against its focus and milestone, what moved, what is stuck and what waits on the admin), a line for each parked project, then what holds across projects and the agenda for the weekly meeting. Nothing goes in the projects' rooms. The room adds its numbers after your text, grouped by project, so do not copy the numbers out.",
-		// Strict, so a call that still sends a part for each project is told so
-		// rather than losing those parts.
+		// Strict: an unknown field, such as the per-project `projects` an older
+		// character asks for, is refused rather than silently dropped.
 		input: v.strictObject({
 			title: v.pipe(Text, v.maxLength(140)),
 			body: v.pipe(Text, v.maxLength(12000)),

@@ -213,6 +213,14 @@ const isActive = (project: ProjectFactsType) => project.focus.state === 'active'
 const oneLine = (text: string) => text.replace(/\s+/g, ' ').trim()
 const day = (iso: string) => iso.slice(0, 10)
 
+// Why the room has no GitHub numbers for a project, or null when it has them.
+const githubGap = (project: ProjectFactsType) =>
+	!project.repos.length
+		? 'No repository, so nothing from GitHub.'
+		: !project.copied
+			? 'GitHub: the room has no copy of its repositories yet.'
+			: null
+
 const readerLine = (project: ProjectFactsType) =>
 	project.reader === 'none'
 		? 'no database reader'
@@ -255,10 +263,9 @@ export function briefFactsText(facts: WeeklyFactsType) {
 					: 'No stance set.',
 			].join(' '),
 		]
-		if (!project.repos.length) {
-			lines.push('- No repository, so nothing from GitHub.')
-		} else if (!project.copied) {
-			lines.push('- GitHub: the room has no copy of its repositories yet.')
+		const gap = githubGap(project)
+		if (gap) {
+			lines.push(`- ${gap}`)
 		} else {
 			lines.push(
 				list('Open pull requests', project.openPrs),
@@ -315,14 +322,13 @@ function refs(facts: WeeklyFactsType, items: Array<Ref>) {
 
 // An active project's numbers under the brief: a short group of lines.
 function projectNumbers(facts: WeeklyFactsType, project: ProjectFactsType) {
-	const github = !project.repos.length
-		? ['- No repository, so nothing from GitHub.']
-		: !project.copied
-			? ['- GitHub: the room has no copy of its repositories yet.']
-			: [
-					`- Pull requests: ${project.openPrs.length} open${refs(facts, project.openPrs)}, ${project.merged.length} merged this week${refs(facts, project.merged)}`,
-					`- Issues: ${project.planned.items.length} open ${project.planned.inFocus ? 'in the focus milestone' : 'in a milestone'}${refs(facts, project.planned.items)}, ${project.closed.length} closed this week${refs(facts, project.closed)}, ${project.openIssues.length} open in all; ${plural(project.moved.length, 'open item', 'open items')} updated this week`,
-				]
+	const gap = githubGap(project)
+	const github = gap
+		? [`- ${gap}`]
+		: [
+				`- Pull requests: ${project.openPrs.length} open${refs(facts, project.openPrs)}, ${project.merged.length} merged this week${refs(facts, project.merged)}`,
+				`- Issues: ${project.planned.items.length} open ${project.planned.inFocus ? 'in the focus milestone' : 'in a milestone'}${refs(facts, project.planned.items)}, ${project.closed.length} closed this week${refs(facts, project.closed)}, ${project.openIssues.length} open in all; ${plural(project.moved.length, 'open item', 'open items')} updated this week`,
+			]
 	return [
 		`**${project.name}**`,
 		[
@@ -336,12 +342,9 @@ function projectNumbers(facts: WeeklyFactsType, project: ProjectFactsType) {
 
 const parkedLine = (project: ProjectFactsType) =>
 	`- ${project.name}: ${
-		!project.repos.length
-			? 'no repository'
-			: !project.copied
-				? 'no copy of GitHub yet'
-				: `${plural(project.openPrs.length, 'open pull request', 'open pull requests')}, ${project.merged.length} merged and ${plural(project.closed.length, 'issue', 'issues')} closed this week`
-	}.`
+		githubGap(project) ??
+		`${plural(project.openPrs.length, 'open pull request', 'open pull requests')}, ${project.merged.length} merged and ${plural(project.closed.length, 'issue', 'issues')} closed this week.`
+	}`
 
 // The numbers under the brief: a group for each active project, a line for
 // each parked one, and a line for each started agent.
