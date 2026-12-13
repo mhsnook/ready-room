@@ -15,33 +15,20 @@ export function coachTools(run: RunKey) {
 	const writeBrief = defineTool({
 		name: 'write_brief',
 		description:
-			"Post this week's brief in the Ready Room, across every project: for each active project, where it stands against its focus and milestone, what moved, what is stuck and what waits on the admin; a line for each parked project; then what holds across projects, and the agenda for the weekly meeting. Give each active project its own part in `projects`, which goes in that project's room, and keep the cross-project view in `body`. The room adds its numbers after each text and links each project's part from the brief, so do not copy the numbers out.",
-		input: v.object({
+			"Post this week's brief in the Ready Room, across every project, as one post: a short section for each active project (where it stands against its focus and milestone, what moved, what is stuck and what waits on the admin), a line for each parked project, then what holds across projects and the agenda for the weekly meeting. Nothing goes in the projects' rooms. The room adds its numbers after your text, grouped by project, so do not copy the numbers out.",
+		// Strict, so a call that still sends a part for each project is told so
+		// rather than losing those parts.
+		input: v.strictObject({
 			title: v.pipe(Text, v.maxLength(140)),
-			body: v.pipe(Text, v.maxLength(8000)),
-			projects: v.optional(
-				v.pipe(
-					v.array(
-						v.object({
-							// A project's key, as the brief's numbers give it.
-							project: v.pipe(v.string(), v.maxLength(60)),
-							body: v.pipe(Text, v.maxLength(4000)),
-						})
-					),
-					v.maxLength(10)
-				),
-				[]
-			),
+			body: v.pipe(Text, v.maxLength(12000)),
 		}),
 		durable: true,
 		async run({ data, step }) {
 			assertBlocks(data.body)
-			for (const part of data.projects) assertBlocks(part.body)
-			const posted = await step.do('brief', async () =>
+			const { messageId } = await step.do('brief', async () =>
 				(await roomFor()).recordBrief(data)
 			)
-			if (!posted.ok) return posted.error
-			return { output: { messageId: posted.messageId } }
+			return { output: { messageId } }
 		},
 	})
 

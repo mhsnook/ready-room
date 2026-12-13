@@ -772,8 +772,8 @@ const joinAnd = (items: Array<string>) =>
 //   proposed fleet standard, `ref`), and handbook (a suggested change to a
 //   handbook document, `ref`). No tool brings a confirm card (acted in the
 //   admin's stead) any more; older ones still load.
-// - brief (the weekly brief, in the Ready Room, and its part for each
-//   project in that project's room; older ones in command-1's room) and
+// - brief (the weekly brief, in the Ready Room; older ones also left a part
+//   in each project's room, and older still are in command-1's room) and
 //   report (command-2's pre-meeting report, in each project's room; older
 //   ones in command-1's room)
 // - github: a draft for GitHub (`draft`), which "File it" publishes
