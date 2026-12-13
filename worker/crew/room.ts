@@ -2042,28 +2042,13 @@ export class CrewRoom extends Agent<Env, RoomStateType> {
 			this.push({ type: 'workspace', agent: input.agent })
 			this.openCardsChanged()
 		}
-		if (into) {
-			return {
-				message,
-				wake: routesThroughClef(into)
-					? this.wakeMembers(
-							into,
-							this.mentionedToWake(input.agent, input.body, at),
-							message.id,
-							input.body,
-							false
-						)
-					: [],
-			}
-		}
-		const wake: Array<Wake> = roomOfPlace(input.place)
-			? []
-			: this.mentionedToWake(input.agent, input.body, at).map((agent) => ({
-					agent,
-					body: input.body,
-					messageId: message.id,
-					place: input.place,
-				}))
+		const wake = this.mentionWakes(
+			input.agent,
+			input.body,
+			message.id,
+			at,
+			into
+		)
 		return { message, wake }
 	}
 
@@ -3707,22 +3692,46 @@ export class CrewRoom extends Agent<Env, RoomStateType> {
 			run: turn.run,
 			wokenBy: asked,
 		})
-		// As with post_to_room in postInThread: an @mention brings an agent in.
 		const row = at.parent ? threadRow(this.sql.bind(this), at.parent) : null
 		if (row && asked) this.joinThread(row, turn.agent)
-		if (row && !row.closed_at && routesThroughClef(row)) {
-			const wakes = this.wakeMembers(
-				row,
-				this.mentionedToWake(turn.agent, text, at),
-				message.id,
-				text,
-				false
-			)
-			if (wakes.length) {
-				this.ctx.waitUntil(this.sendWakes(wakes, displayName(turn.agent)))
-			}
+		const wakes = this.mentionWakes(turn.agent, text, message.id, at, row)
+		if (wakes.length) {
+			this.ctx.waitUntil(this.sendWakes(wakes, displayName(turn.agent)))
 		}
 		return message.id
+	}
+
+	// An agent's @mentions in what it wrote at `at` wake the agents they
+	// name, as a post's do: in a shared room, and in a shared room's open
+	// thread, which they join. In an agent's own room, and in a thread with
+	// one agent, they wake nobody.
+	private mentionWakes(
+		agent: CrewKey,
+		text: string,
+		messageId: string,
+		at: RunPlace,
+		row: ThreadRow | null
+	): Array<Wake> {
+		if (row) {
+			return !row.closed_at && routesThroughClef(row)
+				? this.wakeMembers(
+						row,
+						this.mentionedToWake(agent, text, at),
+						messageId,
+						text,
+						false
+					)
+				: []
+		}
+		const shared = isSharedPlace(at.place) ? at.place : null
+		return shared
+			? this.mentionedToWake(agent, text, at).map((named) => ({
+					agent: named,
+					body: text,
+					messageId,
+					place: shared,
+				}))
+			: []
 	}
 
 	private async sendWakes(wakes: Array<Wake>, from: string) {
