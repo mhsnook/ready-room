@@ -76,6 +76,22 @@ describe('conversations', () => {
 		})
 	})
 
+	it("runs a shared room's thread at low effort, and the admin's thread with one agent at medium", () => {
+		const shared = conversationData(threadRun(THREAD), { shared: true })
+		expect(shared).toEqual({ thread: THREAD, shared: true })
+		expect(runOfConversation(shared)).toBe(threadRun(THREAD))
+		expect(effortForRun(threadRun(THREAD), { kind: 'user' }, shared)).toBe(
+			'low'
+		)
+		expect(
+			effortForRun(
+				threadRun(THREAD),
+				{ kind: 'user' },
+				conversationData(threadRun(THREAD))
+			)
+		).toBe('medium')
+	})
+
 	it('wakes an agent in the conversation where its answer is read', () => {
 		expect(wakeRun({ place: 'project:sunlo' })).toBe('shared:project:sunlo')
 		expect(wakeRun({ place: 'room:product-1' })).toBe(MAIN_RUN)
@@ -189,7 +205,7 @@ describe('effortForRun', () => {
 
 	it('thinks at low for a favour, whatever wakes its run', () => {
 		expect(effortForRun(threadRun(THREAD), signal(FAVOUR_SIGNAL))).toBe('low')
-		const favour = conversationData(threadRun(THREAD), true)
+		const favour = conversationData(threadRun(THREAD), { favour: true })
 		expect(favour).toEqual({ thread: THREAD, favour: true })
 		expect(effortForRun(threadRun(THREAD), signal('crew.answer'), favour)).toBe(
 			'low'
@@ -204,7 +220,7 @@ describe('effortForRun', () => {
 			effortForRun(
 				threadRun(note),
 				signal(FAVOUR_SIGNAL),
-				conversationData(threadRun(note), true)
+				conversationData(threadRun(note), { favour: true })
 			)
 		).toBe('low')
 		expect(effortForRun(threadRun(THREAD), signal('thread.reply'))).toBe(

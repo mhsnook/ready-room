@@ -122,6 +122,30 @@ export function AgentAvatar({
 	)
 }
 
+// A thread's agents, overlapping, or the crew's avatar while nobody is in
+// it yet.
+export function AgentAvatars({
+	agents,
+	size = 'md',
+}: {
+	agents: ReadonlyArray<CrewKey>
+	size?: AvatarSize
+}) {
+	if (!agents.length) return <AgentAvatar agent="crew" size={size} />
+	return (
+		<span className="flex shrink-0 -space-x-1.5" data-testid="agent-avatars">
+			{agents.map((agent) => (
+				<AgentAvatar
+					key={agent}
+					agent={agent}
+					size={size}
+					className="ring-background ring-2"
+				/>
+			))}
+		</span>
+	)
+}
+
 export function ProjectAvatar({
 	project,
 	size = 'sm',

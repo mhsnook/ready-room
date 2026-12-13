@@ -20,6 +20,7 @@ import { sideBySide, type SideBySideType } from '../../../shared/answers'
 import { plural } from '../../../shared/standards'
 import {
 	isSharedPlace,
+	isThreadPlace,
 	displayName,
 	GITHUB_AUTHOR,
 	isAdminAuthor,
@@ -307,14 +308,14 @@ function AuthorGroup({
 									Note on “{noteOn.card?.title ?? noteOn.body}”
 								</MessageFooter>
 							)}
-							{mine && message.routing && isSharedPlace(message.place) && (
+							{mine && message.routing && routedByClef(message) && (
 								<MessageFooter>
 									<RoutingCorrection message={message} />
 								</MessageFooter>
 							)}
 							{mine &&
 								message.routing?.kind === 'stack' &&
-								!isSharedPlace(message.place) && (
+								!routedByClef(message) && (
 									<MessageFooter>{routingNote(message.routing)}</MessageFooter>
 								)}
 						</MessageContent>
@@ -324,6 +325,11 @@ function AuthorGroup({
 		</MessageGroup>
 	)
 }
+
+// CLEF routed the admin's message: in a shared room, or in a thread there.
+// A thread's message has a routing only where CLEF routed it.
+const routedByClef = (message: CrewMessageType) =>
+	isSharedPlace(message.place) || isThreadPlace(message.place)
 
 // The routing note under the admin's own message. Choosing another place
 // corrects CLEF, and wakes any agent the message should have woken.

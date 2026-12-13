@@ -150,3 +150,72 @@ export function foldThreads(sql: Sql, columns: (table: string) => Set<string>) {
 			from message where thread_with is not null`
 	}
 }
+
+// A thread has members (the room's `thread_member`, which its DDL creates),
+// and `thread.agent`, the one agent a thread is with, is null for a new
+// shared room's thread, which is with whoever the admin's messages in it
+// wake. SQLite cannot drop NOT NULL in place, so the table is rebuilt.
+// Every thread so far keeps its one agent, as its member too. Safe to run
+// again.
+export function addThreadMembers(sql: Sql) {
+	const required = sql<{ notnull: number }>`
+		select "notnull" from pragma_table_info('thread') where name = 'agent'`[0]
+		?.notnull
+	if (required) {
+		sql`
+			create table thread_without_agent (
+				root text primary key,
+				place text not null,
+				agent text,
+				kind text not null,
+				project text,
+				source text,
+				started_by text not null,
+				at text not null,
+				seeded integer not null default 0,
+				closed_at text,
+				closed_by text
+			)`
+		sql`
+			insert into thread_without_agent
+			select root, place, agent, kind, project, source, started_by, at,
+				seeded, closed_at, closed_by
+			from thread`
+		sql`drop table thread`
+		sql`alter table thread_without_agent rename to thread`
+		sql`create index if not exists thread_place on thread (place)`
+		sql`create index if not exists thread_agent on thread (agent)`
+	}
+	sql`
+		insert or ignore into thread_member (root, agent, at)
+		select root, agent, at from thread where agent is not null`
+}
+
+// One admin message in a thread with several agents is a user turn for each
+// of them it wakes, so a turn is keyed by message and agent. SQLite cannot
+// change a primary key in place, so the table is rebuilt. Safe to run again:
+// a table already keyed by agent is left as it is.
+export function keyTurnsByAgent(sql: Sql) {
+	const keyed = sql<{ pk: number }>`
+		select pk from pragma_table_info('dm_turn') where name = 'agent'`[0]?.pk
+	if (keyed) return
+	sql`
+		create table dm_turn_by_agent (
+			message_id text not null,
+			agent text not null,
+			submission text,
+			at text not null,
+			claimed integer not null default 0,
+			reply_id text,
+			done integer not null default 0,
+			conversation text not null default 'memory',
+			primary key (message_id, agent)
+		)`
+	sql`
+		insert into dm_turn_by_agent
+			(message_id, agent, submission, at, claimed, reply_id, done, conversation)
+		select message_id, agent, submission, at, claimed, reply_id, done, conversation
+		from dm_turn`
+	sql`drop table dm_turn`
+	sql`alter table dm_turn_by_agent rename to dm_turn`
+}

@@ -32,6 +32,7 @@ const thread = (
 	root,
 	place: 'room:product-1',
 	agent: 'product-1',
+	members: ['product-1'],
 	kind: 'compose',
 	project: null,
 	source: null,

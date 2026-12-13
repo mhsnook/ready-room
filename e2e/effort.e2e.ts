@@ -36,20 +36,20 @@ describe('effort by place', () => {
 		expect(posted.body).toBe('Effort ready: low')
 	})
 
-	it('asks for medium in a thread in a shared room', async () => {
+	it('asks for low in a thread in a shared room, where several agents talk', async () => {
 		const asked = await postInShared('ready', 'product-1', 'Plan the launch.')
 		await startThreadIn(
 			'ready',
-			'product-1',
 			{ from: 'message', messageId: asked.id },
-			faux('effort', { tag: 'shared-thread' })
+			faux('effort', { tag: 'shared-thread' }),
+			['product-1']
 		)
 		const reply = await eventually(async () =>
 			((await threads()).replies[asked.id] ?? []).find((message) =>
 				message.body.startsWith('Effort shared-thread:')
 			)
 		)
-		expect(reply.body).toBe('Effort shared-thread: medium')
+		expect(reply.body).toBe('Effort shared-thread: low')
 	})
 
 	it('asks for low in a favour', async () => {

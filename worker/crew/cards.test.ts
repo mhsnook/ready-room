@@ -35,7 +35,11 @@ const table = (source: string, name: string) =>
 function cardsRoom() {
 	const source = readFileSync('worker/crew/room.ts', 'utf8')
 	const db = new DatabaseSync(':memory:')
-	db.exec(['message', 'thread'].map((name) => table(source, name)).join('\n'))
+	db.exec(
+		['message', 'thread', 'thread_member']
+			.map((name) => table(source, name))
+			.join('\n')
+	)
 	db.exec('alter table message add column run text')
 	const sql: Sql = <T>(
 		strings: TemplateStringsArray,

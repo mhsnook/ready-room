@@ -24,16 +24,14 @@ import {
 	SelectValue,
 } from '@/components/ui/select'
 import {
-	crew,
 	displayName,
 	type ThreadType,
-	isSharedPlace,
 	type PlaceType,
 } from '../../../shared/crew'
 import { plural } from '../../../shared/standards'
 import { messageElementId, useCloseThread } from '@/lib/crew'
 import { dayLabel, shortWhen } from '@/lib/format'
-import { projectsQuery, sharedRoomName } from '@/lib/projects'
+import { projectsQuery } from '@/lib/projects'
 import { placeLink, withThread } from '@/lib/room-tabs'
 import { Toolbar, ToolbarLink } from '@/components/ui/toolbar'
 import {
@@ -49,7 +47,7 @@ import {
 	type ThreadFilter,
 	type ThreadRow,
 } from '@/lib/open-threads'
-import { AgentAvatar, ProjectChip } from './crew-parts'
+import { AgentAvatars, ProjectChip } from './crew-parts'
 import { AddressBar } from './address-bar'
 import { MobileSidebarButton } from './crew-sidebar'
 import { ThreadBody } from './dm-thread'
@@ -266,7 +264,7 @@ function ThreadRowItem({
 			data-testid="open-thread"
 			data-key={row.root.id}
 		>
-			<AgentAvatar agent={row.owner} />
+			<AgentAvatars agents={row.faces} />
 			<div className="min-w-0 flex-1">
 				<div className="flex items-baseline gap-2">
 					<ToolbarLink
@@ -404,10 +402,7 @@ export function useOpenedLine(row: ThreadRow) {
 		return `${row.root.authorName} asked ${displayName(row.helper)} ${onDay(row.root.at)} · ${plural(row.replyCount, 'reply', 'replies')}`
 	}
 	const place = row.thread.source?.place ?? row.place
-	const from = isSharedPlace(place)
-		? sharedRoomName(place, projects)
-		: `your room with ${crew[row.owner].name}`
-	return `Opened ${onDay(row.thread.at)} from ${from} · ${plural(row.replyCount + 1, 'message', 'messages')}`
+	return `Opened ${onDay(row.thread.at)} from ${placeLabel(place, projects)} · ${plural(row.replyCount + 1, 'message', 'messages')}`
 }
 
 // `children` are icons that go before Close thread.
@@ -423,7 +418,7 @@ export function ThreadAddressBar({
 	const close = useCloseThread()
 	return (
 		<AddressBar
-			icon={<AgentAvatar agent={row.owner} size="sm" />}
+			icon={<AgentAvatars agents={row.faces} size="sm" />}
 			title={threadTitle(row.root)}
 			about={useOpenedLine(row)}
 			menu={menu}

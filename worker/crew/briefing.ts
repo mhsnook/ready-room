@@ -150,6 +150,8 @@ export type BriefingInput = {
 	// For a run in a thread, that thread; for `memory`, the open threads, a
 	// line each (worker/crew/threads.ts).
 	threads?: string | null
+	// The other agents the admin's message this turn went to.
+	alsoTo: ReadonlyArray<CrewKey>
 }
 
 type Sitrep = Pick<DocumentSummaryType, 'id' | 'revision' | 'byName' | 'at'> & {
@@ -197,7 +199,12 @@ export function briefingText(input: BriefingInput) {
 		...(input.unread.own
 			? [unreadText('Your own room', input.unread.own)]
 			: []),
-		...(input.threads ? [input.threads] : [])
+		...(input.threads ? [input.threads] : []),
+		...(input.alsoTo.length
+			? [
+					`The admin's message this turn went to ${crewNames(input.alsoTo)} too, each in a conversation of their own: answer only your part, and write nothing if it does not need you.`,
+				]
+			: [])
 	)
 	return sections.join('\n\n')
 }

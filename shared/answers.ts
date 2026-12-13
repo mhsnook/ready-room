@@ -12,7 +12,8 @@ export function sideBySideAnswers(
 		(message) =>
 			message.wokenBy === question.id &&
 			isCrewKey(message.author) &&
-			!message.receipt
+			!message.receipt &&
+			!message.card
 	)
 	return answerers(answers).length >= 2 ? answers : null
 }
