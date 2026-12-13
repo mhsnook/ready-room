@@ -424,8 +424,6 @@ export type Wake = {
 	// The admin's message in the agent's own room, with streamed replies on:
 	// it goes to the agent as a user turn, not a signal.
 	userTurn?: true
-	// The other agents the same message woke, who answer alongside.
-	alsoTo?: Array<CrewKey>
 	// A shared room's thread: the conversation this wake creates records it
 	// (ConversationData), and runs at low effort.
 	shared?: true
@@ -1872,7 +1870,7 @@ export class CrewRoom extends Agent<Env, RoomStateType> {
 		})
 		this.recordClef(message, { text, predicted, routing })
 		const body = [...stacked, text].join('\n')
-		const wake = wakesFor(routing, routing.agents, {
+		const wake = wakesFor(routing.agents, {
 			body,
 			messageId: message.id,
 			place: input.place,
@@ -1937,14 +1935,11 @@ export class CrewRoom extends Agent<Env, RoomStateType> {
 		const body = [...stacked, withImageLines(input.body, input.images)].join(
 			'\n'
 		)
-		const wake = wakesFor(routing, routing.agents, {
+		const wake = wakesFor(routing.agents, {
 			body,
 			messageId: message.id,
 			place,
 		})
-		for (const one of wake) {
-			if (one.agent === input.room) one.userTurn = true
-		}
 		return { message, wake }
 	}
 
@@ -1991,7 +1986,7 @@ export class CrewRoom extends Agent<Env, RoomStateType> {
 				? []
 				: this.wakeMembers(thread, fresh, row.id, body, true)
 			: room
-				? wakesFor(corrected, fresh, { body, messageId: row.id, place: room })
+				? wakesFor(fresh, { body, messageId: row.id, place: room })
 				: []
 		return { ok: true, message, wake }
 	}
@@ -2685,7 +2680,8 @@ export class CrewRoom extends Agent<Env, RoomStateType> {
 	// carries on there, in the thread's conversation.
 	takeToThread(input: {
 		agent: CrewKey
-		messageId: string
+		// Null for the admin's message the run is answering.
+		messageId: string | null
 		body: string
 		run: RunKey
 	}):
@@ -2693,7 +2689,9 @@ export class CrewRoom extends Agent<Env, RoomStateType> {
 		| { ok: false; error: string } {
 		const { agent } = input
 		const sql = this.sql.bind(this)
-		const source = this.messageById(input.messageId)
+		const taking = input.messageId ?? this.answeringTurn(agent, input.run)
+		if (!taking) return { ok: false, error: 'Give the messageId to take.' }
+		const source = this.messageById(taking)
 		const from = source && isSharedPlace(source.place) ? source.place : null
 		if (!source || !from || source.receipt) {
 			return {
@@ -2829,17 +2827,10 @@ export class CrewRoom extends Agent<Env, RoomStateType> {
 		// A first run that fails leaves its cursor unset, and the seed for
 		// the next.
 		const seed = unread.since ? null : this.seedOf(row, rootMessage, source)
-		const turn = turnMessage ? this.messageById(turnMessage) : null
 		return threadText({
 			thread: row,
 			agent,
 			members: threadMembers(sql, root),
-			alsoTo: [
-				...new Set([
-					...(turn?.routing?.agents ?? []),
-					...(turn?.corrected?.agents ?? []),
-				]),
-			].filter((key) => key !== agent),
 			root: rootMessage,
 			room: isSharedPlace(row.place)
 				? this.sharedRoomName(row.place).replace(/^The /, 'the ')
@@ -3368,6 +3359,7 @@ export class CrewRoom extends Agent<Env, RoomStateType> {
 			focus: this.briefedFocus(),
 			standards: this.briefedStandards(),
 			wokenIn: this.wokenIn(messageId, run),
+			alsoTo: userTurn ? this.alsoAsked(agent, messageId) : [],
 			sitrep: this.sitrep(),
 			plan: this.weeklyPlan(),
 			handbook: briefedHandbook(this.sql.bind(this), agent),
@@ -3403,7 +3395,10 @@ export class CrewRoom extends Agent<Env, RoomStateType> {
 						name: one.name,
 						timeline: this.withoutThreadStarts(
 							agent,
-							this.unread(agent, one.place)
+							withoutMessage(
+								this.unread(agent, one.place),
+								userTurn ? messageId : null
+							)
 						),
 					})),
 				own:
@@ -3578,6 +3573,18 @@ export class CrewRoom extends Agent<Env, RoomStateType> {
 		void this.relayDm(input)
 	}
 
+	// The admin's message a run's streamed turn is answering, while it runs.
+	// A user turn carries no attributes, so the run's tools ask the room.
+	private answeringTurn(agent: CrewKey, run: RunKey): string | null {
+		return (
+			this.sql<{ message_id: string }>`
+				select message_id from dm_turn
+				where agent = ${agent} and conversation = ${run}
+					and claimed = 1 and done = 0
+				order by at desc limit 1`[0]?.message_id ?? null
+		)
+	}
+
 	private claimDmTurn(agent: CrewKey, run: RunKey): string | null {
 		return (
 			this.sql<{ message_id: string }>`
@@ -3658,11 +3665,14 @@ export class CrewRoom extends Agent<Env, RoomStateType> {
 		this.push(this.dmEnded(turn))
 	}
 
-	// A thread's turn that came to no text, and no post_to_room either, says
-	// so in the thread, so the admin is not left waiting on nothing.
+	// A turn in a thread with one agent that came to no text, and no
+	// post_to_room either, says so in the thread, so the admin is not left
+	// waiting on nothing. Where the admin's message may have gone to others
+	// too, in a shared room or its threads, saying nothing is an answer.
 	private noDmReply(turn: DmTurn) {
 		const dm = threadOfRun(turn.run)
-		if (!dm) return null
+		const row = dm ? threadRow(this.sql.bind(this), dm) : null
+		if (!dm || !row || routesThroughClef(row)) return null
 		const asked = this.sql<{ at: string }>`
 			select at from message where id = ${turn.messageId}`[0]?.at
 		const posted = this.sql`
@@ -5602,6 +5612,18 @@ export class CrewRoom extends Agent<Env, RoomStateType> {
 
 	// The key of the project whose room the run is in, or whose room the
 	// message that woke it was written in, or null.
+	// The other agents the admin's message went to, by its routing and any
+	// correction, who answer it in conversations of their own.
+	private alsoAsked(agent: CrewKey, messageId: string | null) {
+		const asked = messageId ? this.messageById(messageId) : null
+		return [
+			...new Set([
+				...(asked?.routing?.agents ?? []),
+				...(asked?.corrected?.agents ?? []),
+			]),
+		].filter((key) => key !== agent)
+	}
+
 	private wokenIn(messageId: string | null, run: RunKey = MAIN_RUN) {
 		const shared = placeOfRun(run)
 		if (shared) return projectOfPlace(shared)
@@ -6909,18 +6931,14 @@ function sanitize(routing: RoutingType): RoutingType {
 	return { ...routing, agents: [] }
 }
 
-// `agents` may be fewer than `routing.agents`: a correction wakes only the
-// agents not woken before, but each hears of every agent the message names.
+// The admin's message is a user turn for each agent it wakes, whose reply
+// streams. `agents` may be fewer than the routing's: a correction wakes only
+// the agents not woken before.
 function wakesFor(
-	routing: RoutingType,
 	agents: Array<CrewKey>,
 	wake: Pick<Wake, 'body' | 'messageId' | 'place'>
 ): Array<Wake> {
-	return agents.map((agent) => ({
-		...wake,
-		agent,
-		alsoTo: routing.agents.filter((key) => key !== agent),
-	}))
+	return agents.map((agent) => ({ ...wake, agent, userTurn: true }))
 }
 
 // The part of a routing that CLEF decides, with agents in a fixed order, so

@@ -275,7 +275,6 @@ describe("a thread's briefing", () => {
 	const alone = {
 		agent: 'product-2',
 		members: ['product-2'],
-		alsoTo: [],
 	} as const
 
 	it('says where the thread is, what it is about, and where it began', () => {
@@ -317,7 +316,6 @@ describe("a thread's briefing", () => {
 			thread: { ...row, place: 'ready', agent: null, started_by: 'command-1' },
 			agent: 'product-2',
 			members: ['command-1', 'product-2', 'product-1'],
-			alsoTo: ['product-1'],
 			root: message('a', 'Plan the epic'),
 			room: 'the Ready Room',
 			sourceRoom: null,
@@ -327,7 +325,6 @@ describe("a thread's briefing", () => {
 		expect(text).toContain('which Capt Janeway opened')
 		expect(text).toContain('Capt Janeway and Miles are in it too')
 		expect(text).not.toContain('Data and')
-		expect(text).toContain("The admin's message this turn went to Miles too")
 	})
 
 	it('gives a favour the note and the replies, and nothing of where it was asked', () => {
@@ -335,7 +332,6 @@ describe("a thread's briefing", () => {
 			thread: { ...favour('f'), closed_at: null, closed_by: null },
 			agent: 'product-1',
 			members: ['product-1'],
-			alsoTo: [],
 			root: message(
 				'f',
 				'We ship Friday. How many users signed up this week?',

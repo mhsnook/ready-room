@@ -8,7 +8,6 @@ import {
 import { getAgentByName } from 'agents'
 import { env } from 'cloudflare:workers'
 import {
-	crewNames,
 	isCrewKey,
 	isSharedPlace,
 	projectOfPlace,
@@ -149,7 +148,7 @@ observe((event) => {
 export async function wake(wakes: Array<Wake>, from: string) {
 	await Promise.all(
 		wakes.map((one) => {
-			const { agent, body, messageId, place, thread, alsoTo } = one
+			const { agent, body, messageId, place, thread } = one
 			const type = one.opensThread
 				? 'thread.start'
 				: thread?.to === 'owner'
@@ -168,7 +167,6 @@ export async function wake(wakes: Array<Wake>, from: string) {
 					? { room: projectOfPlace(place) ?? READY_ROOM }
 					: {}),
 				...(thread ? { thread: thread.root } : {}),
-				...(alsoTo?.length ? { also: crewNames(alsoTo) } : {}),
 			}
 			const run = wakeRun(one)
 			const delivery = one.userTurn

@@ -197,15 +197,13 @@ export function crewTools(
 		}),
 		durable: true,
 		async run({ data, step }) {
-			const source = data.messageId ?? messageId
-			if (!source) throw new Error('Give the messageId to take.')
 			const { root } = await writeAndWake<Written & { root: string }>(
 				step,
 				data.body,
 				async () =>
 					(await roomFor()).takeToThread({
 						agent,
-						messageId: source,
+						messageId: data.messageId ?? messageId,
 						body: data.body,
 						run,
 					})

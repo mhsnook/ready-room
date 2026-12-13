@@ -66,7 +66,6 @@ describe('a thread in a shared room', () => {
 			from: 'message',
 			messageId: asked.id,
 		})
-		expect(thread.members).toEqual([])
 		const sent = await postInThread(
 			thread.root.id,
 			faux('post_to_room', { body: 'Both of us here.' }),
@@ -147,6 +146,25 @@ describe('a thread in a shared room', () => {
 		expect(
 			room.some((message) => message.body.startsWith('Continued in'))
 		).toBe(false)
+	})
+})
+
+describe('a shared room streams, as a thread does', () => {
+	it("saves each woken agent's streamed answer in the room, as an answer to the message", async () => {
+		const asked = await sayInShared(
+			'project:sunlo',
+			'Status, both of you?\nclef everyone product-1 product-2'
+		)
+		const answers = await eventually(async () => {
+			const said = (await sharedRoom('project:sunlo')).messages.filter(
+				(message) => message.wokenBy === asked.id && message.body === 'Noted.'
+			)
+			return said.length === 2 && said
+		})
+		expect(answers.map((answer) => answer.author).toSorted()).toEqual([
+			'product-1',
+			'product-2',
+		])
 	})
 })
 

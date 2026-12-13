@@ -54,6 +54,7 @@ const input = (
 	focus: [],
 	standards: { standards: [], adoption: [], projects: [], today: '2026-10-28' },
 	wokenIn: null,
+	alsoTo: [],
 	sitrep: null,
 	plan: null,
 	handbook: { documents: [], required: [] },
@@ -329,6 +330,16 @@ describe('briefingText', () => {
 		expect(inThread).toContain(
 			'## Cards in this thread\n\nWaiting on the admin:\n- [sketches, from Keiko] Onboarding\n'
 		)
+	})
+
+	it("names the other agents the admin's message went to, and lets the agent stay silent", () => {
+		const text = briefingText(
+			input('product-2', { alsoTo: ['command-1', 'product-1'] })
+		)
+		expect(text).toContain(
+			"The admin's message this turn went to Capt Janeway and Miles too, each in a conversation of their own: answer only your part, and write nothing if it does not need you."
+		)
+		expect(briefingText(input('product-2'))).not.toContain('went to')
 	})
 
 	it('gives the weekly cycle to the agent briefed with it only', () => {

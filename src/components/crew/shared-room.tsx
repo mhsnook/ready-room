@@ -17,6 +17,7 @@ import { LiveRuns, useRunParts } from './run-steps'
 import { DetailsPanel } from './details-panel'
 import { RoomCompose } from './room-compose'
 import { RoomTimeline } from './room-timeline'
+import { StreamingReply, useStreamingLength } from './streaming-reply'
 import { TabbedRoom, useRoomThreads } from './tabbed-room'
 import { StartThreadButton } from './dm-thread'
 
@@ -49,6 +50,7 @@ export function SharedRoom({
 	)
 	const runs = useRunParts(room.messages, crewKeys, shown)
 	const liveSteps = runs.live.reduce((sum, run) => sum + run.steps.length, 0)
+	const streamed = useStreamingLength(crewKeys, place)
 	const myAuthor = adminAuthor(uid)
 	const { rows, messageExtra } = useRoomThreads(place, myAuthor, (message) => (
 		<StartThreadButton place={place} message={message} />
@@ -71,7 +73,9 @@ export function SharedRoom({
 			}
 		>
 			<MessageScroller
-				dependency={room.messages.length + working.length + liveSteps}
+				dependency={
+					room.messages.length + working.length + liveSteps + streamed
+				}
 			>
 				{room.messages.length ? (
 					<RoomTimeline
@@ -100,6 +104,9 @@ export function SharedRoom({
 				)}
 				<WorkingMarker agents={working} />
 				<LiveRuns runs={runs.live} />
+				{crewKeys.map((agent) => (
+					<StreamingReply key={agent} agent={agent} place={place} />
+				))}
 			</MessageScroller>
 			<RoomCompose
 				place={place}
