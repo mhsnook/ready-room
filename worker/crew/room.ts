@@ -3486,8 +3486,10 @@ export class CrewRoom extends Agent<Env, RoomStateType> {
 		this.runLog.noteTrigger(agent, this.runTrigger(agent, run), run)
 		const since = this.runStart(agent, run)
 		if (since) {
+			// Before recordOutcomes clears the messages runPlace reads.
+			const at = this.runPlace(agent, run)
 			this.recordOutcomes(agent, since, run)
-			this.postReceipt(agent, { run, since }, placeForRun(agent, run))
+			this.postReceipt(agent, { run, since }, at)
 		}
 		this.endRun(agent, run)
 	}
@@ -4123,17 +4125,38 @@ export class CrewRoom extends Agent<Env, RoomStateType> {
 	}
 
 	// An agent bringing the admin something: a card where the run that
-	// brings it is talking (placeForRun). A card with no actions (know,
-	// brief, report) has nothing to answer.
+	// brings it is talking (runPlace). A card with no actions (know, brief,
+	// report) has nothing to answer.
 	bringToAdmin(input: CardInput & { run: RunKey }) {
 		return this.postCard({
 			...input,
-			...placeForRun(input.author, input.run),
+			...this.runPlace(input.author, input.run),
 		})
 	}
 
+	// Where a run's cards and receipt go: where it talks (placeForRun), or,
+	// when it had the one message of the admin's and a thread was started
+	// from that message, in that thread, as its posts are (postFromAgent).
+	// `wokenBy` is that message, so a card moves with it (moveAnswers).
+	private runPlace(
+		agent: CrewKey,
+		run: RunKey
+	): RunPlace & { wokenBy: string | null } {
+		if (threadOfRun(run)) return { ...placeForRun(agent, run), wokenBy: null }
+		const place = placeOfRun(run) ?? placeOf(roomOf(agent))
+		const woken = this.wokenBy(agent, place, run)
+		const wokenBy = woken.sole ? woken.id : null
+		const into = this.answerThread(wokenBy)
+		return into
+			? { place: threadPlace(into.root), parent: into.root, wokenBy }
+			: { place, parent: null, wokenBy }
+	}
+
 	// A card in the place given. Only a brief chooses its places itself.
-	private postCard(input: CardInput & RunPlace & { run: RunKey | null }) {
+	private postCard(
+		input: CardInput &
+			RunPlace & { run: RunKey | null; wokenBy?: string | null }
+	) {
 		const message = this.insert({
 			author: input.author,
 			authorName: displayName(input.author),
@@ -4158,6 +4181,7 @@ export class CrewRoom extends Agent<Env, RoomStateType> {
 			place: input.place,
 			parent: input.parent,
 			run: input.run,
+			wokenBy: input.wokenBy ?? null,
 		})
 		this.push({ type: 'workspace', agent: input.author })
 		this.openCardsChanged()
