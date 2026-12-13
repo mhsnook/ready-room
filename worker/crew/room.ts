@@ -4634,8 +4634,14 @@ export class CrewRoom extends Agent<Env, RoomStateType> {
 	}
 
 	// command-1's brief, in the Ready Room and followed by the room's numbers.
-	// Every older brief and report stops waiting on the admin.
-	recordBrief(input: { title: string; body: string }) {
+	// Every older brief and report stops waiting on the admin. It never
+	// refuses; the refusal stays in the type because a durable write_brief run
+	// can replay a stored step from when it checked a part for each project.
+	recordBrief(input: {
+		title: string
+		body: string
+	}): { ok: true; messageId: string } | { ok: false; error: string } {
+		const facts = this.weeklyFacts()
 		const at = now()
 		this.answerOlderBriefs(at, {
 			actionId: RETIRED.id,
@@ -4650,12 +4656,12 @@ export class CrewRoom extends Agent<Env, RoomStateType> {
 			run: null,
 			kind: 'brief',
 			title: input.title,
-			body: `${input.body}\n\n${briefNumbersPost(this.weeklyFacts())}`,
+			body: `${input.body}\n\n${briefNumbersPost(facts)}`,
 			actions: [],
 		})
 		this.setWeekly({ briefAt: at })
 		this.push({ type: 'command' })
-		return { messageId }
+		return { ok: true, messageId }
 	}
 
 	// The admin starting the weekly meeting: a thread with the coach in the

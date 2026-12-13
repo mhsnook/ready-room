@@ -22,6 +22,9 @@ export const WEEKLY_CARDS = ['brief', 'report'] as const
 export const isWeeklyCard = (kind: string | undefined) =>
 	!!kind && (WEEKLY_CARDS as ReadonlyArray<string>).includes(kind)
 
+// The longest text the coach writes for a brief, before the room's numbers.
+export const BRIEF_BODY_MAX = 12000
+
 // The answer the room gives a brief or a report once a newer brief exists.
 export const RETIRED = { id: 'retired', label: 'A newer brief replaced this' }
 

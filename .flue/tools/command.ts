@@ -7,6 +7,7 @@ import {
 	LOG_ENTRY_MAX,
 	MEETING_SUMMARY_MAX,
 } from '../../shared/weekly-plan'
+import { BRIEF_BODY_MAX } from '../../shared/weekly'
 import { roomFor, wake } from '../crew'
 import { assertBlocks, Text } from './posting'
 
@@ -20,15 +21,16 @@ export function coachTools(run: RunKey) {
 		// character asks for, is refused rather than silently dropped.
 		input: v.strictObject({
 			title: v.pipe(Text, v.maxLength(140)),
-			body: v.pipe(Text, v.maxLength(12000)),
+			body: v.pipe(Text, v.maxLength(BRIEF_BODY_MAX)),
 		}),
 		durable: true,
 		async run({ data, step }) {
 			assertBlocks(data.body)
-			const { messageId } = await step.do('brief', async () =>
+			const posted = await step.do('brief', async () =>
 				(await roomFor()).recordBrief(data)
 			)
-			return { output: { messageId } }
+			if (!posted.ok) return posted.error
+			return { output: { messageId: posted.messageId } }
 		},
 	})
 
