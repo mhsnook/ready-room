@@ -14,7 +14,13 @@ const reposOf = (text: string) => text.split(/[\s,]+/).filter(Boolean)
 
 // One project's fields, or the form that adds one when `project` is null.
 // A project's key is its address, so it is set once.
-export function ProjectForm({ project }: { project: ProjectType | null }) {
+export function ProjectForm({
+	project,
+	onAdded,
+}: {
+	project: ProjectType | null
+	onAdded?: (project: ProjectType) => void
+}) {
 	const save = useSaveProject(!project)
 	const remove = useRemoveProject()
 	const [draft, setDraft] = useState(() =>
@@ -41,7 +47,10 @@ export function ProjectForm({ project }: { project: ProjectType | null }) {
 		save.mutate(parsed.data, {
 			onSuccess: () => {
 				toastSuccess(project ? 'Saved' : `Added ${parsed.data.name}`)
-				if (!project) setDraft(blank)
+				if (!project) {
+					setDraft(blank)
+					onAdded?.(parsed.data)
+				}
 			},
 			onError: (error) => toastError(error.message),
 		})
