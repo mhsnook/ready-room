@@ -134,7 +134,13 @@ import {
 	type FocusInputType,
 	type FocusType,
 } from '../../shared/focus'
-import { clefRequest, readClefReply, type ClefExample } from './clef'
+import {
+	clefRequest,
+	readClefReply,
+	withOutcome,
+	type ClefExample,
+	type ClefOutcome,
+} from './clef'
 import { fauxClefReply } from './faux-clef'
 import { answeredEntry, CHARTER_ACTIONS, editedEntry } from './charter'
 import { checkSave, startingDocuments, type SavedDocument } from './documents'
@@ -2019,11 +2025,10 @@ export class CrewRoom extends Agent<Env, RoomStateType> {
 				? this.wokenBy(input.agent, input.place, input.run)
 				: null
 		// Several messages that joined one run leave which one a post answers
-		// a guess. A shared room labels it anyway, for its side-by-side
-		// answers; a post moves only when the run had the one message.
-		const asked =
-			woken?.id && (woken.sole || isSharedPlace(input.place)) ? woken.id : null
-		const into = woken?.sole ? this.answerThread(woken.id) : null
+		// a guess, so a post is labelled, and moves, only when the run had
+		// the one message.
+		const asked = woken?.sole ? woken.id : null
+		const into = this.answerThread(asked)
 		const at: RunPlace = into
 			? { place: threadPlace(into.root), parent: into.root }
 			: { place: input.place, parent: null }
@@ -2072,16 +2077,22 @@ export class CrewRoom extends Agent<Env, RoomStateType> {
 		const moved = this.sql<MessageRow>`
 			update message set place = ${threadPlace(row.root)}, parent = ${row.root}
 			where woken_by = ${row.root} and place = ${row.place}
+				and id not in (select root from thread)
 			returning *`.map(toMessage)
 		if (moved.length) {
 			this.push({ type: 'moved', from: row.place, messages: moved })
 		}
-		for (const author of new Set(moved.map((message) => message.author))) {
+		const answering = this.sql<{ agent: string }>`
+			select agent from dm_turn
+			where message_id = ${row.root} and done = 0`.map((turn) => turn.agent)
+		for (const author of new Set([
+			...moved.map((message) => message.author),
+			...answering,
+		])) {
 			if (isCrewKey(author)) this.joinThread(row, author)
 		}
 		for (const live of this.dmLive.values()) {
 			if (live.messageId !== row.root) continue
-			this.joinThread(row, live.agent)
 			this.push({
 				type: 'delta',
 				agent: live.agent,
@@ -3643,6 +3654,7 @@ export class CrewRoom extends Agent<Env, RoomStateType> {
 		const reply = piece.text
 			? this.saveDmReply(turn, piece.text)
 			: this.noDmReply(turn)
+		if (reply) this.noteOutcome(turn.messageId, turn.agent, 'posted')
 		this.sql`
 			update dm_turn set done = 1, claimed = 1, reply_id = ${reply}
 			where message_id = ${turn.messageId} and agent = ${turn.agent}`
@@ -6715,13 +6727,32 @@ export class CrewRoom extends Agent<Env, RoomStateType> {
 			delete from run_message
 			where agent = ${agent} and conversation = ${run}`
 		for (const decision of decisions) {
-			const outcomes = JSON.parse(decision.outcomes) as Record<string, string>
-			if (outcomes[agent]) continue
-			outcomes[agent] = posted ? 'posted' : 'silent'
-			this.sql`
-				update clef_decision set outcomes = ${JSON.stringify(outcomes)}
-				where message_id = ${decision.message_id}`
+			this.noteOutcome(
+				decision.message_id,
+				agent,
+				posted ? 'posted' : 'silent',
+				decision.outcomes
+			)
 		}
+	}
+
+	private noteOutcome(
+		messageId: string,
+		agent: CrewKey,
+		outcome: ClefOutcome,
+		saved = this.sql<{ outcomes: string }>`
+			select outcomes from clef_decision where message_id = ${messageId}`[0]
+			?.outcomes
+	) {
+		if (saved === undefined) return
+		const outcomes = withOutcome(
+			JSON.parse(saved) as Record<string, string>,
+			agent,
+			outcome
+		)
+		this.sql`
+			update clef_decision set outcomes = ${JSON.stringify(outcomes)}
+			where message_id = ${messageId}`
 	}
 
 	private takeAgentWake() {

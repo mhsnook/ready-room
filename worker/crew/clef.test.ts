@@ -12,7 +12,7 @@ import {
 	routeTo,
 	type CrewKey,
 } from '../../shared/crew'
-import { clefRequest, readClefReply } from './clef'
+import { clefRequest, readClefReply, withOutcome } from './clef'
 
 describe('the fixed CLEF rules', () => {
 	it.each(['more coming...', 'more coming…', 'more coming...  '])(
@@ -203,16 +203,36 @@ describe("CLEF's reply", () => {
 		expect(kinds('product-1').reply).toContain(displayName('product-1'))
 	})
 
-	it('learns from a reply without naming who was last', () => {
-		const request = clefRequest('clef', 'ok', two, [
+	it('learns from a reply without naming who was last, only when reply is a choice', () => {
+		const examples = [
 			{
 				text: 'sure, go on',
-				routing: { kind: 'reply', agents: ['command-1'] },
+				routing: { kind: 'reply' as const, agents: ['command-1' as const] },
 			},
-		])
-		expect(request.state.admin_corrections).toEqual([
+			{ text: 'a note', routing: { kind: 'room' as const, agents: [] } },
+		]
+		expect(
+			clefRequest('clef', 'ok', two, examples, false, 'product-1').state
+				.admin_corrections
+		).toEqual([
 			{ message: 'sure, go on', decision: 'reply' },
+			{ message: 'a note', decision: 'room' },
 		])
+		expect(
+			clefRequest('clef', 'ok', two, examples).state.admin_corrections
+		).toEqual([{ message: 'a note', decision: 'room' }])
+	})
+})
+
+describe('withOutcome', () => {
+	it("lets a streamed answer, saved after the run, replace the run's silent", () => {
+		const silent = withOutcome({}, 'product-1', 'silent')
+		expect(silent).toEqual({ 'product-1': 'silent' })
+		expect(withOutcome(silent, 'product-1', 'posted')).toEqual({
+			'product-1': 'posted',
+		})
+		const posted = { 'product-1': 'posted' }
+		expect(withOutcome(posted, 'product-1', 'silent')).toBe(posted)
 	})
 })
 

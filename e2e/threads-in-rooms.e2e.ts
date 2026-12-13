@@ -290,6 +290,31 @@ describe('the answers to a message a thread starts from', () => {
 		).toBe(false)
 	})
 
+	it('leave an answer that has a thread of its own where it is', async () => {
+		const asked = await sayInShared(
+			'ready',
+			'Release plan, both of you?\nclef everyone product-1 product-2'
+		)
+		const answers = await eventually(async () => {
+			const said = (await sharedRoom('ready')).messages.filter(
+				(message) => message.wokenBy === asked.id
+			)
+			return said.length === 2 && said
+		})
+		const miles = answers.find((answer) => answer.author === 'product-1')!
+		const keiko = answers.find((answer) => answer.author === 'product-2')!
+		await startThreadIn('ready', { from: 'message', messageId: miles.id })
+		await startThreadIn('ready', { from: 'message', messageId: asked.id })
+		const replies = (await threads()).replies[asked.id] ?? []
+		expect(replies.map((reply) => reply.id)).toContain(keiko.id)
+		expect(replies.map((reply) => reply.id)).not.toContain(miles.id)
+		expect(
+			(await sharedRoom('ready')).messages.some(
+				(message) => message.id === miles.id
+			)
+		).toBe(true)
+	})
+
 	it("follow it into a thread from an agent's own room, posted or streamed, even when the thread starts first", async () => {
 		const asked = await postInRoom(
 			'command-1',

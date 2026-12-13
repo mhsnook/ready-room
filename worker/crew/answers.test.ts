@@ -69,6 +69,14 @@ describe('sideBySideAnswers', () => {
 		expect(sideBySideAnswers(question, [janeway, receipt, other])).toBeNull()
 	})
 
+	it('leaves out a card an agent brought with its answer', () => {
+		const card = message('c', 'command-2', {
+			wokenBy: 'q',
+			card: { kind: 'decide', title: 'Ship?', actions: [], ref: null },
+		})
+		expect(sideBySideAnswers(question, [janeway, card])).toBeNull()
+	})
+
 	it('groups no answers under an agent message', () => {
 		const fromAgent = message('q', 'product-1')
 		expect(sideBySideAnswers(fromAgent, [janeway, data])).toBeNull()

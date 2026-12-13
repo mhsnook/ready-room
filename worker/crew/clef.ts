@@ -81,10 +81,16 @@ export function clefRequest(
 		model,
 		state: {
 			message: text,
-			admin_corrections: examples.map((example) => ({
-				message: example.text,
-				decision: describeRouting(example.routing),
-			})),
+			// A reply example teaches nothing when reply is not a choice.
+			admin_corrections: examples
+				.filter(
+					(example) =>
+						example.routing.kind !== 'reply' || (lastSpeaker && !everyone)
+				)
+				.map((example) => ({
+					message: example.text,
+					decision: describeRouting(example.routing),
+				})),
 		},
 		questions,
 	}
@@ -134,4 +140,19 @@ export function readClefReply(
 			? active[0]
 			: active.find((key) => key === agent?.choice)
 	return chosen ? { kind: 'route', agents: [chosen], by: 'model' } : room
+}
+
+export type ClefOutcome = 'posted' | 'silent'
+
+// What became of a message for an agent it woke. The run records it when it
+// finishes, but a streamed answer is saved when its turn ends, after that,
+// so "posted" replaces an earlier "silent", and "silent" replaces nothing.
+export function withOutcome(
+	outcomes: Record<string, string>,
+	agent: CrewKey,
+	outcome: ClefOutcome
+): Record<string, string> {
+	return outcome === 'silent' && outcomes[agent]
+		? outcomes
+		: { ...outcomes, [agent]: outcome }
 }
