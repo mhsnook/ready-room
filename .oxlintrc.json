@@ -11,6 +11,8 @@
 	"rules": {
 		"jsx-a11y/prefer-tag-over-role": "warn",
 		"no-shadow": "off",
+		"no-await-in-loop": "off",
+		"oxc/no-map-spread": "off",
 		"no-unused-expressions": ["error", { "allowTaggedTemplates": true }]
 	},
 	"categories": {
@@ -27,12 +29,6 @@
 	},
 	"ignorePatterns": ["dist/", ".flue/skills/"],
 	"overrides": [
-		{
-			"files": ["e2e/**/*.ts"],
-			"rules": {
-				"no-await-in-loop": "off"
-			}
-		},
 		{
 			"files": ["src/**/*.{ts,tsx}", "vite.config.ts"],
 			"rules": {
