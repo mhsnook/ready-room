@@ -2019,11 +2019,16 @@ export class CrewRoom extends Agent<Env, RoomStateType> {
 		// since run_message holds the main run's messages alone.
 		run?: RunKey
 	}): { message: CrewMessageType; wake: Array<Wake> } {
-		const asked =
+		const woken =
 			input.run !== undefined && threadOfRun(input.run) === null
 				? this.wokenBy(input.agent, input.place, input.run)
 				: null
-		const into = this.answerThread(asked)
+		// Several messages that joined one run leave which one a post answers
+		// a guess. A shared room labels it anyway, for its side-by-side
+		// answers; a post moves only when the run had the one message.
+		const asked =
+			woken?.id && (woken.sole || isSharedPlace(input.place)) ? woken.id : null
+		const into = woken?.sole ? this.answerThread(woken.id) : null
 		const at: RunPlace = into
 			? { place: threadPlace(into.root), parent: into.root }
 			: { place: input.place, parent: null }
@@ -2067,11 +2072,11 @@ export class CrewRoom extends Agent<Env, RoomStateType> {
 		return { message, wake }
 	}
 
-	// The thread started from the admin's message `asked`, which the answers
-	// to that message follow, posted before it started or after.
+	// The open thread started from the admin's message `asked`, which the
+	// answers to that message follow, posted before it started or after.
 	private answerThread(asked: string | null) {
 		const row = asked ? threadRow(this.sql.bind(this), asked) : null
-		return row?.kind === 'message' ? row : null
+		return row?.kind === 'message' && !row.closed_at ? row : null
 	}
 
 	private joinThread(row: ThreadRow, agent: CrewKey) {
@@ -2104,6 +2109,7 @@ export class CrewRoom extends Agent<Env, RoomStateType> {
 				place: row.place,
 				text: null,
 			})
+			this.dmPushTimer ??= setTimeout(() => this.pushDmLive(), DM_PUSH_MS)
 		}
 	}
 
@@ -2142,7 +2148,8 @@ export class CrewRoom extends Agent<Env, RoomStateType> {
 
 	// The admin's message in `place` that the agent's current main run is
 	// answering: the earliest it received there that the agent has not
-	// answered yet, else the latest, when several joined one run.
+	// answered yet, else the latest, when several joined one run (`sole`
+	// false).
 	private wokenBy(agent: CrewKey, place: PlaceType, run: RunKey) {
 		const asked = this.sql<{ id: string; answered: number }>`
 			select message.id, exists (
@@ -2156,7 +2163,7 @@ export class CrewRoom extends Agent<Env, RoomStateType> {
 				and message.place = ${place}
 				and message.author like 'admin:%'
 			order by message.at`
-		return answering(asked)
+		return { id: answering(asked), sole: asked.length === 1 }
 	}
 
 	// The admin liked one of the answers two or more agents posted to their
