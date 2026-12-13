@@ -1147,6 +1147,15 @@ export function useCrewLive() {
 			const event = JSON.parse(String(data)) as RoomEvent
 			if (event.type === 'message') upsertMessage(queryClient, event.message)
 			if (event.type === 'thread') upsertThread(queryClient, event.thread)
+			if (event.type === 'moved') {
+				const ids = new Set(event.messages.map((message) => message.id))
+				updateTimeline(queryClient, event.from, (timeline) => ({
+					messages: timeline.messages.filter((message) => !ids.has(message.id)),
+				}))
+				for (const message of event.messages) {
+					upsertMessage(queryClient, message)
+				}
+			}
 			if (event.type === 'common-knowledge') {
 				void queryClient.invalidateQueries({
 					queryKey: commonKnowledgeQuery().queryKey,

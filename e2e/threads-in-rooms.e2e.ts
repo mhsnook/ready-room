@@ -2,10 +2,12 @@ import { describe, expect, it } from 'vitest'
 import { handleOf } from '../shared/crew'
 import { threadCounts, threadRows, threadsIn } from '../src/lib/open-threads'
 import {
+	agentRoom,
 	correct,
 	eventually,
 	faux,
 	postInShared,
+	postInRoom,
 	postInThread,
 	runs,
 	sayInShared,
@@ -224,6 +226,59 @@ describe('CLEF in a shared room and its threads', () => {
 			'product-1',
 			'product-2',
 		])
+	})
+})
+
+describe('the answers to a message a thread starts from', () => {
+	it('move into the thread from a shared room, and their agent joins it', async () => {
+		const asked = await postInShared(
+			'ready',
+			'product-2',
+			faux('post_to_shared_room', {
+				room: 'ready',
+				body: 'Three screens, I think.',
+			})
+		)
+		const answer = await eventually(async () =>
+			(await sharedRoom('ready')).messages.find(
+				(message) =>
+					message.wokenBy === asked.id &&
+					message.body === 'Three screens, I think.'
+			)
+		)
+		const thread = await startThreadIn('ready', {
+			from: 'message',
+			messageId: asked.id,
+		})
+		expect(thread.members).toEqual(['product-2'])
+		const replies = (await threads()).replies[asked.id] ?? []
+		expect(replies.map((reply) => reply.id)).toContain(answer.id)
+		expect(
+			(await sharedRoom('ready')).messages.some(
+				(message) => message.id === answer.id
+			)
+		).toBe(false)
+	})
+
+	it("follow it into a thread from an agent's own room, posted or streamed, even when the thread starts first", async () => {
+		const asked = await postInRoom(
+			'command-1',
+			faux('post_to_room', { body: 'The week looks full.' })
+		)
+		await startThreadIn('room:command-1', {
+			from: 'message',
+			messageId: asked.id,
+		})
+		const answers = await eventually(async () => {
+			const said = ((await threads()).replies[asked.id] ?? []).filter(
+				(reply) => reply.author === 'command-1'
+			)
+			return said.length >= 2 && said
+		})
+		expect(answers.map((reply) => reply.body)).toContain('The week looks full.')
+		expect(answers.every((reply) => reply.wokenBy === asked.id)).toBe(true)
+		const room = (await agentRoom('command-1')).messages
+		expect(room.some((message) => message.wokenBy === asked.id)).toBe(false)
 	})
 })
 

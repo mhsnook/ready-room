@@ -1335,3 +1335,6 @@ export type RoomEvent =
 	// A thread of either kind started or closed. Its `seenAt` is null: the
 	// reader's own is in the app.
 	| { type: 'thread'; thread: ThreadType }
+	// Messages left the timeline of `from` for a thread started from the
+	// message they answer; each carries its new place.
+	| { type: 'moved'; from: PlaceType; messages: Array<CrewMessageType> }

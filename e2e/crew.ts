@@ -7,6 +7,7 @@ import type {
 	AgentRoomType,
 	ThreadsType,
 	RunType,
+	PlaceType,
 	SharedPlaceType,
 } from '../shared/crew'
 
@@ -56,9 +57,10 @@ export const startThread = (agent: RoomKey, body: string) =>
 		body,
 	})
 
-// A thread in a shared room. Its first message, if any, goes to `to`.
+// A thread in any room. In a shared room its first message, if any, goes
+// to `to`.
 export const startThreadIn = (
-	place: SharedPlaceType,
+	place: PlaceType,
 	start: { from: 'compose' } | { from: 'message'; messageId: string },
 	body = '',
 	to: Array<RoomKey> = []
