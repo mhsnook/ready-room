@@ -166,6 +166,18 @@ describe('a shared room streams, as a thread does', () => {
 			'product-2',
 		])
 	})
+
+	it('streams the answer of an agent a correction wakes', async () => {
+		const asked = await postInShared('ready', 'product-1', 'Ship date?')
+		await correct(asked.id, ['product-1', 'command-1'])
+		const late = await eventually(async () =>
+			(await sharedRoom('ready')).messages.find(
+				(message) =>
+					message.author === 'command-1' && message.wokenBy === asked.id
+			)
+		)
+		expect(late.body).toBe('Noted.')
+	})
 })
 
 describe('CLEF in a shared room and its threads', () => {

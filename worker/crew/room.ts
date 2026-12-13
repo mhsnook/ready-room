@@ -421,8 +421,8 @@ export type Wake = {
 	// The agent itself, having taken a shared room's message to a thread of
 	// its own: a <thread-start>, not the admin writing.
 	opensThread?: true
-	// The admin's message in the agent's own room, with streamed replies on:
-	// it goes to the agent as a user turn, not a signal.
+	// The admin's message: it goes to the agent as a user turn, whose reply
+	// streams, not as a signal.
 	userTurn?: true
 	// A shared room's thread: the conversation this wake creates records it
 	// (ConversationData), and runs at low effort.
@@ -3573,16 +3573,15 @@ export class CrewRoom extends Agent<Env, RoomStateType> {
 		void this.relayDm(input)
 	}
 
-	// The admin's message a run's streamed turn is answering, while it runs.
-	// A user turn carries no attributes, so the run's tools ask the room.
+	// The admin's message a run's streamed turn is answering, while it runs,
+	// when it has the one. A user turn carries no attributes, so the run's
+	// tools ask the room.
 	private answeringTurn(agent: CrewKey, run: RunKey): string | null {
-		return (
-			this.sql<{ message_id: string }>`
-				select message_id from dm_turn
-				where agent = ${agent} and conversation = ${run}
-					and claimed = 1 and done = 0
-				order by at desc limit 1`[0]?.message_id ?? null
-		)
+		const open = this.sql<{ message_id: string }>`
+			select message_id from dm_turn
+			where agent = ${agent} and conversation = ${run}
+				and claimed = 1 and done = 0`
+		return open.length === 1 ? open[0].message_id : null
 	}
 
 	private claimDmTurn(agent: CrewKey, run: RunKey): string | null {
@@ -3771,6 +3770,19 @@ export class CrewRoom extends Agent<Env, RoomStateType> {
 		}
 	}
 
+	private unreadReplyNote(run: RunKey) {
+		const shared = placeOfRun(run)
+		const where = threadOfRun(run)
+			? 'this thread'
+			: shared
+				? this.sharedRoomName(shared).replace(/^The /, 'the ')
+				: 'your own room'
+		const how = shared
+			? `post_to_shared_room and room "${projectOfPlace(shared) ?? READY_ROOM}"`
+			: 'post_to_room'
+		return `Your last reply to the admin in ${where} could not be shown to them. Post it again with ${how}.`
+	}
+
 	// The room could not read the reply from Flue, so the agent is asked to
 	// post it the old way.
 	private async dmUnread(turn: DmTurn) {
@@ -3778,7 +3790,7 @@ export class CrewRoom extends Agent<Env, RoomStateType> {
 		await deliver(
 			turn.agent,
 			'room.note',
-			`Your last reply to the admin in ${threadOfRun(turn.run) ? 'this thread' : 'your own room'} could not be shown to them. Post it again with post_to_room.`,
+			this.unreadReplyNote(turn.run),
 			undefined,
 			turn.run
 		).catch((error: unknown) =>
@@ -5610,8 +5622,6 @@ export class CrewRoom extends Agent<Env, RoomStateType> {
 		}
 	}
 
-	// The key of the project whose room the run is in, or whose room the
-	// message that woke it was written in, or null.
 	// The other agents the admin's message went to, by its routing and any
 	// correction, who answer it in conversations of their own.
 	private alsoAsked(agent: CrewKey, messageId: string | null) {
@@ -5624,6 +5634,8 @@ export class CrewRoom extends Agent<Env, RoomStateType> {
 		].filter((key) => key !== agent)
 	}
 
+	// The key of the project whose room the run is in, or whose room the
+	// message that woke it was written in, or null.
 	private wokenIn(messageId: string | null, run: RunKey = MAIN_RUN) {
 		const shared = placeOfRun(run)
 		if (shared) return projectOfPlace(shared)
