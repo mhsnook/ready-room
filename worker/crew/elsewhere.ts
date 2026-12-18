@@ -1,4 +1,4 @@
-import { stamp } from './briefing'
+import { messageStamp } from './briefing'
 import { clip } from './steps'
 
 // What an agent said lately in its other conversations: its own room and
@@ -12,7 +12,7 @@ export const ELSEWHERE_MAX = 1500
 export type ElsewherePlace = {
 	name: string
 	// The agent's own messages there, newest first.
-	messages: Array<{ at: string; body: string }>
+	messages: Array<{ id: string; at: string; body: string }>
 }
 
 export function elsewhereText(places: Array<ElsewherePlace>): string | null {
@@ -24,7 +24,7 @@ export function elsewhereText(places: Array<ElsewherePlace>): string | null {
 			.toReversed()
 			.map(
 				(message) =>
-					`- [${stamp(message.at)}] ${clip(message.body.replace(/\s+/g, ' '), ELSEWHERE_LINE)}`
+					`- ${messageStamp(message)} ${clip(message.body.replace(/\s+/g, ' '), ELSEWHERE_LINE)}`
 			)
 		if (!lines.length) continue
 		const block = `${place.name}:\n${lines.join('\n')}`

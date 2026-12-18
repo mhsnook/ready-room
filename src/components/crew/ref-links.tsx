@@ -11,10 +11,11 @@ import { documentsQuery } from '@/lib/crew'
 import { documentStatus } from '@/lib/documents'
 import { dayLabel } from '@/lib/format'
 import { projectsQuery } from '@/lib/projects'
-import { placeLink } from '@/lib/room-tabs'
+import { placeLink, threadLink } from '@/lib/room-tabs'
 import { resolveGithubRef, type RefTarget } from '@/lib/refs'
 import { DocumentLink } from './document-link'
 import { GithubItemCard } from './github-log'
+import { MessageRef } from './message-ref'
 import { RefCard } from './ref-card'
 
 const refLinkClass = 'text-primary-700 underline'
@@ -42,14 +43,19 @@ export function RefLink({
 		case 'thread':
 			return (
 				<Link
-					to="/threads"
-					search={{ thread: target.root }}
+					{...threadLink(target.root)}
 					className={refLinkClass}
 					data-testid="crew-thread-link"
 					data-key={target.root}
 				>
 					{Children.count(children) ? children : 'a thread'}
 				</Link>
+			)
+		case 'message':
+			return (
+				<MessageRef id={target.id} className={refLinkClass}>
+					{children}
+				</MessageRef>
 			)
 		case 'room':
 			return <RoomLink place={target.place}>{children}</RoomLink>

@@ -1248,6 +1248,9 @@ export type ThreadStartType = z.infer<typeof ThreadStartSchema>
 // before threads lived outside agents' rooms links as `thread:<room>/<id>`.
 export const threadHref = (root: string) => `thread:${root}`
 
+// A link to one message, in any room or thread, as `[text](msg:<id>)`.
+export const messageHref = (id: string) => `msg:${id}`
+
 // One subject's room: its latest messages, and when this admin last opened
 // it. Its threads are in the threads list (ThreadsSchema).
 export const AgentRoomSchema = z.object({
@@ -1268,16 +1271,7 @@ export const CommandSchema = z.object({
 })
 export type CommandType = z.infer<typeof CommandSchema>
 
-// An agent's persona: the admin's own text once they have written one,
-// otherwise the one in code. `original` is the code's, for restoring.
-export const CharacterSchema = z.object({
-	text: z.string(),
-	original: z.string(),
-	editedAt: z.string().nullable(),
-})
-export type CharacterType = z.infer<typeof CharacterSchema>
-
-// A change the admin made to an agent's workspace or character, which the
+// A change the admin made to an agent's workspace, which the
 // agent hears about on its next run.
 export const AdminChangeSchema = z.object({
 	what: z.string(),
@@ -1287,8 +1281,6 @@ export type AdminChangeType = z.infer<typeof AdminChangeSchema>
 
 export const WorkspaceSchema = z.object({
 	agent: z.enum(crewKeys),
-	// Null for a seat that has not started.
-	character: CharacterSchema.nullable(),
 	todos: z.array(TodoSchema),
 	memory: z.array(MemorySchema),
 	openItems: z.array(OpenItemSchema),

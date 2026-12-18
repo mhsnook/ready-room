@@ -14,14 +14,14 @@ describe('elsewhereText', () => {
 			{
 				name: 'Your own room',
 				messages: [
-					{ at: at(3), body: 'third' },
-					{ at: at(2), body: 'second' },
-					{ at: at(1), body: 'first' },
+					{ id: 'm3', at: at(3), body: 'third' },
+					{ id: 'm2', at: at(2), body: 'second' },
+					{ id: 'm1', at: at(1), body: 'first' },
 				],
 			},
 		])
 		expect(text).toContain('Your own room:')
-		expect(text).toContain('second')
+		expect(text).toContain('- [2026-12-02 10:02 UTC, msg:m2] second')
 		expect(text).not.toContain('first')
 		expect(text!.indexOf('second')).toBeLessThan(text!.indexOf('third'))
 	})
@@ -32,8 +32,8 @@ describe('elsewhereText', () => {
 			Array.from({ length: 20 }, (_, index) => ({
 				name: `Room ${index}`,
 				messages: [
-					{ at: at(2), body: long },
-					{ at: at(1), body: long },
+					{ id: 'm2', at: at(2), body: long },
+					{ id: 'm1', at: at(1), body: long },
 				],
 			}))
 		)!

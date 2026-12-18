@@ -26,6 +26,7 @@ import {
 	type ThreadType,
 	type ThreadsType,
 	type MessagePlaceType,
+	MessagePlaceSchema,
 	DocumentSchema,
 	DocumentSummarySchema,
 	GithubLogSchema,
@@ -501,7 +502,7 @@ export function useEditCommonKnowledge() {
 	})
 }
 
-// A change the admin makes to one agent's workspace or character, which
+// A change the admin makes to one agent's workspace, which
 // reloads that workspace once the room has it.
 function useWorkspaceChange<TInput>(
 	agent: CrewKey,
@@ -536,19 +537,6 @@ export const useAddMemory = (agent: CrewKey) =>
 			method: 'POST',
 			json: { text },
 		})
-	)
-
-export const useSetCharacter = (agent: CrewKey) =>
-	useWorkspaceChange(agent, (text: string) =>
-		adminFetch(`crew/agents/${agent}/character`, {
-			method: 'PUT',
-			json: { text },
-		})
-	)
-
-export const useRestoreCharacter = (agent: CrewKey) =>
-	useWorkspaceChange(agent, () =>
-		adminFetch(`crew/agents/${agent}/character`, { method: 'DELETE' })
 	)
 
 export const useAddTodo = (agent: CrewKey) =>
@@ -915,6 +903,13 @@ export function useFileDraft() {
 
 // The element id of a message in a timeline, to scroll to it.
 export const messageElementId = (id: string) => `message-${id}`
+
+const MessagePlaceResponse = z.object({ place: MessagePlaceSchema })
+
+export const fetchMessagePlace = async (id: string) =>
+	MessagePlaceResponse.parse(
+		await adminFetch(`crew/messages/${encodeURIComponent(id)}/place`)
+	).place
 
 // Approves, redoes or expands one step of a flow card. The socket brings
 // the card back with the step changed.
