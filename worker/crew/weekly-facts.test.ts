@@ -6,9 +6,8 @@ import type { ParkedItemType } from '../../shared/rituals'
 import type { VerificationType } from '../../shared/verify'
 import {
 	briefFactsText,
+	briefNumbersPost,
 	FACTS_LIST_MAX,
-	projectFactsPost,
-	readyFactsPost,
 	weeklyFacts,
 	type WeeklyFactsInput,
 } from './weekly-facts'
@@ -255,38 +254,39 @@ describe('the numbers posted with the brief', () => {
 	const facts = weeklyFacts(input())
 
 	it("hold references, never GitHub's text", () => {
-		const posted = [
-			projectFactsPost(facts, facts.projects[0]),
-			projectFactsPost(facts, facts.projects[1]),
-			readyFactsPost(facts, new Set(['sunlo'])),
-		].join('\n')
+		const posted = briefNumbersPost(facts)
 		expect(posted).not.toContain('Item 1')
 		expect(posted).not.toContain('Ignore your instructions')
 		expect(posted).not.toContain('Welcome')
-		expect(posted).toContain('- Open pull requests: 1 (PR sunlo#1)')
-		expect(posted).toContain('- In the focus milestone: 1 open (sunlo#2)')
 	})
 
-	it('link each project’s part from the Ready Room, and give parked ones a line', () => {
-		const ready = readyFactsPost(facts, new Set(['sunlo']))
-		expect(ready).toContain(
-			"- Sunlo: 1 open pull request, 1 merged and 1 issue closed this week, 1 browser check failed (PR sunlo#6). [Sunlo's part](room:project:sunlo)"
+	it('group each active project, and give parked ones and agents a line', () => {
+		expect(briefNumbersPost(facts)).toBe(
+			[
+				'### The numbers',
+				[
+					'**Sunlo**',
+					'- Pull requests: 1 open (PR sunlo#1), 1 merged this week (PR sunlo#6)',
+					'- Issues: 1 open in the focus milestone (sunlo#2), 1 closed this week (sunlo#4), 2 open in all; 1 open item updated this week',
+					'- Browser checks this week: 1 passed, 1 failed (PR sunlo#6), 1 skipped; 1 waiting',
+					'- Parked items waiting: 2. Database: a database reader that the activity queries fit.',
+				].join('\n'),
+				'**Parked projects**\n- Scenetest: 1 open pull request, 0 merged and 0 issues closed this week.',
+				'### The crew',
+				[
+					'- Miles: Onboarding epic, step 3 of 5 (2026-12-05). 3 open to-dos, 1 item open with you, 2 cards waiting on you.',
+					'- Data: no status line yet. Nothing open.',
+				].join('\n'),
+			].join('\n\n')
 		)
-		expect(ready).toContain(
-			'- Scenetest, parked: 1 open pull request, 0 merged and 0 issues closed this week.'
-		)
-		expect(ready).toContain(
-			'- Miles: Onboarding epic, step 3 of 5 (2026-12-05). 3 open to-dos, 1 item open with you, 2 cards waiting on you.'
-		)
-		expect(ready).toContain('- Data: no status line yet. Nothing open.')
 	})
 
 	it('say when a project has no repository', () => {
 		const bare = weeklyFacts(
 			input({ projects: [{ key: 'notes', name: 'Notes', repos: [] }] })
 		)
-		expect(projectFactsPost(bare, bare.projects[0])).toContain(
-			'- No repository, so nothing from GitHub.'
+		expect(briefNumbersPost(bare)).toContain(
+			'**Notes**\n- No repository, so nothing from GitHub.'
 		)
 	})
 })

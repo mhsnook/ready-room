@@ -325,12 +325,7 @@ import {
 	waitingBriefs,
 	writeStatusLine,
 } from './weekly'
-import {
-	briefFactsText,
-	projectFactsPost,
-	readyFactsPost,
-	weeklyFacts,
-} from './weekly-facts'
+import { briefFactsText, briefNumbersPost, weeklyFacts } from './weekly-facts'
 import {
 	feedbackSources,
 	feedbackTriage,
@@ -4975,28 +4970,15 @@ export class CrewRoom extends Agent<Env, RoomStateType> {
 		return briefFactsText(this.weeklyFacts())
 	}
 
-	// command-1's brief: its part for each project in that project's room,
-	// then the brief in the Ready Room, each followed by the room's numbers.
-	// Every older brief and report stops waiting on the admin.
+	// command-1's brief, in the Ready Room and followed by the room's numbers.
+	// Every older brief and report stops waiting on the admin. It never
+	// refuses; the refusal stays in the type because a durable write_brief run
+	// can replay a stored step from when it checked a part for each project.
 	recordBrief(input: {
 		title: string
 		body: string
-		projects: Array<{ project: string; body: string }>
 	}): { ok: true; messageId: string } | { ok: false; error: string } {
 		const facts = this.weeklyFacts()
-		const keys = input.projects.map((part) => part.project)
-		const unknown = keys.filter(
-			(key) => !facts.projects.some((project) => project.key === key)
-		)
-		if (unknown.length) {
-			return {
-				ok: false,
-				error: `No project has the key ${unknown.join(', ')}. The projects are ${facts.projects.map((project) => project.key).join(', ') || 'none yet'}.`,
-			}
-		}
-		if (new Set(keys).size < keys.length) {
-			return { ok: false, error: 'Give each project one part.' }
-		}
 		const at = now()
 		this.answerOlderBriefs(at, {
 			actionId: RETIRED.id,
@@ -5004,20 +4986,6 @@ export class CrewRoom extends Agent<Env, RoomStateType> {
 			by: displayName('command-1'),
 			at,
 		})
-		for (const part of input.projects) {
-			const project = facts.projects.find((one) => one.key === part.project)
-			if (!project) continue
-			this.postCard({
-				author: 'command-1',
-				place: projectPlace(project.key),
-				parent: null,
-				run: null,
-				kind: 'brief',
-				title: `${project.name}: ${input.title}`,
-				body: `${part.body}\n\n${projectFactsPost(facts, project)}`,
-				actions: [],
-			})
-		}
 		const messageId = this.postCard({
 			author: 'command-1',
 			place: READY_ROOM,
@@ -5025,11 +4993,9 @@ export class CrewRoom extends Agent<Env, RoomStateType> {
 			run: null,
 			kind: 'brief',
 			title: input.title,
-			body: `${input.body}\n\n${readyFactsPost(facts, new Set(keys))}`,
+			body: `${input.body}\n\n${briefNumbersPost(facts)}`,
 			actions: [],
 		})
-		// The time before its parts, so every card of this brief is at or
-		// after it, and every older one before it.
 		this.setWeekly({ briefAt: at })
 		this.push({ type: 'command' })
 		return { ok: true, messageId }

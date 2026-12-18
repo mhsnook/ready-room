@@ -1,6 +1,7 @@
 import { readFileSync } from 'node:fs'
 import { DatabaseSync } from 'node:sqlite'
 import { describe, expect, it } from 'vitest'
+import { CardSchema } from '../../shared/crew'
 import { olderThan, RETIRED } from '../../shared/weekly'
 import type { Sql } from './paintings'
 import {
@@ -57,12 +58,18 @@ function weeklyRoom() {
 		strings: TemplateStringsArray,
 		...values: Array<string | number | null>
 	) => db.prepare(strings.join('?')).all(...values) as Array<T>
-	const card = (id: string, at: string, kind: string, answer?: string) =>
+	const card = (
+		id: string,
+		at: string,
+		kind: string,
+		answer?: string,
+		place = 'ready'
+	) =>
 		sql`
 			insert into message (id, at, author, author_name, body, card, answer, place)
 			values (${id}, ${at}, 'command-1', 'Janeway', 'text',
 				${JSON.stringify({ kind, title: id, actions: [], ref: null })},
-				${answer ?? null}, 'ready')`
+				${answer ?? null}, ${place})`
 	return { sql, card }
 }
 
@@ -109,6 +116,24 @@ describe('the briefs waiting on the admin', () => {
 	})
 })
 
+describe("a brief's part from when briefs had one in each project's room", () => {
+	it('still loads as a brief card, and a newer brief retires it', () => {
+		const { sql, card } = weeklyRoom()
+		card('part', '2026-11-15T04:00:00Z', 'brief', undefined, 'project:sunlo')
+		const stored = sql<{ card: string }>`
+			select card from message where id = 'part'`[0]
+		expect(CardSchema.parse(JSON.parse(stored.card)).kind).toBe('brief')
+		expect(
+			answerOlderBriefs(sql, '2026-11-22T04:00:00Z', {
+				actionId: RETIRED.id,
+				label: RETIRED.label,
+				by: 'Janeway',
+				at: '2026-11-22T04:00:00Z',
+			})
+		).toEqual(['part'])
+	})
+})
+
 describe('status lines', () => {
 	it('keeps one line an agent, the latest', () => {
 		const { sql } = weeklyRoom()
@@ -126,7 +151,7 @@ describe('status lines', () => {
 
 describe('olderThan', () => {
 	const briefAt = '2026-11-22T04:00:00Z'
-	it("keeps the current brief's other parts and reports", () => {
+	it('keeps what was posted with the current brief', () => {
 		expect(olderThan('2026-11-22T09:00:00Z', briefAt)).toBe(briefAt)
 		expect(olderThan(briefAt, briefAt)).toBe(briefAt)
 	})

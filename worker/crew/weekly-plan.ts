@@ -16,6 +16,7 @@ import {
 	type GithubItemType,
 } from '../../shared/crew'
 import type { RitualType } from '../../shared/rituals'
+import { BRIEF_BODY_MAX } from '../../shared/weekly'
 import { plural } from '../../shared/standards'
 import type { FeedbackWaitingType } from '../feedback'
 import { stamp } from './briefing'
@@ -444,8 +445,9 @@ const day = (iso: string) => iso.slice(0, 10)
 
 type Doc = Pick<DocumentType, 'id' | 'revision' | 'byName' | 'at' | 'text'>
 
-// The brief the meeting follows, as Janeway wrote it in the Ready Room.
-export const BRIEF_QUOTED_MAX = 6000
+// The brief the meeting follows, as posted in the Ready Room: Janeway's text
+// and the room's numbers under it.
+export const BRIEF_QUOTED_MAX = BRIEF_BODY_MAX + 4000
 
 export type MeetingTextInput = MeetingFactsInput & {
 	timezone: string
