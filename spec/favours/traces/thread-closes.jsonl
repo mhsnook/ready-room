@@ -1,0 +1,5 @@
+{"action":"State::init","state":{"fav":"NotAsked","by":"Nobody","replies":0}}
+{"action":"State::ask_from_thread","state":{"fav":"Open","by":"Nobody","replies":0}}
+{"action":"State::helper_posts","args":[false],"state":{"fav":"Open","by":"Nobody","replies":1}}
+{"action":"State::close_parent","state":{"fav":"Closed","by":"Thread","replies":1}}
+{"action":"State::helper_run_ends","state":{"fav":"Closed","by":"Thread","replies":1}}

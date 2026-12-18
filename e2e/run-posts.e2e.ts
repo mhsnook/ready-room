@@ -1,11 +1,12 @@
 import { afterEach, describe, expect, it } from 'vitest'
-import { handleOf, type CrewMessageType, type RoomKey } from '../shared/crew'
+import { handleOf, type CrewMessageType } from '../shared/crew'
 import {
 	agentRoom,
 	answer,
 	closeThread,
 	eventually,
 	faux,
+	favourAsked,
 	listen,
 	postInRoom,
 	postInShared,
@@ -176,19 +177,6 @@ describe('a shared room', () => {
 	})
 })
 
-// The note of the favour asked of `helper`, once it is there: from the
-// thread `asked`, or with a note that begins with `asked`.
-const noteTo = (helper: RoomKey, asked: string) =>
-	eventually(
-		async () =>
-			(await threads()).threads.find(
-				(thread) =>
-					thread.kind === 'favour' &&
-					thread.agent === helper &&
-					(thread.root.parent === asked || thread.root.body.startsWith(asked))
-			)?.root
-	)
-
 describe('a favour', () => {
 	it('keeps its helper’s card in the favour, counts it in the asker’s room, and sends the answer back to the favour', async () => {
 		const before = await openCards('room:command-1')
@@ -200,17 +188,22 @@ describe('a favour', () => {
 				body: decide('Lend a hand?'),
 			})
 		)
-		const note = await noteTo('product-2', asking.root.id)
+		const { root: note } = await favourAsked('product-2', asking.root.id)
 		const card = await eventually(async () =>
 			cardIn(await repliesIn(note.id), 'Lend a hand?')
 		)
 		expect(card).toMatchObject({ place: `thread:${note.id}`, parent: note.id })
 		expect(await openCards('room:command-1')).toBe(before + 1)
 		expect(await openCards('room:product-2')).toBe(helperBefore)
+		// The card waits, so the favour waits on the admin, not lapsed.
+		expect(await favourAsked('product-2', asking.root.id)).toMatchObject({
+			state: 'open',
+			turn: 'helper',
+		})
 
 		await answer(card.id, 'option-1')
 
-		expect(await heardIn('Lend a hand?')).toBe(`thread:${note.id}`)
+		expect(await heardIn('Lend a hand?')).toBe(`favour:${note.id}`)
 	})
 
 	it('is no message to start the admin’s thread from', async () => {
@@ -221,7 +214,7 @@ describe('a favour', () => {
 				body: 'One number, please.',
 			})
 		)
-		const note = await noteTo('command-2', 'One number, please.')
+		const { root: note } = await favourAsked('command-2', 'One number, please.')
 		expect(note.place).toBe('room:command-1')
 		const started = await request('/crew/threads', {
 			body: {
@@ -230,48 +223,6 @@ describe('a favour', () => {
 			},
 		})
 		expect(started.status).toBe(409)
-	})
-
-	it('runs its helper in the favour’s conversation, and the asker hears the reply where it asked', async () => {
-		const asking = await startThread(
-			'command-1',
-			faux('pass_note', {
-				to: handleOf('product-1'),
-				body: `We ship Friday, and the admin wants this week's sign-ups counted before then.\n${faux(
-					'reply_in_thread',
-					{
-						body: faux('post_to_room', { body: 'Heard: forty-two' }),
-						close: true,
-					}
-				)}`,
-			})
-		)
-		const note = await noteTo('product-1', asking.root.id)
-		const reply = await eventually(async () =>
-			(await repliesIn(note.id)).find(
-				(message) => message.author === 'product-1' && !message.receipt
-			)
-		)
-		expect(reply).toMatchObject({
-			place: `thread:${note.id}`,
-			parent: note.id,
-		})
-		const helperRun = (await runs()).find(
-			(run) => run.agent === 'product-1' && run.thread === note.id
-		)
-		expect(helperRun?.conversation).toBe(`thread:${note.id}`)
-
-		const heard = await eventually(async () =>
-			(await repliesIn(asking.root.id)).find(
-				(message) => message.body === 'Heard: forty-two'
-			)
-		)
-		expect(heard).toMatchObject({
-			author: 'command-1',
-			parent: asking.root.id,
-		})
-		const closed = await noteTo('product-1', asking.root.id)
-		expect(closed.thread?.closedAt).not.toBeNull()
 	})
 })
 
@@ -287,21 +238,18 @@ describe('a favour’s cards', () => {
 				body: [
 					'Nine cards, then one reply.',
 					...cards,
-					faux('reply_in_thread', { body: 'Done with all nine.' }),
+					faux('reply_to_favour', { body: 'Done with all nine.' }),
 				].join('\n'),
 			})
 		)
-		const note = await noteTo('command-2', asking.root.id)
-		await eventually(async () =>
-			(await repliesIn(note.id)).some(
-				(reply) => reply.body === 'Done with all nine.'
-			)
-		)
+		const { root: note } = await favourAsked('command-2', asking.root.id)
+		const closed = await eventually(async () => {
+			const favour = await favourAsked('command-2', asking.root.id)
+			return favour.state === 'closed' && favour
+		})
 		const replies = await repliesIn(note.id)
 		expect(replies.filter((reply) => reply.card)).toHaveLength(9)
-		expect(
-			(await noteTo('command-2', asking.root.id)).thread?.closedAt
-		).toBeNull()
+		expect(closed.closedBy).toBe('answered')
 	})
 })
 

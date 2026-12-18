@@ -18,10 +18,13 @@ import {
 	CommandSchema,
 	CommonKnowledgeSchema,
 	CrewMessageSchema,
+	FavourSchema,
 	ThreadSchema,
 	threadPlace,
 	type ThreadStartType,
+	type FavourType,
 	type ThreadType,
+	type ThreadsType,
 	type MessagePlaceType,
 	MessagePlaceSchema,
 	DocumentSchema,
@@ -725,7 +728,6 @@ const pendingMessage = (
 	corrected: null,
 	receipt: false,
 	parent,
-	thread: null,
 	github: null,
 	wokenBy: null,
 	pick: null,
@@ -902,12 +904,37 @@ export function useFileDraft() {
 // The element id of a message in a timeline, to scroll to it.
 export const messageElementId = (id: string) => `message-${id}`
 
-const MessagePlaceResponse = z.object({ place: MessagePlaceSchema })
+// A favour's reply shows under its note, once the chip is open.
+const MessagePlaceResponse = z.object({
+	place: MessagePlaceSchema,
+	favour: z.string().optional(),
+})
 
 export const fetchMessagePlace = async (id: string) =>
 	MessagePlaceResponse.parse(
 		await adminFetch(`crew/messages/${encodeURIComponent(id)}/place`)
-	).place
+	)
+
+// Whether a favour's chip is open, kept in the cache so a `msg:` link to a
+// reply in it can open it.
+const favourOpenKey = (root: string) => ['crew', 'favour-open', root] as const
+
+export function useFavourOpen(root: string, initial: boolean) {
+	const queryClient = useQueryClient()
+	const { data: open = initial } = useQuery({
+		queryKey: favourOpenKey(root),
+		queryFn: () => initial,
+		enabled: false,
+		staleTime: Infinity,
+	})
+	return [
+		open,
+		(next: boolean) => queryClient.setQueryData(favourOpenKey(root), next),
+	] as const
+}
+
+export const openFavour = (queryClient: QueryClient, root: string) =>
+	queryClient.setQueryData(favourOpenKey(root), true)
 
 // Approves, redoes or expands one step of a flow card. The socket brings
 // the card back with the step changed.
@@ -965,35 +992,57 @@ export async function markSeen(
 
 // ---- Threads -------------------------------------------------------------
 
-function changeThreads(
+function changeList(
 	queryClient: QueryClient,
-	change: (threads: Array<ThreadType>) => Array<ThreadType>
+	change: (cached: ThreadsType) => Partial<ThreadsType>
 ) {
 	queryClient.setQueryData(threadsQuery().queryKey, (cached) =>
-		cached ? { ...cached, threads: change(cached.threads) } : cached
+		cached ? { ...cached, ...change(cached) } : cached
 	)
 }
 
-// A thread that started or closed. Its seenAt is the reader's own, which a
-// pushed thread does not carry.
-function upsertThread(queryClient: QueryClient, thread: ThreadType) {
-	changeThreads(queryClient, (threads) => {
-		const index = threads.findIndex((t) => t.root.id === thread.root.id)
-		if (index === -1) return [thread, ...threads]
-		return threads.with(index, {
-			...thread,
-			seenAt: threads[index].seenAt ?? thread.seenAt,
-		})
+type Listed = { root: { id: string }; seenAt: string | null }
+
+// A thread or favour that started, moved or closed. Its seenAt is the
+// reader's own, which a pushed one does not carry.
+function upsertByRoot<T extends Listed>(list: Array<T>, item: T): Array<T> {
+	const index = list.findIndex((one) => one.root.id === item.root.id)
+	if (index === -1) return [item, ...list]
+	return list.with(index, {
+		...item,
+		seenAt: list[index].seenAt ?? item.seenAt,
 	})
 }
 
-// The thread open in front of the admin counts as read in this browser,
-// without telling the server each time a reply arrives.
+function seenIn<T extends Listed>(
+	list: Array<T>,
+	root: string,
+	seenAt: string
+) {
+	const index = list.findIndex((one) => one.root.id === root)
+	return index === -1 ? list : list.with(index, { ...list[index], seenAt })
+}
+
+function upsertThread(queryClient: QueryClient, thread: ThreadType) {
+	changeList(queryClient, (cached) => ({
+		threads: upsertByRoot(cached.threads, thread),
+	}))
+}
+
+function upsertFavour(queryClient: QueryClient, favour: FavourType) {
+	changeList(queryClient, (cached) => ({
+		favours: upsertByRoot(cached.favours, favour),
+	}))
+}
+
+// The thread or favour open in front of the admin counts as read in this
+// browser, without telling the server each time a reply arrives.
 function threadSeenHere(queryClient: QueryClient, root: string) {
 	const seenAt = new Date().toISOString()
-	changeThreads(queryClient, (threads) =>
-		threads.map((t) => (t.root.id === root ? { ...t, seenAt } : t))
-	)
+	changeList(queryClient, (cached) => ({
+		threads: seenIn(cached.threads, root, seenAt),
+		favours: seenIn(cached.favours, root, seenAt),
+	}))
 }
 
 // While a thread is open, it counts as read: on the server when it opens
@@ -1085,13 +1134,41 @@ export function useCloseThread() {
 	})
 }
 
+export function useCloseFavour() {
+	const queryClient = useQueryClient()
+	return useMutation({
+		mutationFn: async (root: string) =>
+			FavourSchema.parse(
+				await adminFetch(`crew/favours/${root}/close`, { method: 'POST' })
+			),
+		onSuccess: (favour) => upsertFavour(queryClient, favour),
+		onError: (error) => toastError(error.message),
+	})
+}
+
+// The favour each note asked, by the note's id. Kept per favours list, which
+// a reply arriving leaves as it is, so a selector returns the same map.
+const favoursByList = new WeakMap<
+	Array<FavourType>,
+	ReadonlyMap<string, FavourType>
+>()
+export function favoursByRoot(data: ThreadsType) {
+	let byRoot = favoursByList.get(data.favours)
+	if (!byRoot) {
+		byRoot = new Map(data.favours.map((favour) => [favour.root.id, favour]))
+		favoursByList.set(data.favours, byRoot)
+	}
+	return byRoot
+}
+
 // Cards in a thread that wait on the admin's answer.
 export const threadCardsWaiting = (replies: Array<CrewMessageType>) =>
 	replies.filter(waitsOnAdmin).length
 
-// Replies in a thread someone else wrote since the admin last read it.
+// Replies in a thread or a favour someone else wrote since the admin last
+// read it.
 export const threadUnread = (
-	thread: ThreadType,
+	thread: Pick<ThreadType, 'seenAt'>,
 	replies: Array<CrewMessageType>,
 	myAuthor: string
 ) =>
@@ -1154,6 +1231,7 @@ export function useCrewLive() {
 			const event = JSON.parse(String(data)) as RoomEvent
 			if (event.type === 'message') upsertMessage(queryClient, event.message)
 			if (event.type === 'thread') upsertThread(queryClient, event.thread)
+			if (event.type === 'favour') upsertFavour(queryClient, event.favour)
 			if (event.type === 'moved') moveMessages(queryClient, event)
 			if (event.type === 'common-knowledge') {
 				void queryClient.invalidateQueries({
@@ -1260,8 +1338,8 @@ export const isWorking = (status: { state: string } | undefined) =>
 
 // Which of an agent's Flue conversations a room's timeline shows: a shared
 // room its own, and an agent's own room every other one except those of the
-// threads in it (`threads`, by root), which each thread shows. A favour the
-// agent was asked lives in the asker's room, so its run shows here.
+// threads in it (`threads`, by root), which each thread shows, and its
+// favours, whose progress shows under their notes.
 export const conversationShownIn = (
 	place: SharedPlaceType | null,
 	threads: ReadonlyArray<string> = []
@@ -1270,11 +1348,16 @@ export const conversationShownIn = (
 	return (conversation: string) =>
 		place
 			? conversation === `shared:${place}`
-			: !conversation.startsWith('shared:') && !elsewhere.has(conversation)
+			: !conversation.startsWith('shared:') &&
+				!conversation.startsWith('favour:') &&
+				!elsewhere.has(conversation)
 }
 
 export const threadConversation = (root: string) => (conversation: string) =>
 	conversation === `thread:${root}`
+
+export const favourConversation = (root: string) => (conversation: string) =>
+	conversation === `favour:${root}`
 
 // The agent's own room with its threads, for its entry under Direct
 // messages and its profile.

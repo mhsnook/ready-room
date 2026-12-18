@@ -23,11 +23,10 @@ import {
 } from '../worker/crew/room'
 import {
 	conversationData,
-	FAVOUR_SIGNAL,
 	MENTION_SIGNAL,
 	MAIN_RUN,
 	placeOfRun,
-	threadOfRun,
+	rootOfRun,
 	wakeRun,
 	type ConversationData,
 	type RunKey,
@@ -51,10 +50,10 @@ const crewAgents = (): Partial<Record<CrewKey, Agent>> => ({
 	'product-2': Product2,
 })
 
-// Each thread has a conversation of its own, its owner's, so a thread's
-// work, a favour included, stays out of the agent's running memory. Its
-// first dispatch creates it with this, as initialData, which the agent reads
-// with useInitialData for good.
+// Each thread and each favour has a conversation of its own, so its work
+// stays out of the agent's running memory. Its first dispatch creates it
+// with this, as initialData, which the agent reads with useInitialData for
+// good.
 // A triage run has a conversation of its own, one per batch, with no tool
 // that reaches a room or GitHub (useCrewMember). It triages one project's
 // items; a triage conversation from before projects has no `project`.
@@ -62,11 +61,11 @@ export type { ConversationData }
 export const triageConversation = (project: string, at: Date) =>
 	`triage:${project}:${at.toISOString()}`
 // The conversations whose runs the room logs: an agent's main one, its
-// shared rooms' and its threads', not a triage run's.
+// shared rooms', its threads' and its favours', not a triage run's.
 const logged = (conversation: string) =>
 	conversation === CONVERSATION ||
 	placeOfRun(conversation) !== null ||
-	threadOfRun(conversation) !== null
+	rootOfRun(conversation) !== null
 
 // One stub for each conversation, not each isolate: getAgentByName
 // initialises the room on every call, and one agent's conversations are
@@ -127,8 +126,11 @@ observe((event) => {
 	if (event.type === 'submission_settled') {
 		const key = { agent, conversation, submission: event.submissionId }
 		const instance = `${agent}/${conversation}`
-		record(instance, (room) =>
-			room.settleRun(key, event.outcome, event.error?.message ?? null)
+		record(instance, async (room) =>
+			wake(
+				await room.settleRun(key, event.outcome, event.error?.message ?? null),
+				agent
+			)
 		)
 		forgetWhenQuiet(instance)
 		return
@@ -149,14 +151,16 @@ export async function wake(wakes: Array<Wake>, from: string) {
 	await Promise.all(
 		wakes.map((one) => {
 			const { agent, body, messageId, place, thread } = one
-			const type = one.opensThread
-				? 'thread.start'
-				: thread?.to === 'owner'
-					? one.shared
-						? MENTION_SIGNAL
-						: FAVOUR_SIGNAL
+			const type = one.favour
+				? one.favour.to === 'asker'
+					? 'favour.reply'
+					: one.messageId === one.favour.root
+						? 'favour.note'
+						: 'favour.message'
+				: one.opensThread
+					? 'thread.start'
 					: thread
-						? 'thread.reply'
+						? MENTION_SIGNAL
 						: roomOfPlace(place)
 							? 'room.message'
 							: 'shared-room.message'
@@ -167,14 +171,22 @@ export async function wake(wakes: Array<Wake>, from: string) {
 					? { room: projectOfPlace(place) ?? READY_ROOM }
 					: {}),
 				...(thread ? { thread: thread.root } : {}),
+				...(one.favour ? { favour: one.favour.root } : {}),
 			}
 			const run = wakeRun(one)
 			const delivery = one.userTurn
 				? deliverDm(agent, messageId, body, run, one.shared)
 				: deliver(agent, type, body, attributes, run, one.shared)
-			return delivery.catch((error: unknown) =>
+			return delivery.catch(async (error: unknown) => {
 				console.error(`Could not wake ${agent}`, error)
-			)
+				if (one.favour) {
+					const room = await roomFor()
+					await wake(
+						await room.favourWakeFailed(one.favour.root, one.favour.to),
+						from
+					)
+				}
+			})
 		})
 	)
 }
@@ -218,10 +230,7 @@ export async function deliver(
 ) {
 	const target = crewAgents()[agent]
 	if (!target) return
-	const initialData = conversationData(run, {
-		favour: type === FAVOUR_SIGNAL,
-		shared,
-	})
+	const initialData = conversationData(run, { shared })
 	await dispatch(target, {
 		id: run,
 		...(initialData ? { initialData } : {}),

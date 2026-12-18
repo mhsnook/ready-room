@@ -10,6 +10,7 @@ import {
 	foldThreads,
 	keyRunsByConversation,
 	keyTurnsByAgent,
+	moveFavoursOutOfThreads,
 } from './conversations'
 import type { Sql } from './paintings'
 
@@ -465,5 +466,135 @@ describe('addThreadMembers', () => {
 		const sql = sqlOf(db)
 		addThreadMembers(sql)
 		expect(sql`select count(*) as n from thread_member`).toEqual([{ n: 0 }])
+	})
+})
+
+const moveFavours = (sql: Sql) =>
+	moveFavoursOutOfThreads(sql, columnsOf(sql), 'NOW')
+
+describe('moveFavoursOutOfThreads', () => {
+	// Favours as threads, with their state copied onto the note.
+	function oldFavours() {
+		const db = new DatabaseSync(':memory:')
+		db.exec(`
+			create table message (
+				id text primary key, at text not null, place text not null,
+				parent text, receipt integer not null default 0, card text,
+				run text, thread_with text, thread_closed_at text, thread_run_at text
+			);
+			create index message_thread_run on message (thread_with)
+				where thread_run_at is not null;
+		`)
+		db.exec(roomTable('thread'))
+		db.exec(roomTable('thread_member'))
+		db.exec(roomTable('admin_change'))
+		db.exec('alter table admin_change add column conversation text')
+		db.exec(roomTable('favour'))
+		const sql = sqlOf(db)
+		// Open, asked in a product-1 thread by product-1's conversation there.
+		sql`insert into message (id, at, place, parent, run, thread_with) values ('f-open', 'T1', 'thread:t-1', 't-1', 'thread:t-1', 'command-2')`
+		// Closed by its helper, asked in the Ready Room, two replies and a card.
+		sql`insert into message (id, at, place, run, thread_with, thread_closed_at) values ('f-helper', 'T2', 'ready', 'shared:ready', 'command-2', 'T5')`
+		sql`insert into message (id, at, place, parent) values ('r-1', 'T3', 'thread:f-helper', 'f-helper')`
+		sql`insert into message (id, at, place, parent) values ('r-2', 'T4', 'thread:f-helper', 'f-helper')`
+		sql`insert into message (id, at, place, parent, card) values ('r-3', 'T4', 'thread:f-helper', 'f-helper', '{}')`
+		// Closed by its asker, from before messages recorded their run.
+		sql`insert into message (id, at, place, thread_with, thread_closed_at) values ('f-asker', 'T6', 'room:product', 'command-1', 'T7')`
+		sql`insert into message (id, at, place) values ('t-1', 'T0', 'room:product')`
+		sql`
+			insert into thread (root, place, agent, kind, started_by, at, closed_at, closed_by) values
+				('f-open', 'room:product', 'command-2', 'favour', 'product-1', 'T1', null, null),
+				('f-helper', 'ready', 'command-2', 'favour', 'product-2', 'T2', 'T5', 'command-2'),
+				('f-asker', 'room:product', 'command-1', 'favour', 'product-1', 'T6', 'T7', 'product-1'),
+				('t-1', 'room:product', 'product-1', 'compose', 'admin:u', 'T0', null, null)`
+		sql`
+			insert into thread_member (root, agent, at) values
+				('f-open', 'command-2', 'T1'), ('t-1', 'product-1', 'T0')`
+		sql`
+			insert into admin_change (agent, what, at, conversation) values
+				('command-2', 'a note', 'T2', 'thread:f-open'),
+				('product-1', 'another', 'T2', 'thread:t-1')`
+		return sql
+	}
+
+	it('makes each favour a closed row of its own, and drops it from threads and the note', () => {
+		const sql = oldFavours()
+		moveFavours(sql)
+		expect(
+			sql`select root, place, parent, asker, asker_run, helper, state, closed_by, closed_at, turn, replies from favour order by root`
+		).toEqual([
+			{
+				root: 'f-asker',
+				place: 'room:product',
+				parent: null,
+				asker: 'product-1',
+				asker_run: 'memory',
+				helper: 'command-1',
+				state: 'closed',
+				closed_by: 'asker',
+				closed_at: 'T7',
+				turn: null,
+				replies: 0,
+			},
+			{
+				root: 'f-helper',
+				place: 'ready',
+				parent: null,
+				asker: 'product-2',
+				asker_run: 'shared:ready',
+				helper: 'command-2',
+				state: 'closed',
+				closed_by: 'helper',
+				closed_at: 'T5',
+				turn: null,
+				replies: 2,
+			},
+			{
+				root: 'f-open',
+				place: 'room:product',
+				parent: 't-1',
+				asker: 'product-1',
+				asker_run: 'thread:t-1',
+				helper: 'command-2',
+				state: 'closed',
+				closed_by: 'migrated',
+				closed_at: 'NOW',
+				turn: null,
+				replies: 0,
+			},
+		])
+		expect(sql`select root from thread`).toEqual([{ root: 't-1' }])
+		expect(sql`select root from thread_member`).toEqual([{ root: 't-1' }])
+		expect(sql`select conversation from admin_change order by agent`).toEqual([
+			{ conversation: null },
+			{ conversation: 'thread:t-1' },
+		])
+		expect([...columnsOf(sql)('message')]).not.toContain('thread_with')
+		expect([...columnsOf(sql)('message')]).not.toContain('thread_closed_at')
+		expect([...columnsOf(sql)('message')]).not.toContain('thread_run_at')
+	})
+
+	it('changes nothing when it runs again, or in a fresh room', () => {
+		const sql = oldFavours()
+		moveFavours(sql)
+		const once = sql`select * from favour order by root`
+		moveFavours(sql)
+		expect(sql`select * from favour order by root`).toEqual(once)
+
+		const fresh = new DatabaseSync(':memory:')
+		fresh.exec(
+			[
+				roomTable('message'),
+				roomTable('thread'),
+				roomTable('thread_member'),
+				roomTable('admin_change'),
+				roomTable('favour'),
+				'alter table admin_change add column conversation text;',
+				'alter table message add column run text;',
+			].join('\n')
+		)
+		const freshSql = sqlOf(fresh)
+		moveFavours(freshSql)
+		expect(freshSql`select count(*) as n from favour`).toEqual([{ n: 0 }])
 	})
 })

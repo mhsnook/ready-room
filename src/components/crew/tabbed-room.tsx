@@ -7,7 +7,7 @@ import {
 } from 'lucide-react'
 import { useSuspenseQuery } from '@tanstack/react-query'
 import type { CrewMessageType, PlaceType } from '../../../shared/crew'
-import { threadsQuery } from '@/lib/crew'
+import { favoursByRoot, threadsQuery } from '@/lib/crew'
 import {
 	threadCounts,
 	threadsIn,
@@ -41,11 +41,15 @@ export function useRoomThreads(
 		...threadsQuery(),
 		select: (list) => threadsIn(place, list, myAuthor),
 	})
+	const { data: favours } = useSuspenseQuery({
+		...threadsQuery(),
+		select: favoursByRoot,
+	})
 	const byRoot = new Map(rows.map((row) => [row.root.id, row]))
 	const messageExtra = (message: CrewMessageType) => {
 		const row = byRoot.get(message.id)
 		if (row) return <ThreadFooter row={row} />
-		return message.thread || message.receipt ? null : start(message)
+		return favours.has(message.id) || message.receipt ? null : start(message)
 	}
 	return { rows, messageExtra }
 }

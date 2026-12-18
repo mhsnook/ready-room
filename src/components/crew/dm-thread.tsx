@@ -128,22 +128,14 @@ export function StartThreadButton({
 
 // What shows in place of a thread's compose bar, if anything.
 function threadFoot(row: ThreadRow) {
-	if (row.helper) {
-		return {
-			testId: 'open-thread-side-foot',
-			text: row.closedAt
-				? 'This favour is closed.'
-				: `A favour between ${row.root.authorName} and ${displayName(row.helper)}. Only they write here.`,
-		}
-	}
 	if (row.closedAt) {
 		return { testId: 'crew-dm-thread-closed', text: 'This thread is closed.' }
 	}
 	return null
 }
 
-// A thread's messages, and its compose bar unless it is a favour, where
-// only the two agents write. While it is open, the thread counts as read.
+// A thread's messages, and its compose bar while it is open. While it is in
+// front of the admin, the thread counts as read.
 export function ThreadBody({
 	row,
 	myAuthor,
@@ -156,9 +148,7 @@ export function ThreadBody({
 	const [newSince] = useState(row.thread.seenAt)
 	useThreadSeen(root, row.replies.length)
 	const foot = threadFoot(row)
-	// With its favour, the note would fold the replies under itself a second
-	// time.
-	const messages = [{ ...row.root, thread: null }, ...row.replies]
+	const messages = [row.root, ...row.replies]
 	return (
 		<>
 			<ThreadScroll

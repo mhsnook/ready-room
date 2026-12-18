@@ -10,8 +10,6 @@ import {
 	openThreadRows,
 	openThreadsText,
 	planPost,
-	replyCount,
-	THREAD_REPLIES,
 	threadMembers,
 	threadRow,
 	shownThreadRows,
@@ -47,16 +45,6 @@ const thread = (
 	...extra,
 })
 
-const favour = (root: string) =>
-	thread(root, '2026-12-01T11:00:00Z', {
-		place: 'room:command-1',
-		agent: 'product-1',
-		kind: 'favour',
-		project: null,
-		source: null,
-		started_by: 'command-1',
-	})
-
 const message = (
 	id: string,
 	body: string,
@@ -75,7 +63,6 @@ const message = (
 	corrected: null,
 	receipt: false,
 	parent: null,
-	thread: null,
 	github: null,
 	wokenBy: null,
 	pick: null,
@@ -85,38 +72,23 @@ const message = (
 const roots = (rows: Array<ThreadRow>) => rows.map((row) => row.root)
 
 describe('the thread store', () => {
-	it("counts a thread's replies, not the cards or receipts in it", () => {
-		const sql = room()
-		const post = (id: string, card: string | null, receipt = 0) =>
-			sql`
-				insert into message (id, at, author, author_name, body, card, place, parent, receipt)
-				values (${id}, '2026-12-01T10:00:00Z', 'product-1', 'Miles', 'text',
-					${card}, 'thread:f', 'f', ${receipt})`
-		post('reply', null)
-		post('card', '{"kind":"decide","title":"Which?","actions":[],"ref":null}')
-		post('receipt', null, 1)
-		expect(replyCount(sql, 'f')).toBe(1)
-	})
-
-	it('lists every thread of both kinds: open, closed lately, or kept, newest first', () => {
+	it('lists every thread: open, closed lately, or kept, newest first', () => {
 		const sql = room()
 		insertThread(sql, thread('a', '2026-12-01T10:00:00Z'))
 		insertThread(sql, thread('b', '2026-12-02T10:00:00Z'))
 		insertThread(sql, thread('c', '2026-11-01T10:00:00Z'))
-		insertThread(sql, { ...favour('f'), place: 'room:product-2' })
 		closeThreadRow(sql, 'c', 'admin:u', '2026-11-02T10:00:00Z')
 		const list = (since: string, keep?: Array<string>) =>
 			roots(shownThreadRows(sql, since, keep))
-		expect(list('2026-11-20T00:00:00Z')).toEqual(['b', 'f', 'a'])
-		expect(list('2026-11-01T00:00:00Z')).toEqual(['b', 'f', 'a', 'c'])
-		expect(list('2026-11-20T00:00:00Z', ['c'])).toEqual(['b', 'f', 'a', 'c'])
+		expect(list('2026-11-20T00:00:00Z')).toEqual(['b', 'a'])
+		expect(list('2026-11-01T00:00:00Z')).toEqual(['b', 'a', 'c'])
+		expect(list('2026-11-20T00:00:00Z', ['c'])).toEqual(['b', 'a', 'c'])
 	})
 
-	it("lists an agent's open threads with the admin for its memory, not its favours", () => {
+	it("lists an agent's open threads with the admin for its memory", () => {
 		const sql = room()
 		insertThread(sql, thread('a', '2026-12-01T10:00:00Z'))
 		insertThread(sql, thread('b', '2026-12-02T10:00:00Z'))
-		insertThread(sql, { ...favour('f'), agent: 'product-2' })
 		closeThreadRow(sql, 'a', 'admin:u', '2026-12-03T10:00:00Z')
 		expect(roots(openThreadRows(sql, 'product-2'))).toEqual(['b'])
 	})
@@ -170,99 +142,32 @@ describe('the thread store', () => {
 const post = (
 	row: Parameters<typeof planPost>[0]['thread'] & { agent: string },
 	author: string,
-	extra: { replies?: number; close?: boolean; members?: Array<string> } = {}
-) =>
-	planPost({
-		thread: row,
-		members: extra.members ?? [row.agent],
-		author,
-		replies: extra.replies ?? 0,
-		close: extra.close ?? false,
-	})
+	members: Array<string> = [row.agent]
+) => planPost({ thread: row, members, author })
 
 describe('planPost', () => {
-	const admins = {
-		agent: 'product-2',
-		kind: 'compose',
-		started_by: 'admin:u',
-		closed_at: null,
-	} as const
-	const favours = {
-		agent: 'product-1',
-		kind: 'favour',
-		started_by: 'command-1',
-		closed_at: null,
-	} as const
+	const admins = { agent: 'product-2', closed_at: null } as const
 
 	it("lets the admin and the members talk in the admin's thread, and wakes members for the admin", () => {
-		expect(post(admins, 'admin:u')).toEqual({
+		expect(post(admins, 'admin:u')).toEqual({ ok: true, wakesMembers: true })
+		expect(post(admins, 'product-1', ['product-2', 'product-1'])).toEqual({
 			ok: true,
-			closing: false,
-			wakes: 'members',
+			wakesMembers: false,
 		})
-		expect(
-			post(admins, 'product-1', { members: ['product-2', 'product-1'] })
-		).toEqual({ ok: true, closing: false, wakes: null })
 		expect(post(admins, 'product-2')).toEqual({
 			ok: true,
-			closing: false,
-			wakes: null,
+			wakesMembers: false,
 		})
 		expect(post(admins, 'product-1')).toMatchObject({ ok: false })
 	})
 
-	it("leaves closing the admin's thread to the admin", () => {
-		expect(post(admins, 'product-2', { close: true })).toMatchObject({
-			ok: false,
-		})
+	it('takes no post once the admin closed it', () => {
 		expect(
 			post({ ...admins, closed_at: '2026-12-02' }, 'admin:u')
 		).toMatchObject({
 			ok: false,
 			status: 409,
 		})
-	})
-
-	it('lets only the two agents in a favour post, not the admin', () => {
-		expect(post(favours, 'admin:u')).toMatchObject({ ok: false })
-		expect(post(favours, 'command-2')).toMatchObject({ ok: false })
-		expect(
-			post({ ...favours, closed_at: '2026-12-02' }, 'product-1')
-		).toMatchObject({
-			ok: false,
-		})
-	})
-
-	it("wakes the asker for the owner's reply, even the one that closes it", () => {
-		expect(post(favours, 'product-1')).toEqual({
-			ok: true,
-			closing: false,
-			wakes: 'asker',
-		})
-		expect(post(favours, 'product-1', { close: true })).toEqual({
-			ok: true,
-			closing: true,
-			wakes: 'asker',
-		})
-	})
-
-	it("wakes the owner for the asker's reply, but not once it closes", () => {
-		expect(post(favours, 'command-1')).toMatchObject({ wakes: 'owner' })
-		expect(post(favours, 'command-1', { close: true })).toEqual({
-			ok: true,
-			closing: true,
-			wakes: null,
-		})
-	})
-
-	it('closes a favour at its last allowed reply', () => {
-		expect(post(favours, 'command-1', { replies: THREAD_REPLIES - 1 })).toEqual(
-			{
-				ok: true,
-				closing: true,
-				wakes: null,
-			}
-		)
 	})
 })
 
@@ -325,32 +230,6 @@ describe("a thread's briefing", () => {
 		expect(text).toContain('which Capt Janeway opened')
 		expect(text).toContain('Capt Janeway and Miles are in it too')
 		expect(text).not.toContain('Data and')
-	})
-
-	it('gives a favour the note and the replies, and nothing of where it was asked', () => {
-		const text = threadText({
-			thread: { ...favour('f'), closed_at: null, closed_by: null },
-			agent: 'product-1',
-			members: ['product-1'],
-			root: message(
-				'f',
-				'We ship Friday. How many users signed up this week?',
-				{
-					author: 'command-1',
-					authorName: 'Janeway',
-					place: 'room:command-1',
-				}
-			),
-			room: 'your own room',
-			sourceRoom: null,
-			seed: null,
-			unread: { since: false, messages: [] },
-		})
-		expect(text).toContain('## This favour')
-		expect(text).toContain('Janeway asked you for a favour')
-		expect(text).toContain('Janeway: We ship Friday.')
-		expect(text).toContain('reply_in_thread')
-		expect(text).not.toContain('own room')
 	})
 
 	it("lists the agent's open threads by title", () => {

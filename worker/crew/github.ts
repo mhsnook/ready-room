@@ -1,6 +1,7 @@
 import { createAppAuth } from '@octokit/auth-app'
 import { Octokit } from '@octokit/core'
 import { draftTitle, type GithubDraftType } from '../../shared/crew'
+import { linkHrefs, parseRef } from '../../shared/refs'
 
 // The most open Dependabot alerts one request returns.
 export const ALERTS_PAGE = 100
@@ -462,6 +463,20 @@ export async function findPersonalData(
 // repository; the agent or the admin takes it out and tries again.
 export const personalDataRefusal = (outcome: string, found: string) =>
 	`${outcome}: it contains ${found}, and the repository is public. Take it out, describing people by counts or patterns instead.`
+
+// Links to the app's own documents, threads, messages and rooms, which
+// lead nowhere on GitHub.
+export const appLinksIn = (text: string) => [
+	...new Set(
+		linkHrefs(text).filter((href) => {
+			const ref = parseRef(href)
+			return ref && ref.kind !== 'github'
+		})
+	),
+]
+
+export const appLinkRefusal = (outcome: string, links: Array<string>) =>
+	`${outcome}: it links to ${links.join(', ')}, which only open in the app. Write what the link points at in words, or quote it, instead.`
 
 // Every text a draft or an edit would publish, joined for findPersonalData.
 export const publishedText = (

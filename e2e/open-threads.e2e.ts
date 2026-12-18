@@ -42,7 +42,6 @@ describe('Open threads', () => {
 		expect(row).toMatchObject({
 			place: 'room:product-2',
 			faces: ['product-2'],
-			helper: null,
 			waiting: 1,
 			closedAt: null,
 		})

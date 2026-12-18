@@ -20,7 +20,6 @@ const message = (
 	corrected: null,
 	receipt: false,
 	parent: null,
-	thread: null,
 	github: null,
 	wokenBy: null,
 	pick: null,
@@ -37,7 +36,11 @@ describe('moveMessages', () => {
 			messages: [asked, answer, other],
 			seenAt: null,
 		})
-		client.setQueryData(threadsQuery().queryKey, { threads: [], replies: {} })
+		client.setQueryData(threadsQuery().queryKey, {
+			threads: [],
+			favours: [],
+			replies: {},
+		})
 		moveMessages(client, {
 			type: 'moved',
 			from: 'room:command-1',

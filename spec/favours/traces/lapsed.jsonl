@@ -1,0 +1,3 @@
+{"action":"State::init","state":{"fav":"NotAsked","by":"Nobody","replies":0}}
+{"action":"State::ask_from_thread","state":{"fav":"Open","by":"Nobody","replies":0}}
+{"action":"State::helper_run_ends","state":{"fav":"Closed","by":"Lapsed","replies":0}}

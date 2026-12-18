@@ -1,10 +1,8 @@
-import { Fragment, useState, type ReactNode } from 'react'
+import { Fragment, type ReactNode } from 'react'
 import { Link } from '@tanstack/react-router'
 import { useQuery } from '@tanstack/react-query'
-import { ChevronDown } from 'lucide-react'
 import { cn } from '@/lib/utils'
 import { Bubble } from '@/components/ui/bubble'
-import { Button } from '@/components/ui/button'
 import { toastError } from '@/components/ui/sonner'
 import {
 	Message,
@@ -17,7 +15,6 @@ import {
 } from '@/components/ui/message'
 import { hasBlocks } from '../../../shared/blocks'
 import { sideBySide, type SideBySideType } from '../../../shared/answers'
-import { plural } from '../../../shared/standards'
 import {
 	isSharedPlace,
 	isThreadPlace,
@@ -28,7 +25,6 @@ import {
 	isCrewKey,
 	roomOf,
 	speakerOf,
-	type CrewKey,
 	type CrewMessageType,
 } from '../../../shared/crew'
 import {
@@ -42,30 +38,35 @@ import {
 } from './crew-parts'
 import { dayLabel, timeLabel, timeOrDay } from '@/lib/format'
 import { GithubLines } from './github-log'
-import { MessageRunParts, useRunParts } from './run-steps'
+import { MessageRunParts } from './run-steps'
 import { RoutingMenu, routingNote } from './routing-menu'
 import { SpeakableBubble } from './voice-controls'
 import { MessageImages } from './images'
 import { AnswerPick } from './answer-pick'
+import { FavourChip } from './favour-chip'
 import { useReadOnArrival } from '@/lib/voice'
 import {
+	favoursByRoot,
 	isNewFor,
 	isPendingMessage,
 	messageElementId,
-	threadConversation,
 	threadsQuery,
 	useCorrectRouting,
-	useThreadSeen,
 } from '@/lib/crew'
 import type { RunParts } from '@/lib/run-parts'
 
 type Group = { author: string; messages: Array<CrewMessageType> }
 
+const NO_FAVOURS: ReadonlyMap<string, unknown> = new Map()
+
 // Consecutive messages from one author within ten minutes read as one turn.
-// A favour's note ends its turn, so what follows it reads as a new message,
-// not as part of the favour. A message CLEF routed starts a turn, since its
-// header says where it went.
-function groupMessages(messages: Array<CrewMessageType>) {
+// A favour's note (`favours`, by id) ends its turn, so what follows it reads
+// as a new message, not as part of the favour. A message CLEF routed starts
+// a turn, since its header says where it went.
+function groupMessages(
+	messages: Array<CrewMessageType>,
+	favours: ReadonlyMap<string, unknown>
+) {
 	const groups: Array<Group> = []
 	for (const message of messages) {
 		const last = groups.at(-1)
@@ -73,7 +74,7 @@ function groupMessages(messages: Array<CrewMessageType>) {
 		if (
 			last &&
 			previous &&
-			!previous.thread &&
+			!favours.has(previous.id) &&
 			!routedNote(message) &&
 			last.author === message.author &&
 			dayLabel(previous.at) === dayLabel(message.at) &&
@@ -122,7 +123,11 @@ export function RoomTimeline({
 	)
 	const answers = sideBySide(messages)
 	const firstNew = messages.find((m) => isNewFor(m, newSince, myAuthor))?.id
-	const groups = groupMessages(messages)
+	const { data: favours = NO_FAVOURS } = useQuery({
+		...threadsQuery(),
+		select: favoursByRoot,
+	})
+	const groups = groupMessages(messages, favours)
 	const newSinceMarker = newSince ? (
 		<MessageMarker
 			className="text-primary-700 [&>span:not(:nth-child(2))]:bg-primary-300 font-semibold"
@@ -156,6 +161,7 @@ export function RoomTimeline({
 									answers={answers}
 									runs={runs}
 									messageExtra={messageExtra}
+									favours={favours}
 								/>
 								{newSinceMarker}
 								<AuthorGroup
@@ -165,6 +171,7 @@ export function RoomTimeline({
 									answers={answers}
 									runs={runs}
 									messageExtra={messageExtra}
+									favours={favours}
 								/>
 							</>
 						) : (
@@ -177,6 +184,7 @@ export function RoomTimeline({
 									answers={answers}
 									runs={runs}
 									messageExtra={messageExtra}
+									favours={favours}
 								/>
 							</>
 						)}
@@ -194,6 +202,7 @@ function AuthorGroup({
 	answers,
 	runs,
 	messageExtra,
+	favours,
 }: {
 	messages: Array<CrewMessageType>
 	myAuthor: string
@@ -203,6 +212,8 @@ function AuthorGroup({
 	answers: Map<string, SideBySideType>
 	runs: RunParts
 	messageExtra?: (message: CrewMessageType) => ReactNode
+	// The notes that asked a favour, by id.
+	favours: ReadonlyMap<string, unknown>
 }) {
 	const first = messages[0]
 	const mine = first.author === myAuthor
@@ -305,12 +316,8 @@ function AuthorGroup({
 								message={message}
 								place="under"
 							/>
-							{message.thread && (
-								<SideThread
-									root={message}
-									thread={message.thread}
-									myAuthor={myAuthor}
-								/>
+							{favours.has(message.id) && (
+								<FavourChip root={message.id} myAuthor={myAuthor} />
 							)}
 							{!isPendingMessage(message) && messageExtra?.(message)}
 							{noteOn && (
@@ -378,85 +385,5 @@ function RoutingCorrection({ message }: { message: CrewMessageType }) {
 				<span className="ps-1">{label}</span>
 			)}
 		</RoutingMenu>
-	)
-}
-
-// A favour, folded under the note that asked it: what one crew member asked
-// of another. Its replies, and any card its helper brought, read as a
-// timeline of their own.
-function SideThread({
-	root,
-	thread,
-	myAuthor,
-}: {
-	root: CrewMessageType
-	thread: NonNullable<CrewMessageType['thread']>
-	myAuthor: string
-}) {
-	const [open, setOpen] = useState(false)
-	const { data: replies = [] } = useQuery({
-		...threadsQuery(),
-		select: (data) => data.replies[root.id],
-	})
-	return (
-		<div className="space-y-2" data-testid="crew-thread" data-key={root.id}>
-			<Button
-				variant="ghost"
-				size="sm"
-				className="text-muted-foreground h-7 px-2 shadow-none"
-				aria-expanded={open}
-				data-testid="crew-thread-toggle"
-				onClick={() => setOpen((on) => !on)}
-			>
-				<ChevronDown className={open ? 'rotate-180' : undefined} />
-				Favour asked of {displayName(thread.with)} ·{' '}
-				{plural(
-					replies.filter((reply) => !reply.receipt).length,
-					'reply',
-					'replies'
-				)}
-				{thread.closedAt ? ' · closed' : ''}
-			</Button>
-			{open && (
-				<div className="border-s-2 ps-3" data-testid="crew-thread-replies">
-					{replies.length ? (
-						<FavourReplies
-							root={root.id}
-							helper={thread.with}
-							replies={replies}
-							myAuthor={myAuthor}
-						/>
-					) : (
-						<p className="text-muted-foreground text-sm">No reply yet.</p>
-					)}
-				</div>
-			)}
-		</div>
-	)
-}
-
-// Mounted only while the favour is open, so a folded one follows no runs.
-function FavourReplies({
-	root,
-	helper,
-	replies,
-	myAuthor,
-}: {
-	root: string
-	helper: CrewKey
-	replies: Array<CrewMessageType>
-	myAuthor: string
-}) {
-	const runs = useRunParts(replies, [helper], threadConversation(root))
-	useThreadSeen(root, replies.length)
-	return (
-		<RoomTimeline
-			messages={replies}
-			myAuthor={myAuthor}
-			newSince={null}
-			runs={runs}
-			className="max-w-none px-0 py-1 md:px-0"
-			readAloud={false}
-		/>
 	)
 }
