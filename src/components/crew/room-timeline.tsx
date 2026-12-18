@@ -21,6 +21,7 @@ import { plural } from '../../../shared/standards'
 import {
 	isSharedPlace,
 	isThreadPlace,
+	crewNames,
 	displayName,
 	GITHUB_AUTHOR,
 	isAdminAuthor,
@@ -33,6 +34,7 @@ import {
 import {
 	AdminAvatar,
 	AgentAvatar,
+	AgentAvatars,
 	RoomCard,
 	CardActions,
 	ChangeCard,
@@ -61,7 +63,8 @@ type Group = { author: string; messages: Array<CrewMessageType> }
 
 // Consecutive messages from one author within ten minutes read as one turn.
 // A favour's note ends its turn, so what follows it reads as a new message,
-// not as part of the favour.
+// not as part of the favour. A message CLEF routed starts a turn, since its
+// header says where it went.
 function groupMessages(messages: Array<CrewMessageType>) {
 	const groups: Array<Group> = []
 	for (const message of messages) {
@@ -71,6 +74,7 @@ function groupMessages(messages: Array<CrewMessageType>) {
 			last &&
 			previous &&
 			!previous.thread &&
+			!routedNote(message) &&
 			last.author === message.author &&
 			dayLabel(previous.at) === dayLabel(message.at) &&
 			Date.parse(message.at) - Date.parse(previous.at) < 10 * 60_000
@@ -254,6 +258,12 @@ function AuthorGroup({
 										{mine ? 'You' : message.authorName}
 									</span>
 									<span>{timeLabel(message.at)}</span>
+									{mine && routedNote(message) && (
+										<>
+											<span aria-hidden>·</span>
+											<RoutingCorrection message={message} />
+										</>
+									)}
 								</MessageHeader>
 							)}
 							<MessageRunParts
@@ -308,11 +318,6 @@ function AuthorGroup({
 									Note on “{noteOn.card?.title ?? noteOn.body}”
 								</MessageFooter>
 							)}
-							{mine && message.routing && routedByClef(message) && (
-								<MessageFooter>
-									<RoutingCorrection message={message} />
-								</MessageFooter>
-							)}
 							{mine &&
 								message.routing?.kind === 'stack' &&
 								!routedByClef(message) && (
@@ -331,13 +336,20 @@ function AuthorGroup({
 const routedByClef = (message: CrewMessageType) =>
 	isSharedPlace(message.place) || isThreadPlace(message.place)
 
-// The routing note under the admin's own message. Choosing another place
+// Where CLEF, or the admin's correction, sent a message, if it routed it.
+const routedNote = (message: CrewMessageType) =>
+	routedByClef(message) ? (message.corrected ?? message.routing) : null
+
+// Where the admin's own message went, in its header. Choosing another place
 // corrects CLEF, and wakes any agent the message should have woken.
 function RoutingCorrection({ message }: { message: CrewMessageType }) {
 	const correct = useCorrectRouting()
-	const shown = message.corrected ?? message.routing
+	const shown = routedNote(message)
 	if (!shown) return null
 	const note = routingNote(shown)
+	const label = message.corrected
+		? `Corrected: ${note[0].toLowerCase()}${note.slice(1)}`
+		: note
 	return (
 		<RoutingMenu
 			label="Where should this have gone?"
@@ -345,7 +357,7 @@ function RoutingCorrection({ message }: { message: CrewMessageType }) {
 			includeStack={false}
 			disabled={correct.isPending}
 			testId="crew-routing-correct"
-			className="hover:text-foreground inline-flex items-center gap-1"
+			className="hover:text-foreground hover:border-foreground/30 inline-flex items-center gap-1.5 self-center rounded-full border py-0.5 ps-1 pe-2"
 			onChoose={(routing) =>
 				correct.mutate(
 					{ messageId: message.id, routing },
@@ -353,10 +365,18 @@ function RoutingCorrection({ message }: { message: CrewMessageType }) {
 				)
 			}
 		>
-			{message.corrected
-				? `Corrected: ${note[0].toLowerCase()}${note.slice(1)}`
-				: note}
-			<ChevronDown className="size-3" />
+			{shown.agents.length ? (
+				<>
+					<AgentAvatars agents={shown.agents} size="xs" />
+					<span className="sr-only">{label}</span>
+					<span aria-hidden>
+						{message.corrected && 'Corrected: '}
+						{crewNames(shown.agents)}
+					</span>
+				</>
+			) : (
+				<span className="ps-1">{label}</span>
+			)}
 		</RoutingMenu>
 	)
 }
