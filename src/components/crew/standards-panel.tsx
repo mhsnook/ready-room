@@ -42,6 +42,7 @@ import {
 	projectStanding,
 	reviewOverdue,
 	settledGrid,
+	settledRow,
 	STANDARD_DETECT_MAX,
 	STANDARD_NAME_MAX,
 	STANDARD_NOTES_MAX,
@@ -67,10 +68,10 @@ const states: Array<AdoptionStateType> = [
 
 const sweepers = activeCrew.filter(canSweep)
 
-const reposOf = (projects: Array<ProjectType>) =>
-	projects.flatMap((project) => project.repos)
-
 const count = (marks: Array<boolean>) => marks.filter(Boolean).length
+
+const settledTotal = (grid: Array<Array<boolean>>) =>
+	grid.reduce((sum, row) => sum + count(row), 0)
 
 // The Ready Room's details, and the settings page: how far the fleet is,
 // every repository against each standard in force, and every standard.
@@ -81,10 +82,10 @@ export function StandardsPanel() {
 	const inForce = data.standards.filter((s) => s.status === 'in-force')
 	const retired = data.standards.filter((s) => s.status === 'retired')
 	const proposed = data.standards.filter((s) => s.status === 'proposed')
-	const repos = reposOf(projects)
+	const repos = projects.flatMap((project) => project.repos)
 	const grid = settledGrid(inForce, data.adoption, repos)
 	const cells = inForce.length * repos.length
-	const settled = grid.reduce((sum, column) => sum + count(column), 0)
+	const settled = settledTotal(grid)
 	return (
 		<section className="@container space-y-6" data-testid="standards-panel">
 			<header className="flex items-start gap-4">
@@ -119,10 +120,7 @@ export function StandardsPanel() {
 							data-testid="standards-strip"
 							data-id={standard.id}
 						>
-							<Strip
-								marks={grid[index]}
-								className="h-2.5 gap-1 *:min-w-px *:flex-1"
-							/>
+							<Strip marks={grid[index]} />
 							<p
 								className="text-muted-foreground truncate text-xs"
 								title={standard.name}
@@ -142,6 +140,7 @@ export function StandardsPanel() {
 						standards={inForce}
 						adoption={data.adoption}
 						projects={projects}
+						grid={grid}
 					/>
 					<ul className="space-y-3">
 						{inForce.map((standard, index) => (
@@ -149,7 +148,6 @@ export function StandardsPanel() {
 								<StandardCard
 									standard={standard}
 									number={index + 1}
-									marks={grid[index]}
 									adoption={data.adoption}
 									repos={repos}
 								/>
@@ -194,9 +192,6 @@ export function StandardsPanel() {
 								<li key={standard.id}>
 									<StandardCard
 										standard={standard}
-										marks={
-											settledGrid([standard], data.adoption, repos)[0] ?? []
-										}
 										adoption={data.adoption}
 										repos={repos}
 									/>
@@ -236,6 +231,7 @@ export function ProjectStandardsPanel({ project }: { project: ProjectType }) {
 						standards={inForce}
 						adoption={data.adoption}
 						projects={[project]}
+						grid={settledGrid(inForce, data.adoption, project.repos)}
 					/>
 				) : (
 					<Empty>No standards in force yet.</Empty>
@@ -289,36 +285,36 @@ function DiffersLine({
 }
 
 // A row of segments, one per mark: primary when settled, pale when not.
-// The numbers beside it say the same in words.
+// The numbers beside it say the same in words. A full strip stretches its
+// segments to the width; a tiny one keeps them square.
 function Strip({
 	marks,
-	className,
+	size = 'full',
 }: {
 	marks: Array<boolean>
-	className?: string
+	size?: 'full' | 'tiny'
 }) {
 	return (
-		<div className={cn('flex', className)} aria-hidden>
+		<div
+			className={cn(
+				'flex',
+				size === 'full' ? 'h-2.5 gap-1' : 'h-1.5 shrink-0 gap-0.5'
+			)}
+			aria-hidden
+		>
 			{marks.map((settled, index) => (
 				<span
 					// oxlint-disable-next-line no-array-index-key -- a segment is a position, not an item
 					key={index}
 					className={cn(
-						'rounded-[2px]',
+						size === 'full'
+							? 'min-w-px flex-1 rounded-[2px]'
+							: 'w-1.5 rounded-[1px]',
 						settled ? 'bg-primary-700' : 'bg-neutral-200'
 					)}
 				/>
 			))}
 		</div>
-	)
-}
-
-function TinyStrip({ marks }: { marks: Array<boolean> }) {
-	return (
-		<Strip
-			marks={marks}
-			className="h-1.5 shrink-0 gap-0.5 *:w-1.5 *:rounded-[1px]"
-		/>
 	)
 }
 
@@ -356,19 +352,28 @@ function AdoptionMatrix({
 	standards,
 	adoption,
 	projects,
+	grid,
 }: {
 	standards: Array<StandardType>
 	adoption: Array<AdoptionType>
 	projects: Array<ProjectType>
+	// settledGrid of `standards` against every repository of `projects`.
+	grid: Array<Array<boolean>>
 }) {
-	const listed = projects.filter((project) => project.repos.length)
 	const day = today()
-	if (!listed.length) {
+	const rows = projects.flatMap((project) => {
+		const standing = standingLine(
+			projectStanding(standards, adoption, project.repos, day)
+		)
+		return project.repos.map((repo, position) => ({
+			project,
+			repo,
+			standing: position === 0 ? standing : undefined,
+		}))
+	})
+	if (!rows.length) {
 		return <Empty>No project lists a repository yet.</Empty>
 	}
-	const repos = reposOf(listed)
-	const grid = settledGrid(standards, adoption, repos)
-	const total = grid.reduce((sum, column) => sum + count(column), 0)
 	const pinned = 'bg-card sticky left-0 z-10 px-4 text-start'
 	return (
 		<div className="space-y-2">
@@ -401,64 +406,44 @@ function AdoptionMatrix({
 						</tr>
 					</thead>
 					<tbody>
-						{listed.map((project) =>
-							project.repos.map((repo, position) => {
-								const column = repos.indexOf(repo)
-								const marks = grid.map((marks) => marks[column])
-								return (
-									<tr
-										key={repo}
-										className="border-b"
-										data-testid="standards-grid-row"
-										data-repo={repo}
-									>
-										<th
-											scope="row"
-											className={cn(pinned, 'py-1.5 font-normal')}
-										>
-											<RepoLabel
-												project={project}
-												first={position === 0}
+						{rows.map(({ project, repo, standing }, column) => {
+							const marks = grid.map((row) => row[column])
+							return (
+								<tr
+									key={repo}
+									className="border-b"
+									data-testid="standards-grid-row"
+									data-repo={repo}
+								>
+									<th scope="row" className={cn(pinned, 'py-1.5 font-normal')}>
+										<RepoLabel
+											project={project}
+											repo={repo}
+											standing={standing}
+										/>
+									</th>
+									{standards.map((standard) => (
+										<td key={standard.id} className="px-2 py-1.5 text-center">
+											<AdoptionCell
+												standard={standard}
 												repo={repo}
-												standing={
-													position === 0
-														? standingLine(
-																projectStanding(
-																	standards,
-																	adoption,
-																	project.repos,
-																	day
-																)
-															)
-														: ''
-												}
+												row={adoptionOf(adoption, standard.id, repo)}
+												today={day}
 											/>
-										</th>
-										{standards.map((standard) => (
-											<td key={standard.id} className="px-2 py-1.5 text-center">
-												<AdoptionCell
-													standard={standard}
-													repo={repo}
-													row={adoptionOf(adoption, standard.id, repo)}
-													today={day}
-												/>
-											</td>
-										))}
-										<td
-											className="px-4 py-1.5"
-											data-testid="standards-grid-settled"
-										>
-											<div className="flex items-center justify-end gap-2">
-												<TinyStrip marks={marks} />
-												<Fraction of={standards.length}>
-													{count(marks)}
-												</Fraction>
-											</div>
 										</td>
-									</tr>
-								)
-							})
-						)}
+									))}
+									<td
+										className="px-4 py-1.5"
+										data-testid="standards-grid-settled"
+									>
+										<div className="flex items-center justify-end gap-2">
+											<Strip marks={marks} size="tiny" />
+											<Fraction of={standards.length}>{count(marks)}</Fraction>
+										</div>
+									</td>
+								</tr>
+							)
+						})}
 					</tbody>
 					<tfoot>
 						<tr>
@@ -478,13 +463,15 @@ function AdoptionMatrix({
 									data-testid="standards-grid-adopted"
 								>
 									<div className="flex flex-col items-center gap-1">
-										<TinyStrip marks={marks} />
-										<Fraction of={repos.length}>{count(marks)}</Fraction>
+										<Strip marks={marks} size="tiny" />
+										<Fraction of={rows.length}>{count(marks)}</Fraction>
 									</div>
 								</td>
 							))}
-							<td className="px-4 py-2.5 text-end text-xs font-semibold tabular-nums">
-								{total}/{repos.length * standards.length}
+							<td className="px-4 py-2.5 text-end font-semibold">
+								<Fraction of={rows.length * standards.length}>
+									{settledTotal(grid)}
+								</Fraction>
 							</td>
 						</tr>
 					</tfoot>
@@ -495,22 +482,21 @@ function AdoptionMatrix({
 	)
 }
 
-// A project's first repository carries its name. The rest carry it
-// invisibly where the card is wide, so they line up under the first.
+// A project's first repository carries its name and standing. The rest
+// carry the name invisibly where the card is wide, so they line up under
+// the first.
 function RepoLabel({
 	project,
-	first,
 	repo,
 	standing,
 }: {
 	project: ProjectType
-	first: boolean
 	repo: string
-	standing: string
+	standing?: string
 }) {
 	return (
 		<div className="flex flex-col @md:flex-row @md:items-baseline @md:gap-2">
-			{first ? (
+			{standing !== undefined ? (
 				<span
 					className="max-w-40 truncate font-semibold @md:shrink-0"
 					title={`${project.name}: ${standing}`}
@@ -765,13 +751,11 @@ type PartKey = (typeof parts)[number]['key']
 function StandardCard({
 	standard,
 	number,
-	marks,
 	adoption,
 	repos,
 }: {
 	standard: StandardType
 	number?: number
-	marks: Array<boolean>
 	adoption: Array<AdoptionType>
 	repos: Array<string>
 }) {
@@ -779,6 +763,7 @@ function StandardCard({
 	const [shown, setShown] = useState<Array<PartKey>>([])
 	const edit = useEditStandard(standard.id)
 	const sweep = useSweep(standard.id)
+	const marks = settledRow(standard, adoption, repos)
 	const toSweep = repos.filter((repo) =>
 		untouched(adoptionOf(adoption, standard.id, repo))
 	)
@@ -822,9 +807,9 @@ function StandardCard({
 					>
 						{repos.length ? (
 							<>
-								<TinyStrip marks={marks} />
+								<Strip marks={marks} size="tiny" />
 								<span>
-									{count(marks)}/{repos.length} adopted
+									<Fraction of={repos.length}>{count(marks)}</Fraction> adopted
 								</span>
 							</>
 						) : (
@@ -896,7 +881,7 @@ function StandardCard({
 									{ onError: (error) => toastError(error.message) }
 								)
 							}
-							data-testid="standard-retire"
+							data-testid="standard-restore"
 						>
 							Put back in force
 						</Button>
