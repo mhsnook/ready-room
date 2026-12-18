@@ -1,6 +1,6 @@
 # A thread's life
 
-The admin's threads with the crew: how they live today, the lifecycle proposed for the epic's brief and lifecycle step (#56), what the admin sees at each state, the questions that are the owner's to answer, and the build plan. Favours are not covered here: they have a model of their own (`docs/favours.md`, from #105).
+The admin's threads with the crew: how they live today, the lifecycle proposed for the epic's brief and lifecycle step (#56), what the admin sees at each state, the questions that are the owner's to answer, and the build plan. Favours are not covered here: they have a model of their own (`docs/favours.md`).
 
 - `spec/threads/lifecycle.spock`: the proposed lifecycle, checked with `spock check spec/`.
 - Issues: #99 ("Waiting on you" while the agent is working) and #100 (rename a thread) belong to this step.
@@ -16,10 +16,10 @@ stateDiagram-v2
     Open --> Closed: the admin closes it (Close thread in the address bar, "Close it?" on a quiet row)
 ```
 
-| State  | Stored                                                | Who moves it                                                          | What the admin sees                                                                                                                                                                                       |
-| ------ | ----------------------------------------------------- | --------------------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| Open   | `closed_at` null                                      | The admin and its members post (`planPost`); only the admin closes it | A tab in its room (unread dot, amber when a card waits). An Open threads row: faces, title, amber "Waiting on you" when any card in it waits, room, "Quiet N days" with "Close it?" after 3 days, "N new" |
-| Closed | `closed_at`, `closed_by`; unread notes go to `memory` | Nobody: there is no reopen                                            | Read-only. Folds into "Closed this week". Still listed under Waiting on you while one of its cards waits                                                                                                  |
+| State  | Stored                                                                                           | Who moves it                                                          | What the admin sees                                                                                                                                                                                       |
+| ------ | ------------------------------------------------------------------------------------------------ | --------------------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Open   | `closed_at` null                                                                                 | The admin and its members post (`planPost`); only the admin closes it | A tab in its room (unread dot, amber when a card waits). An Open threads row: faces, title, amber "Waiting on you" when any card in it waits, room, "Quiet N days" with "Close it?" after 3 days, "N new" |
+| Closed | `closed_at`, `closed_by`; unread notes go to `memory`, and the favours asked in it close with it | Nobody: there is no reopen                                            | Read-only. Folds into "Closed this week". Still listed under Waiting on you while one of its cards waits                                                                                                  |
 
 Whether an agent works in a thread is in the room's synced state (`statuses[agent].in` holds `thread:<root>`), which the thread's tab shows as "<name> is working…". Open threads does not read it. A thread's title is not stored: it is the first message's opening lines (`threadTitle`).
 
@@ -195,7 +195,7 @@ A card in the thread from the member that proposed it, as wide as other cards. E
 
 ## The build plan
 
-Phase 2 is three pull requests, after #105 (which moves favours out of `thread` and adds `scripts/check-spec.sh`) and in step with the epic's threads with several agents, which also changes `thread`.
+Phase 2 is three pull requests, built on what is now on main: favours out of `thread` and `scripts/check-spec.sh` (#105), and threads with several agents (#94).
 
 1. **The stored data, the title and what a thread waits on (#99, #100).** The migration above. `conversation_input`, written at `deliver` and `deliverDm`, and `queued` in the agent's status. `worker/crew/thread-lifecycle.ts` with a pure `step(thread, event)` that follows the spec, and the room's thread methods as the only writers of the new columns; its tests write traces to `spec/threads/traces/`, checked against a `module_trace` model, and `scripts/check-spec.sh` checks them too. `stageOf` and `waitingOn` in `shared/crew.ts`; the waiting chip on Open threads rows and the tab's dot, and the Waiting on you filter, read `waitingOn`. Rename from the address bar and Open threads (`PUT /api/crew/threads/:root/title`); one `threadTitle`, in `shared/`; the title in `<crew-context>`. A component test renders every `data-state` of the waiting chip and no other.
 2. **The brief behind the gear and the stage chip.** The gear opens the brief: context, goal, finished-when, to-dos and learnings, with the stage strip across its top (`PUT /api/crew/threads/:root/brief`). The `edit_thread_brief` tool and its receipt lines; the brief in `<crew-context>`. The stage chip in the address bar, on Open threads and on "Threads in this room", with finished-when segments, and the Ready to wrap filter. `docs/design.md` updated to the stage names and the vocabulary in use.
