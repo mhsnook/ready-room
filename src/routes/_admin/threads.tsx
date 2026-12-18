@@ -42,7 +42,12 @@ function OpenThreadsPage() {
 	const selected = rows.find((row) => row.root.id === search.thread)
 	return (
 		<div className="flex h-full min-h-0">
-			<OpenThreadsList rows={rows} now={now} search={search} />
+			<OpenThreadsList
+				rows={rows}
+				now={now}
+				search={search}
+				myAuthor={myAuthor}
+			/>
 			<section
 				aria-label="Thread"
 				data-testid="open-thread-pane"

@@ -1,7 +1,8 @@
 import { Children, type ReactNode } from 'react'
 import { useNavigate, useSearch } from '@tanstack/react-router'
+import { useQueryClient } from '@tanstack/react-query'
 import { toastError } from '@/components/ui/sonner'
-import { fetchMessagePlace, messageElementId } from '@/lib/crew'
+import { fetchMessagePlace, messageElementId, openFavour } from '@/lib/crew'
 import { messagePlaceLink } from '@/lib/room-tabs'
 import { useCloseDocument } from './document-dialog'
 
@@ -41,6 +42,7 @@ export function MessageRef({
 	children: ReactNode
 }) {
 	const navigate = useNavigate()
+	const queryClient = useQueryClient()
 	// A link in an open document would otherwise flash the message behind it.
 	const inDocument =
 		useSearch({ from: '/_admin', select: (search) => search.doc }) !== undefined
@@ -49,7 +51,9 @@ export function MessageRef({
 		if (inDocument) closeDocument()
 		if (flashMessage(id)) return
 		try {
-			await navigate(messagePlaceLink(await fetchMessagePlace(id)))
+			const { place, favour } = await fetchMessagePlace(id)
+			if (favour) openFavour(queryClient, favour)
+			await navigate(messagePlaceLink(place))
 			if (!(await flashOnceShown(id))) {
 				toastError('That message is further back than the room shows')
 			}

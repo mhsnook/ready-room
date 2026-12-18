@@ -739,7 +739,7 @@ api.get('/crew/rooms/:room', roomParam, async (c) => {
 // Where a message lives, for a `msg:` link in any text.
 api.get('/crew/messages/:id/place', async (c) => {
 	const place = await (await roomFor()).messagePlace(c.req.param('id'))
-	return place ? c.json({ place }) : c.json({ error: 'No such message' }, 404)
+	return place ? c.json(place) : c.json({ error: 'No such message' }, 404)
 })
 
 api.get('/crew/threads', async (c) => {
@@ -842,6 +842,14 @@ api.post('/crew/threads/:root/close', async (c) => {
 	).closeThread({ uid: c.get('admin').uid, root: c.req.param('root') })
 	if (!closed.ok) return c.json({ error: closed.error }, closed.status)
 	return c.json(closed.thread)
+})
+
+api.post('/crew/favours/:root/close', async (c) => {
+	const closed = await (
+		await roomFor()
+	).closeFavour({ uid: c.get('admin').uid, root: c.req.param('root') })
+	if (!closed.ok) return c.json({ error: closed.error }, closed.status)
+	return c.json(closed.favour)
 })
 
 api.get('/crew/command', async (c) => {

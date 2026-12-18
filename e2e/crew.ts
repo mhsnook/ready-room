@@ -180,3 +180,17 @@ export async function listen() {
 
 export const markSeen = (place: string) =>
 	api<{ ok: true }>('/crew/seen', { place })
+
+// The favour asked of `helper`, once it is there: from the thread `asked`,
+// or with a note that begins with `asked`.
+export const favourAsked = (helper: RoomKey, asked: string) =>
+	eventually(async () =>
+		(await threads()).favours.find(
+			(favour) =>
+				favour.helper === helper &&
+				(favour.root.parent === asked || favour.root.body.startsWith(asked))
+		)
+	)
+
+export const closeFavour = (root: string) =>
+	request(`/crew/favours/${root}/close`, { body: {} })

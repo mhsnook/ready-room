@@ -8,7 +8,7 @@ import type { Sql } from './paintings'
 import {
 	MAIN_RUN,
 	placeForRun,
-	threadOfRun,
+	rootOfRun,
 	threadRun,
 	type RunKey,
 } from './runs'
@@ -24,6 +24,7 @@ export type RunLogKey = {
 type RunRow = {
 	id: number
 	agent: CrewKey
+	// The thread or favour the run posts under, by its first message.
 	thread: string | null
 	conversation: RunKey | null
 	submission: string
@@ -107,7 +108,7 @@ export class RunLog {
 			this.find(key) ??
 			this.sql<RunRow>`
 				insert into run (agent, thread, conversation, submission, started_at, outcome)
-				values (${key.agent}, ${threadOfRun(key.conversation)}, ${key.conversation}, ${key.submission}, ${this.now()}, 'working')
+				values (${key.agent}, ${rootOfRun(key.conversation)}, ${key.conversation}, ${key.submission}, ${this.now()}, 'working')
 				returning *`[0]
 		if (row.ended_at) return
 		this.close(row, outcome, fallback, error)
@@ -139,7 +140,7 @@ export class RunLog {
 		for (const row of stale) this.close(row, 'failed', row.thread)
 		const row = this.sql<RunRow>`
 			insert into run (agent, thread, conversation, submission, started_at, outcome)
-			values (${key.agent}, ${threadOfRun(key.conversation)}, ${key.conversation}, ${key.submission}, ${at}, 'working')
+			values (${key.agent}, ${rootOfRun(key.conversation)}, ${key.conversation}, ${key.submission}, ${at}, 'working')
 			returning *`[0]
 		this.sql`
 			delete from run
@@ -160,7 +161,7 @@ export class RunLog {
 			this.lastPost(
 				row.agent,
 				row.started_at,
-				row.thread ?? (row.conversation ? threadOfRun(row.conversation) : null)
+				row.thread ?? (row.conversation ? rootOfRun(row.conversation) : null)
 			) ??
 			row.message_id ??
 			fallback

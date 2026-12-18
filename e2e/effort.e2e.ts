@@ -77,11 +77,14 @@ describe('effort by place', () => {
 				body: faux('effort', { tag: 'favour-in-thread' }),
 			})
 		)
-		const posted = await eventually(async () =>
-			Object.values((await threads()).replies)
-				.flat()
+		// The asker's wake quotes the note, so it posts its own effort line in
+		// its thread; the helper's is in the favour.
+		const posted = await eventually(async () => {
+			const { favours, replies } = await threads()
+			return favours
+				.flatMap((favour) => replies[favour.root.id] ?? [])
 				.find((message) => message.body.startsWith('Effort favour-in-thread:'))
-		)
+		})
 		expect(posted.body).toBe('Effort favour-in-thread: low')
 	})
 })

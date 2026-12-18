@@ -2,7 +2,8 @@ import { describe, expect, it } from 'vitest'
 import {
 	conversationData,
 	effortForRun,
-	FAVOUR_SIGNAL,
+	favourOfRun,
+	favourRun,
 	MAIN_RUN,
 	placeForRun,
 	placeOfRun,
@@ -95,24 +96,21 @@ describe('conversations', () => {
 	it('wakes an agent in the conversation where its answer is read', () => {
 		expect(wakeRun({ place: 'project:sunlo' })).toBe('shared:project:sunlo')
 		expect(wakeRun({ place: 'room:product-1' })).toBe(MAIN_RUN)
+		expect(wakeRun({ place: 'room:product-1', thread: { root: THREAD } })).toBe(
+			threadRun(THREAD)
+		)
 		expect(
 			wakeRun({
 				place: 'room:product-1',
-				thread: { root: THREAD, to: 'owner' },
+				favour: { root: THREAD, to: 'helper', run: 'shared:ready' },
 			})
-		).toBe(threadRun(THREAD))
+		).toBe(favourRun(THREAD))
 		expect(
 			wakeRun({
 				place: 'room:product-1',
-				thread: { root: THREAD, to: 'asker', run: 'shared:ready' },
+				favour: { root: THREAD, to: 'asker', run: 'shared:ready' },
 			})
 		).toBe('shared:ready')
-		expect(
-			wakeRun({
-				place: 'room:product-1',
-				thread: { root: THREAD, to: 'asker' },
-			})
-		).toBe(MAIN_RUN)
 	})
 })
 
@@ -204,28 +202,24 @@ describe('effortForRun', () => {
 	})
 
 	it('thinks at low for a favour, whatever wakes its run', () => {
-		expect(effortForRun(threadRun(THREAD), signal(FAVOUR_SIGNAL))).toBe('low')
-		const favour = conversationData(threadRun(THREAD), { favour: true })
-		expect(favour).toEqual({ thread: THREAD, favour: true })
-		expect(effortForRun(threadRun(THREAD), signal('crew.answer'), favour)).toBe(
+		const favour = conversationData(favourRun(THREAD))
+		expect(favour).toEqual({ favour: THREAD })
+		for (const type of ['favour.note', 'favour.message', 'crew.answer']) {
+			expect(effortForRun(favourRun(THREAD), signal(type), favour)).toBe('low')
+		}
+		expect(runOfConversation(favour)).toBe(favourRun(THREAD))
+		expect(favourOfRun(favourRun(THREAD))).toBe(THREAD)
+		expect(threadOfRun(favourRun(THREAD))).toBeNull()
+		// A favour's conversation from before favours had their own kind.
+		const legacy = { thread: THREAD, favour: true as const }
+		expect(runOfConversation(legacy)).toBe(threadRun(THREAD))
+		expect(effortForRun(threadRun(THREAD), signal('crew.answer'), legacy)).toBe(
 			'low'
 		)
-		expect(runOfConversation(favour)).toBe(threadRun(THREAD))
-	})
-
-	it('thinks at low in a favour asked from inside the admin’s thread', () => {
-		// Its note is the root of a thread of its own, not the asker's thread.
-		const note = 'mhw2-note5678'
-		expect(
-			effortForRun(
-				threadRun(note),
-				signal(FAVOUR_SIGNAL),
-				conversationData(threadRun(note), { favour: true })
-			)
-		).toBe('low')
-		expect(effortForRun(threadRun(THREAD), signal('thread.reply'))).toBe(
-			'medium'
-		)
+		expect(placeForRun('product-1', favourRun(THREAD))).toEqual({
+			place: `thread:${THREAD}`,
+			parent: THREAD,
+		})
 	})
 
 	it('thinks at low in the agent’s own room and the shared rooms', () => {

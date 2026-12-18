@@ -6,6 +6,7 @@ import {
 	correct,
 	eventually,
 	faux,
+	favourAsked,
 	postInShared,
 	postInRoom,
 	postInThread,
@@ -346,20 +347,15 @@ describe('a favour asked from a thread', () => {
 				body: 'We ship Friday, and need this week’s sign-ups counted.',
 			})
 		)
-		const favour = await eventually(async () =>
-			(await threads()).threads.find(
-				(thread) =>
-					thread.kind === 'favour' && thread.root.parent === asking.root.id
-			)
-		)
+		const favour = await favourAsked('product-1', asking.root.id)
 		expect(favour).toMatchObject({
 			place: 'room:command-1',
-			agent: 'product-1',
+			helper: 'product-1',
 			root: { place: `thread:${asking.root.id}` },
 		})
 	})
 
-	it('takes no reply_in_thread that names no favour, in the admin’s thread', async () => {
+	it('takes no reply_to_favour that names no favour, in the admin’s thread', async () => {
 		const asking = await startThread(
 			'command-1',
 			[
@@ -367,7 +363,7 @@ describe('a favour asked from a thread', () => {
 					to: handleOf('command-2'),
 					body: 'We plan the week on Monday. How many epics are open?',
 				}),
-				faux('reply_in_thread', { body: 'Never mind.' }),
+				faux('reply_to_favour', { body: 'Never mind.' }),
 			].join('\n')
 		)
 		const refused = await eventually(async () =>
