@@ -739,7 +739,7 @@ api.get('/crew/rooms/:room', roomParam, async (c) => {
 // Where a message lives, for a `msg:` link in any text.
 api.get('/crew/messages/:id/place', async (c) => {
 	const place = await (await roomFor()).messagePlace(c.req.param('id'))
-	return place ? c.json({ place }) : c.json({ error: 'No such message' }, 404)
+	return place ? c.json(place) : c.json({ error: 'No such message' }, 404)
 })
 
 api.get('/crew/threads', async (c) => {

@@ -25,6 +25,7 @@ stateDiagram-v2
     HelperTurn --> HelperTurn: helper's run ends with a card waiting, and the admin answers it
     AskerTurn --> HelperTurn: asker's run ends, it followed up
     AskerTurn --> Answered: asker's run ends with nothing to add
+    AskerTurn --> Undelivered: asker's run fails, or its wake cannot be delivered
     HelperTurn --> Done: helper closes it, or the reply limit
     AskerTurn --> Done: asker closes it, or the reply limit
     HelperTurn --> ClosedWithThread: the thread it was asked in closes (nobody is woken)
@@ -36,6 +37,8 @@ stateDiagram-v2
 - Only the side whose turn it is may post. The helper hears the note, and each follow-up, in its own conversation, `favour:<root>`. The asker hears each reply in the conversation that passed the note.
 - The helper's last reply is heard even when it closed the favour, unless the asker's thread has closed since.
 - A card the helper brings waits in the favour. While it waits, a helper run with no reply keeps the turn instead of lapsing, and the admin's answer goes to the helper's conversation and starts its next run.
+- A run ends a turn only if it is the run the turn woke: one that received the turn's wake, or, while the helper's turn waits on a card, the run the admin's answer starts. A card answered during the asker's turn starts a helper run that cannot post, and ends no turn.
+- When the asker's run fails, or its wake cannot be delivered, the reply waits for its next run in that conversation, as a note in its briefing, and an open favour closes as undelivered.
 - The reply limit is 10 (`FAVOUR_REPLIES`). Cards and receipts are not replies.
 - A favour costs one wake from the hourly limit when it is asked; follow-ups are free. A refused note is kept, as a refused favour, so the room shows what was not asked.
 
@@ -45,13 +48,13 @@ The model checks that an open favour always has a run that will move it or waits
 
 `worker/crew/favours.ts` owns the lifecycle, and the room's favour methods are the only writers of the `favour` table.
 
-| Events in                         | Sent by                                                                                                                                                                                          |
-| --------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
-| `ask`                             | `pass_note` (`passNote`)                                                                                                                                                                         |
-| `post { side, close }`            | `reply_to_favour`, or `post_to_room` in the helper's run (`postInFavour`)                                                                                                                        |
-| `turnEnded { side, cardWaiting }` | the end of a run (`finishRun`, `failRun`), matched to the favour by the helper's conversation, or by the reply the asker's run received (`run_message`); also a wake that could not be delivered |
-| `threadClosed`                    | `endThread`, for each favour asked in the thread                                                                                                                                                 |
-| `adminClose`                      | `POST /api/crew/favours/:root/close`, from the chip                                                                                                                                              |
+| Events in                                 | Sent by                                                                                                                                              |
+| ----------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `ask`                                     | `pass_note` (`passNote`)                                                                                                                             |
+| `post { side, close }`                    | `reply_to_favour`, or `post_to_room` in the helper's run (`postInFavour`)                                                                            |
+| `turnEnded { side, cardWaiting, failed }` | the end of a run (`finishRun`, `failRun`), matched to the turn by the wake the run received (`run_message`); also a wake that could not be delivered |
+| `threadClosed`                            | `endThread`, for each favour asked in the thread                                                                                                     |
+| `adminClose`                              | `POST /api/crew/favours/:root/close`, from the chip                                                                                                  |
 
 | Events out                     | Received by                                |
 | ------------------------------ | ------------------------------------------ |
@@ -63,7 +66,7 @@ Other parts of the room read a favour only through what the module exports: card
 
 ## The chip
 
-The chip shows the spec's `view`, one state each, as `data-state`: `working` (the helper's turn, with its steps when open), `replied` (the asker's turn), `done`, `lapsed`, `closed` (with its thread, by the admin, or at the migration) and `refused`. It also marks a card waiting on the admin and the replies the admin has not read. An open favour has a close button. `src/components/crew/favour-chip.test.tsx` checks that the chip renders every state of the spec's `view` and no other. Open threads lists favours in a "Favours today" tray: open ones, those of today, and those whose card still waits.
+The chip shows the spec's `view`, one state each, as `data-state`: `working` (the helper's turn, with its steps when open), `replied` (the asker's turn), `done`, `lapsed`, `undelivered`, `closed` (with its thread, by the admin, or at the migration) and `refused`. It also marks a card waiting on the admin and the replies the admin has not read. An open favour has a close button. `src/components/crew/favour-chip.test.tsx` checks that the chip renders every state of the spec's `view` and no other. Open threads lists favours in a "Favours today" tray: open ones, those of today, and those whose card still waits.
 
 ## How it is checked
 

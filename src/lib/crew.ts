@@ -904,12 +904,37 @@ export function useFileDraft() {
 // The element id of a message in a timeline, to scroll to it.
 export const messageElementId = (id: string) => `message-${id}`
 
-const MessagePlaceResponse = z.object({ place: MessagePlaceSchema })
+// A favour's reply shows under its note, once the chip is open.
+const MessagePlaceResponse = z.object({
+	place: MessagePlaceSchema,
+	favour: z.string().optional(),
+})
 
 export const fetchMessagePlace = async (id: string) =>
 	MessagePlaceResponse.parse(
 		await adminFetch(`crew/messages/${encodeURIComponent(id)}/place`)
-	).place
+	)
+
+// Whether a favour's chip is open, kept in the cache so a `msg:` link to a
+// reply in it can open it.
+const favourOpenKey = (root: string) => ['crew', 'favour-open', root] as const
+
+export function useFavourOpen(root: string, initial: boolean) {
+	const queryClient = useQueryClient()
+	const { data: open = initial } = useQuery({
+		queryKey: favourOpenKey(root),
+		queryFn: () => initial,
+		enabled: false,
+		staleTime: Infinity,
+	})
+	return [
+		open,
+		(next: boolean) => queryClient.setQueryData(favourOpenKey(root), next),
+	] as const
+}
+
+export const openFavour = (queryClient: QueryClient, root: string) =>
+	queryClient.setQueryData(favourOpenKey(root), true)
 
 // Approves, redoes or expands one step of a flow card. The socket brings
 // the card back with the step changed.

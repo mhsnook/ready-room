@@ -53,6 +53,12 @@ const favours: Record<
 		closedBy: 'lapsed',
 		helper: 'command-2',
 	},
+	undelivered: {
+		state: 'closed',
+		turn: null,
+		closedBy: 'undelivered',
+		helper: 'command-2',
+	},
 	closed: {
 		state: 'closed',
 		turn: null,

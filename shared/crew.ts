@@ -1158,14 +1158,16 @@ export type ThreadType = z.infer<typeof ThreadSchema>
 
 // How a favour ended: closed by one of its two agents, at the reply limit,
 // by the helper's run ending with no reply (lapsed), by the asker's ending
-// with nothing to add (answered), with the thread it was asked in, by the
-// admin, or when favours moved out of threads.
+// with nothing to add (answered), by the asker's run failing before it heard
+// the reply (undelivered), with the thread it was asked in, by the admin, or
+// when favours moved out of threads.
 export const favourEnds = [
 	'asker',
 	'helper',
 	'limit',
 	'lapsed',
 	'answered',
+	'undelivered',
 	'thread',
 	'admin',
 	'migrated',
@@ -1197,6 +1199,7 @@ export const chipStates = [
 	'replied',
 	'done',
 	'lapsed',
+	'undelivered',
 	'closed',
 ] as const
 export type ChipStateType = (typeof chipStates)[number]
@@ -1211,6 +1214,8 @@ export function chipState(
 	switch (favour.closedBy) {
 		case 'lapsed':
 			return 'lapsed'
+		case 'undelivered':
+			return 'undelivered'
 		case 'thread':
 		case 'admin':
 		case 'migrated':

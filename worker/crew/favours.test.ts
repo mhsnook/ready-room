@@ -18,6 +18,7 @@ const BY = {
 	limit: 'Limit',
 	lapsed: 'Lapsed',
 	answered: 'Answered',
+	undelivered: 'Undelivered',
 	thread: 'Thread',
 	admin: 'Admin',
 } as const
@@ -85,7 +86,9 @@ function action(event: FavourEvent): [string, Array<boolean>?] {
 		case 'post':
 			return [`State::${event.side}_posts`, [event.close]]
 		case 'turnEnded':
-			return [`State::${event.side}_run_ends`]
+			return [
+				`State::${event.side}_run_${event.side === 'asker' && event.failed ? 'fails' : 'ends'}`,
+			]
 		case 'threadClosed':
 			return ['State::close_parent']
 		case 'adminClose':
@@ -201,6 +204,22 @@ describe('a favour', () => {
 		expect(run.favour).toMatchObject({ state: 'closed', closedBy: 'answered' })
 		expect(run.wakes).toEqual(['asker'])
 		await traced('answered', run)
+	})
+
+	it('asker_run_fails: closes as undelivered, and wakes nobody', async () => {
+		const run = new Traced()
+			.ask('room')
+			.apply(helperPosts())
+			.apply(helperEnds)
+			.apply({ type: 'turnEnded', side: 'asker', failed: true })
+		expect(run.favour).toMatchObject({
+			state: 'closed',
+			closedBy: 'undelivered',
+			turn: null,
+		})
+		expect(run.wakes).toEqual(['asker'])
+		expect(chipState(run.favour!)).toBe('undelivered')
+		await traced('undelivered', run)
 	})
 
 	it('asker_posts with close: wakes nobody', async () => {

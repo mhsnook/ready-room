@@ -35,8 +35,14 @@ export type Favour = {
 export type FavourEvent =
 	| { type: 'post'; side: FavourSide; close: boolean }
 	// `cardWaiting`: a card the helper brought in the favour waits on the
-	// admin, whose answer starts the helper's next run.
-	| { type: 'turnEnded'; side: FavourSide; cardWaiting?: boolean }
+	// admin, whose answer starts the helper's next run. `failed`: the run
+	// failed, or its wake could not be delivered.
+	| {
+			type: 'turnEnded'
+			side: FavourSide
+			cardWaiting?: boolean
+			failed?: boolean
+	  }
 	| { type: 'threadClosed' }
 	| { type: 'adminClose' }
 
@@ -94,6 +100,16 @@ export function step(
 				return { ok: true, favour, wake: null }
 			}
 			const ended = { ...favour, turn: null, posted: false }
+			if (event.side === 'asker' && event.failed) {
+				return {
+					ok: true,
+					wake: null,
+					favour:
+						favour.state === 'open'
+							? { ...ended, state: 'closed', closedBy: 'undelivered' }
+							: ended,
+				}
+			}
 			if (favour.state === 'open') {
 				if (favour.posted) {
 					const next = other(event.side)

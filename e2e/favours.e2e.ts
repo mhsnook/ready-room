@@ -6,6 +6,7 @@ import {
 	eventually,
 	faux,
 	favourAsked,
+	request,
 	runs,
 	startThread,
 	threads,
@@ -178,5 +179,44 @@ describe('a favour', () => {
 			closedBy: 'admin',
 		})
 		expect((await closeFavour(note.id)).status).toBe(409)
+	})
+})
+
+describe('a favour’s reply that does not reach the asker', () => {
+	it('closes the favour as undelivered when the asker’s run fails on it', async () => {
+		const asking = await startThread(
+			'command-2',
+			faux('pass_note', {
+				to: handleOf('product-1'),
+				body: `${OPENING}\n${faux('reply_to_favour', {
+					body: 'Eleven. faux post_to_room {not json}',
+				})}`,
+			})
+		)
+		expect(await closedFavour('product-1', asking.root.id)).toMatchObject({
+			closedBy: 'undelivered',
+		})
+	})
+})
+
+describe('a msg: link to a favour’s reply', () => {
+	it('points at the note it shows under, and the favour to open', async () => {
+		const asking = await startThread(
+			'command-1',
+			faux('pass_note', {
+				to: handleOf('command-2'),
+				body: `${OPENING}\n${faux('reply_to_favour', { body: 'Four, by product.' })}`,
+			})
+		)
+		const { root: note } = await favourAsked('command-2', asking.root.id)
+		const reply = await eventually(async () =>
+			(await replies(note.id)).find((message) => message.author === 'command-2')
+		)
+		const { status, text } = await request(`/crew/messages/${reply.id}/place`)
+		expect(status).toBe(200)
+		expect(JSON.parse(text)).toEqual({
+			place: `thread:${asking.root.id}`,
+			favour: note.id,
+		})
 	})
 })

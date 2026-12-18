@@ -2432,15 +2432,28 @@ export class CrewRoom extends Agent<Env, RoomStateType> {
 		return { ok: true, favour: this.toFavour(saved, input.uid)! }
 	}
 
-	// The end of a run ends the turn of each favour it held: the helper's in
-	// the favour's own conversation, and the asker's in a run that received
-	// the reply it was woken for. Before the run's messages are cleared.
-	private endFavourTurns(agent: CrewKey, run: RunKey): Array<Wake> {
+	// The end of a run ends the turn of each favour it held: the turn whose
+	// wake the run received (`run_message`), or in the favour's own
+	// conversation a turn that waits on the admin's answer to a card, whose
+	// delivery records no message. Before the run's messages are cleared.
+	private endFavourTurns(
+		agent: CrewKey,
+		run: RunKey,
+		failed = false
+	): Array<Wake> {
 		const sql = this.sql.bind(this)
 		const own = favourOfRun(run)
 		const helping = own ? favourRow(sql, own) : null
+		const received = (message: string | null) =>
+			message === null ||
+			sql`
+				select 1 from run_message
+				where agent = ${agent} and conversation = ${run}
+					and message_id = ${message}`.length > 0
 		return [
-			...(helping?.helper === agent && helping.turn === 'helper'
+			...(helping?.helper === agent &&
+			helping.turn === 'helper' &&
+			received(helping.turn_message)
 				? this.stepFavour(helping, {
 						type: 'turnEnded',
 						side: 'helper',
@@ -2448,17 +2461,33 @@ export class CrewRoom extends Agent<Env, RoomStateType> {
 					})
 				: []),
 			...askerTurnsIn(sql, agent, run).flatMap((row) =>
-				this.stepFavour(row, { type: 'turnEnded', side: 'asker' })
+				this.endAskerTurn(row, failed)
 			),
 		]
 	}
 
-	// A wake that could not be delivered ends the turn it started, as a run
-	// that posted nothing would.
+	// A wake that could not be delivered ends its turn as a failed run would.
+	// The asker's reply, of a favour still open or not, waits for its next
+	// run in the conversation that passed the note.
 	favourWakeFailed(root: string, side: FavourSide): Array<Wake> {
 		const row = favourRow(this.sql.bind(this), root)
-		return row?.turn === side
-			? this.stepFavour(row, { type: 'turnEnded', side })
+		if (!row) return []
+		if (side === 'asker') return this.endAskerTurn(row, true)
+		return row.turn === 'helper'
+			? this.stepFavour(row, { type: 'turnEnded', side, failed: true })
+			: []
+	}
+
+	private endAskerTurn(row: FavourRow, failed: boolean): Array<Wake> {
+		if (failed) {
+			this.adminChanged(
+				row.asker,
+				`Your run could not hear this, so it waits here. ${this.favourWake(row, row.closed_by, 'asker').body}`,
+				row.thread_closed ? MAIN_RUN : row.asker_run
+			)
+		}
+		return row.turn === 'asker'
+			? this.stepFavour(row, { type: 'turnEnded', side: 'asker', failed })
 			: []
 	}
 
@@ -2468,30 +2497,41 @@ export class CrewRoom extends Agent<Env, RoomStateType> {
 		const wake = stepped.wake
 			? this.favourWake(row, stepped.favour.closedBy, stepped.wake)
 			: null
+		// A helper turn kept for a card waits on the admin's answer, which
+		// arrives with no message id to match (endFavourTurns).
+		const waitsOnAdmin =
+			event.type === 'turnEnded' &&
+			event.side === 'helper' &&
+			stepped.favour.turn === 'helper'
 		const saved = saveFavour(
 			this.sql.bind(this),
 			row,
 			stepped.favour,
 			now(),
-			wake?.messageId
+			waitsOnAdmin ? null : wake?.messageId
 		)
 		this.pushFavourRow(saved)
 		return wake ? [wake] : []
 	}
 
-	// What the side whose turn it now is hears: the other side's posts in
-	// the turn that ended, or that the helper ended its run without one.
+	// What the side whose turn it now is hears: the other side's posts since
+	// its own last one, or that the helper ended its run without one.
 	private favourWake(
 		row: FavourRow,
 		closedBy: FavourRow['closed_by'],
 		to: FavourSide
 	): Wake {
 		const from = to === 'asker' ? row.helper : row.asker
+		const own = to === 'asker' ? row.asker : row.helper
 		const posts = this.sql<MessageRow>`
 			select * from message
 			where parent = ${row.root} and author = ${from}
 				and receipt = 0 and card is null
-				and at >= (select at from message where id = ${row.turn_message ?? row.root})
+				and at > coalesce(
+					(select max(at) from message
+						where parent = ${row.root} and author = ${own} and receipt = 0),
+					''
+				)
 			order by at, id`.map(toMessage)
 		const note = this.messageById(row.root)
 		const title = note ? threadTitle(note) : row.root
@@ -3660,22 +3700,25 @@ export class CrewRoom extends Agent<Env, RoomStateType> {
 			: (placeOfRun(run) ?? placeOf(roomOf(agent)))
 	}
 
-	// The wakes are the favours' whose turn this run ended.
+	// The wakes are the favours' whose turn this run ended. One transaction,
+	// so a throw leaves the turns for failRun to end and wake.
 	finishRun(agent: CrewKey, run: RunKey = MAIN_RUN): Array<Wake> {
-		this.sql`
-			update cursor set at = coalesce(pending_at, at), pending_at = null
-			where agent = ${agent} and place = ${this.placeRead(agent, run)}`
-		this.runLog.noteTrigger(agent, this.runTrigger(agent, run), run)
-		// Before recordOutcomes clears the messages the run received.
-		const wakes = this.endFavourTurns(agent, run)
-		const since = this.runStart(agent, run)
-		if (since) {
-			const at = this.runPlace(agent, run)
-			this.recordOutcomes(agent, since, run)
-			this.postReceipt(agent, { run, since }, at)
-		}
-		this.endRun(agent, run)
-		return wakes
+		return this.ctx.storage.transactionSync(() => {
+			this.sql`
+				update cursor set at = coalesce(pending_at, at), pending_at = null
+				where agent = ${agent} and place = ${this.placeRead(agent, run)}`
+			this.runLog.noteTrigger(agent, this.runTrigger(agent, run), run)
+			// Before recordOutcomes clears the messages the run received.
+			const wakes = this.endFavourTurns(agent, run)
+			const since = this.runStart(agent, run)
+			if (since) {
+				const at = this.runPlace(agent, run)
+				this.recordOutcomes(agent, since, run)
+				this.postReceipt(agent, { run, since }, at)
+			}
+			this.endRun(agent, run)
+			return wakes
+		})
 	}
 
 	// A run that failed or was aborted never reaches finishRun.
@@ -3685,7 +3728,7 @@ export class CrewRoom extends Agent<Env, RoomStateType> {
 		if (inThread && since) {
 			returnSessionBriefing(this.sql.bind(this), inThread, since)
 		}
-		const wakes = this.endFavourTurns(agent, run)
+		const wakes = this.endFavourTurns(agent, run, true)
 		this.sql`
 			delete from run_message
 			where agent = ${agent} and conversation = ${run}`
@@ -4061,8 +4104,20 @@ export class CrewRoom extends Agent<Env, RoomStateType> {
 		)
 	}
 
-	messagePlace(id: string): MessagePlaceType | null {
-		return this.messageById(id)?.place ?? null
+	// Where a message shows. A favour's replies show under its note, in the
+	// note's place, once its chip is open (`favour`).
+	messagePlace(
+		id: string
+	): { place: MessagePlaceType; favour?: string } | null {
+		const message = this.messageById(id)
+		if (!message) return null
+		const under = message.parent
+			? favourRow(this.sql.bind(this), message.parent)
+			: null
+		const note = under ? this.messageById(under.root) : null
+		return note
+			? { place: note.place, favour: note.id }
+			: { place: message.place }
 	}
 
 	recentRoom(place: SharedPlaceType, limit: number): string {

@@ -1,4 +1,3 @@
-import { useState } from 'react'
 import { useQuery } from '@tanstack/react-query'
 import { ChevronDown, X, Zap } from 'lucide-react'
 import { cn } from '@/lib/utils'
@@ -17,6 +16,7 @@ import {
 	threadsQuery,
 	threadUnread,
 	useCloseFavour,
+	useFavourOpen,
 	useThreadSeen,
 } from '@/lib/crew'
 import { RoomTimeline } from './room-timeline'
@@ -44,6 +44,8 @@ export function chipLabel(
 			return `${helper} answered`
 		case 'lapsed':
 			return `${helper} could not answer`
+		case 'undelivered':
+			return `${helper} replied; the reply did not reach the asker yet`
 		case 'closed':
 			return closedLabel[favour.closedBy ?? 'migrated'] ?? 'Closed'
 	}
@@ -162,7 +164,7 @@ function OpenableFavour({
 	replies: Array<CrewMessageType>
 	myAuthor: string
 }) {
-	const [open, setOpen] = useState(favour.state === 'open')
+	const [open, setOpen] = useFavourOpen(favour.root.id, favour.state === 'open')
 	const close = useCloseFavour()
 	const said = replies.filter((reply) => !reply.receipt)
 	return (
@@ -173,9 +175,7 @@ function OpenableFavour({
 				unread={open ? 0 : threadUnread(favour, replies, myAuthor)}
 				waiting={threadCardsWaiting(replies)}
 				open={open}
-				onToggle={
-					favour.state === 'refused' ? undefined : () => setOpen((on) => !on)
-				}
+				onToggle={favour.state === 'refused' ? undefined : () => setOpen(!open)}
 				onClose={
 					favour.state === 'open' && !close.isPending
 						? () => close.mutate(favour.root.id)

@@ -11,11 +11,11 @@ const LIMIT: Int;
 const ANSWERS: Int;
 
 type Fav = | NotAsked | Open | Closed | Refused
-type By = | Nobody | Asker | Helper | Limit | Lapsed | Answered | Thread | Admin
+type By = | Nobody | Asker | Helper | Limit | Lapsed | Answered | Undelivered | Thread | Admin
 type Run = | Idle | Queued | Running
 type Parent = | ThreadOpen | ThreadClosed | Room
 // What the favour's chip shows (chipStates in shared/crew.ts).
-type Chip = | NoChip | ChipRefused | ChipWorking | ChipReplied | ChipDone | ChipLapsed | ChipClosed
+type Chip = | NoChip | ChipRefused | ChipWorking | ChipReplied | ChipDone | ChipLapsed | ChipUndelivered | ChipClosed
 
 struct State {
     fav: Fav,
@@ -176,6 +176,19 @@ impl State {
         }
     }
 
+    // The asker's run fails, or its wake cannot be delivered: it never heard
+    // the reply, which waits for its next run, and the favour ends.
+    action asker_run_fails(self) -> State {
+        require self.asker != Idle;
+        let open = self.fav == Open;
+        Self {
+            ..self,
+            asker: Idle,
+            fav: if open { Closed } else { self.fav },
+            by: if open { Undelivered } else { self.by },
+        }
+    }
+
     action next(self) -> State {
         any close: Bool {
             self.ask_from_room(),
@@ -193,6 +206,7 @@ impl State {
             self.asker_starts(),
             self.asker_posts(close),
             self.asker_run_ends(),
+            self.asker_run_fails(),
         }
     }
 
@@ -229,6 +243,7 @@ impl State {
             if self.asker != Idle { ChipReplied } else { ChipWorking }
         }
         else if self.by == Lapsed { ChipLapsed }
+        else if self.by == Undelivered { ChipUndelivered }
         else if self.by == Thread || self.by == Admin { ChipClosed }
         else { ChipDone }
     }
