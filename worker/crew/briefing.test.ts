@@ -64,7 +64,6 @@ const input = (
 	adminChanges: [],
 	workspace: {
 		agent,
-		character: null,
 		todos: [],
 		memory: [],
 		openItems: [],
@@ -141,7 +140,11 @@ describe('briefingText', () => {
 							timeline: {
 								since: true,
 								messages: [
-									message({ body: 'Morning, all', place: 'project:sunlo' }),
+									message({
+										id: 'm1',
+										body: 'Morning, all',
+										place: 'project:sunlo',
+									}),
 								],
 							},
 						},
@@ -149,7 +152,11 @@ describe('briefingText', () => {
 					own: {
 						since: false,
 						messages: [
-							message({ body: 'How is onboarding?', place: 'room:product-1' }),
+							message({
+								id: 'm2',
+								body: 'How is onboarding?',
+								place: 'room:product-1',
+							}),
 						],
 					},
 				},
@@ -158,10 +165,10 @@ describe('briefingText', () => {
 		expect(text).toContain('It is now 2026-10-28 10:00 UTC.')
 		expect(text).toContain('- Call the admin Sam.')
 		expect(text).toContain(
-			'## The Sunlo room since your last run\n\n[2026-10-28 09:15 UTC] sam: Morning, all'
+			'## The Sunlo room since your last run\n\n[2026-10-28 09:15 UTC, msg:m1] sam: Morning, all'
 		)
 		expect(text).toContain(
-			'## Your own room, latest messages\n\n[2026-10-28 09:15 UTC] sam: How is onboarding?'
+			'## Your own room, latest messages\n\n[2026-10-28 09:15 UTC, msg:m2] sam: How is onboarding?'
 		)
 		expect(text.indexOf('## The Sunlo room')).toBeLessThan(
 			text.indexOf('## Your own room, latest')
@@ -202,6 +209,7 @@ describe('briefingText', () => {
 						since: true,
 						messages: [
 							message({
+								id: 'm2',
 								body: 'This screen is cramped',
 								place: 'room:product-1',
 								images: [
@@ -210,6 +218,7 @@ describe('briefingText', () => {
 								],
 							}),
 							message({
+								id: 'm3',
 								body: '',
 								place: 'room:product-1',
 								images: [{ id: 14, width: 800, height: 600 }],
@@ -220,7 +229,7 @@ describe('briefingText', () => {
 			})
 		)
 		expect(text).toContain(
-			'[2026-10-28 09:15 UTC] sam: This screen is cramped\n[image 12 attached, 1280×800]\n[image 13 attached, 390×844]\n[2026-10-28 09:15 UTC] sam: [image 14 attached, 800×600]'
+			'[2026-10-28 09:15 UTC, msg:m2] sam: This screen is cramped\n[image 12 attached, 1280×800]\n[image 13 attached, 390×844]\n[2026-10-28 09:15 UTC, msg:m3] sam: [image 14 attached, 800×600]'
 		)
 	})
 
@@ -777,23 +786,7 @@ describe('rulesText', () => {
 	})
 })
 
-describe("the character and the admin's changes", () => {
-	const character = {
-		text: 'You are careful.',
-		original: 'You are quick.',
-		editedAt: '2026-10-29T09:00:00Z',
-	}
-
-	it('starts the briefing with the text the agent is given', () => {
-		const text = briefingText(
-			input('product-2', {
-				workspace: { ...input('product-2').workspace, character },
-			})
-		)
-		expect(text.startsWith('## Who you are\n\nYou are careful.')).toBe(true)
-		expect(text).not.toContain('You are quick.')
-	})
-
+describe("the admin's changes", () => {
 	it('lists what the admin changed, and leaves the section out when nothing did', () => {
 		const changed = briefingText(
 			input('product-1', {
@@ -843,13 +836,11 @@ describe('timelineText', () => {
 })
 
 describe('triageBriefingText', () => {
-	it('holds only what the admin wrote: the character and Common Knowledge', () => {
+	it('holds only what the admin wrote: Common Knowledge', () => {
 		const text = triageBriefingText({
 			now: '2026-11-24T07:00:00.000Z',
-			character: { text: 'You are steady.', original: '', editedAt: null },
 			commonKnowledge: [{ id: 1, text: 'Call the admin Sam.', at: '' }],
 		})
-		expect(text).toContain('You are steady.')
 		expect(text).toContain('Call the admin Sam.')
 		expect(text).not.toMatch(/Ready Room|Situation Report|since your last run/)
 	})

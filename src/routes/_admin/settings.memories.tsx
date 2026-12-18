@@ -1,9 +1,7 @@
-import type { ReactNode } from 'react'
 import { createFileRoute, Link, useNavigate } from '@tanstack/react-router'
-import { useQuery, useSuspenseQuery } from '@tanstack/react-query'
+import { useSuspenseQuery } from '@tanstack/react-query'
 import { cn } from '@/lib/utils'
 import {
-	crew,
 	crewKeys,
 	displayName,
 	projectPlace,
@@ -15,16 +13,13 @@ import {
 	CREW_CHARTER,
 	type KeptType,
 } from '../../../shared/kept'
-import { workspaceQuery } from '@/lib/crew'
 import { keptQuery } from '@/lib/kept'
 import { projectsQuery } from '@/lib/projects'
-import { AgentAvatar } from '@/components/crew/crew-parts'
 import {
 	OwnerFilter,
 	PickerRow,
 	SearchFilter,
 } from '@/components/crew/settings-picker'
-import { CharacterEditor } from '@/components/crew/character-editor'
 import { parkedQuery } from '@/lib/rituals'
 import { ParkedList } from '@/components/crew/parked-list'
 import {
@@ -38,7 +33,6 @@ const kinds = [
 	{ key: 'todo', label: 'To-dos' },
 	{ key: 'open-item', label: 'Open items' },
 	{ key: 'charter', label: 'Charters' },
-	{ key: 'character', label: 'Characters' },
 	{ key: 'parked', label: 'Parked' },
 ] as const
 type Kind = (typeof kinds)[number]['key']
@@ -129,7 +123,7 @@ function MemoriesTab() {
 					options={owners}
 					onChange={(owner) => setSearch({ owner })}
 				/>
-				{kind !== 'character' && kind !== 'parked' && (
+				{kind !== 'parked' && (
 					<SearchFilter value={search.q} onChange={(q) => setSearch({ q })} />
 				)}
 			</div>
@@ -154,9 +148,7 @@ function MemoriesTab() {
 				</div>
 			)}
 			<div>
-				{kind === 'character' ? (
-					<CharacterList owner={search.owner} />
-				) : kind === 'parked' ? (
+				{kind === 'parked' ? (
 					<ParkedList key={search.owner} project={search.owner} />
 				) : (
 					<KeptList
@@ -180,8 +172,7 @@ function countOf(kind: Kind, kept: KeptType, waiting: number) {
 	if (kind === 'memory') return kept.memory.length
 	if (kind === 'todo') return kept.todos.length
 	if (kind === 'open-item') return kept.openItems.length
-	if (kind === 'charter') return kept.charter.length + kept.knowledge.length
-	return null
+	return kept.charter.length + kept.knowledge.length
 }
 
 type Projects = Array<{ key: string; name: string }>
@@ -304,46 +295,5 @@ function filtered(rows: Array<KeptRow>, search: SettingsSearch) {
 					: row.memoryKind === search.memory)) &&
 			(!q ||
 				`${row.text} ${row.ownerName} ${row.label}`.toLowerCase().includes(q))
-	)
-}
-
-function CharacterList({ owner }: { owner?: string }) {
-	const agents = crewKeys.filter((agent) => !owner || agent === owner)
-	return (
-		<ul className="space-y-3">
-			{agents.map((agent) => (
-				<li
-					key={agent}
-					className="bg-card rounded border p-3"
-					data-testid="settings-character"
-					data-key={agent}
-				>
-					<AgentCharacter agent={agent} />
-				</li>
-			))}
-		</ul>
-	)
-}
-
-function AgentCharacter({ agent }: { agent: CrewKey }): ReactNode {
-	const { data: workspace } = useQuery(workspaceQuery(agent))
-	return (
-		<div className="flex items-start gap-3">
-			<AgentAvatar agent={agent} />
-			<div className="min-w-0 flex-1">
-				<p className="text-sm font-semibold">
-					{displayName(agent)}
-					<span className="text-muted-foreground font-normal">
-						{' '}
-						· {crew[agent].title}
-					</span>
-				</p>
-				{!workspace ? null : workspace.character ? (
-					<CharacterEditor agent={agent} character={workspace.character} />
-				) : (
-					<p className="text-muted-foreground text-sm">Has not started yet.</p>
-				)}
-			</div>
-		</div>
 	)
 }

@@ -57,7 +57,6 @@ import {
 	type CardType,
 	type UsernameWordType,
 	type AdminChangeType,
-	type CharacterType,
 	type CharterEntryType,
 	type CharterKeyType,
 	type CommandType,
@@ -166,7 +165,6 @@ import type {
 	HandbookType,
 } from '../../shared/handbook'
 import { openingLines } from '../../shared/blocks'
-import { defaultCharacter } from '../../shared/characters'
 import {
 	draftText,
 	filingReport,
@@ -840,8 +838,8 @@ export class CrewRoom extends Agent<Env, RoomStateType> {
 				at text not null,
 				kept_at text
 			);
-			-- The admin's own text for an officer's persona; without a row, the
-			-- persona is the one in code (shared/characters.ts).
+			-- Nothing reads it at runtime: an agent's character is the one in
+			-- code. It keeps the admin's old rewrites for the export.
 			create table if not exists character (
 				agent text primary key,
 				text text not null,
@@ -3445,8 +3443,8 @@ export class CrewRoom extends Agent<Env, RoomStateType> {
 		return elsewhereText(
 			places.map((one) => ({
 				name: one.name,
-				messages: this.sql<{ at: string; body: string }>`
-					select at, body from message
+				messages: this.sql<{ id: string; at: string; body: string }>`
+					select id, at, body from message
 					where author = ${agent} and place = ${one.place}
 						and receipt = 0 and at >= ${since}
 						and id not in (
@@ -3861,6 +3859,10 @@ export class CrewRoom extends Agent<Env, RoomStateType> {
 		)
 	}
 
+	messagePlace(id: string): MessagePlaceType | null {
+		return this.messageById(id)?.place ?? null
+	}
+
 	recentRoom(place: SharedPlaceType, limit: number): string {
 		return (
 			timelineText(this.latestRows(place, limit).map(toMessage)) || '(empty)'
@@ -3901,7 +3903,6 @@ export class CrewRoom extends Agent<Env, RoomStateType> {
 			limit 50`.map(toMessage)
 		return {
 			agent,
-			character: this.character(agent),
 			todos,
 			memory,
 			openItems,
@@ -3911,36 +3912,6 @@ export class CrewRoom extends Agent<Env, RoomStateType> {
 	}
 
 	// ---- What the admin changes directly ------------------------------------
-
-	character(agent: CrewKey): CharacterType | null {
-		const original = defaultCharacter(agent)
-		if (original === null) return null
-		const row = this.sql<{ text: string; at: string }>`
-			select text, at from character where agent = ${agent}`[0]
-		return {
-			text: row?.text ?? original,
-			original,
-			editedAt: row?.at ?? null,
-		}
-	}
-
-	setCharacter(agent: CrewKey, text: string) {
-		if (defaultCharacter(agent) === null) return false
-		this.sql`
-			insert into character (agent, text, at) values (${agent}, ${text}, ${now()})
-			on conflict (agent) do update set text = excluded.text, at = excluded.at`
-		this.adminChanged(agent, 'rewrote your character ("Who you are")')
-		return true
-	}
-
-	restoreCharacter(agent: CrewKey) {
-		const deleted = this.sql`
-			delete from character where agent = ${agent} returning agent`
-		if (deleted.length) {
-			this.adminChanged(agent, 'restored your original character')
-		}
-		return true
-	}
 
 	addMemoryForAgent(agent: CrewKey, text: string) {
 		const id = this.saveMemory(agent, text)
@@ -6753,10 +6724,9 @@ export class CrewRoom extends Agent<Env, RoomStateType> {
 		return { drafts, edits }
 	}
 
-	triageContext(agent: CrewKey) {
+	triageContext() {
 		return triageBriefingText({
 			now: now(),
-			character: this.character(agent),
 			commonKnowledge: this.commonKnowledge(),
 		})
 	}

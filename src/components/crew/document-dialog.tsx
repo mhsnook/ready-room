@@ -14,7 +14,7 @@ import { DocumentView } from './document-view'
 import { HandbookSuggestions } from './handbook-panel'
 import { Empty } from './workspace-parts'
 
-function useCloseDocument() {
+export function useCloseDocument() {
 	const router = useRouter()
 	const navigate = useNavigate()
 	const pushed = useRouterState({

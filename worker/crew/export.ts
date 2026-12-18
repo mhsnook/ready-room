@@ -30,6 +30,7 @@ export function keepsakes(sql: Sql, at: string) {
 		agents: crewKeys.map((agent) => ({
 			agent,
 			name: displayName(agent),
+			// A rewrite the admin made before characters were fixed in code.
 			character: character.find((row) => row.agent === agent)?.text ?? null,
 			memory: byAgent(memory, agent),
 			todo: byAgent(todo, agent).map((row) =>

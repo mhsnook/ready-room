@@ -7,9 +7,8 @@ import {
 	type CrewKey,
 } from './crew'
 
-// Each agent's persona as the code writes it: who it is, how it works and
-// how it speaks. The admin can rewrite one in the room log, and the room then
-// briefs the agent with that text instead (worker/crew/room.ts, character).
+// Each agent's persona: who it is, how it works and how it speaks. It opens
+// the agent's system prompt (.flue/agents/use-crew-member.ts).
 
 function command1() {
 	const me = displayName('command-1')
@@ -208,5 +207,5 @@ const characters: Partial<Record<CrewKey, () => string>> = {
 }
 
 // Null for a seat that has not started, which has no agent yet.
-export const defaultCharacter = (agent: CrewKey): string | null =>
+export const characterOf = (agent: CrewKey): string | null =>
 	characters[agent]?.() ?? null

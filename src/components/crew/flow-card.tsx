@@ -15,7 +15,7 @@ import {
 	type SketchOriginType,
 	type SketchType,
 } from '../../../shared/crew'
-import { messageElementId, useStepAction } from '@/lib/crew'
+import { useStepAction } from '@/lib/crew'
 import {
 	GalleryCard,
 	SketchFrame,
@@ -23,23 +23,9 @@ import {
 	tileButtonClass,
 } from './gallery-card'
 import { SketchViewer } from './sketch-viewer'
+import { MessageRef } from './message-ref'
 
-// Scrolls the room to another message, such as the card that answered a
-// step, and flashes it.
-function showMessage(id: string) {
-	const target = document.getElementById(messageElementId(id))
-	if (!target) {
-		toastError('That card is further back in the room than this page goes')
-		return
-	}
-	target.scrollIntoView({ behavior: 'smooth', block: 'center' })
-	target.animate(
-		[{ backgroundColor: 'var(--color-primary-100)' }, { backgroundColor: '' }],
-		{ duration: 1600 }
-	)
-}
-
-export function MessageLink({
+export const MessageLink = ({
 	to,
 	testId,
 	children,
@@ -47,19 +33,15 @@ export function MessageLink({
 	to: string
 	testId: string
 	children: ReactNode
-}) {
-	return (
-		<button
-			type="button"
-			className="text-primary-700 hover:text-primary-800 underline underline-offset-2"
-			onClick={() => showMessage(to)}
-			data-testid={testId}
-			data-key={to}
-		>
-			{children}
-		</button>
-	)
-}
+}) => (
+	<MessageRef
+		id={to}
+		testId={testId}
+		className="text-primary-700 hover:text-primary-800 underline underline-offset-2"
+	>
+		{children}
+	</MessageRef>
+)
 
 // The line on a card that answers one step of a flow, linking back to it.
 export function OriginLine({ origin }: { origin: SketchOriginType }) {
