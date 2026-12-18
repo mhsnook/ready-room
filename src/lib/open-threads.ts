@@ -4,13 +4,12 @@ import { openingLines } from '../../shared/blocks'
 import { plural } from '../../shared/standards'
 import {
 	crew,
-	isCrewKey,
-	isFavour,
 	isSharedPlace,
 	READY_ROOM,
 	roomOfPlace,
 	type CrewKey,
 	type CrewMessageType,
+	type FavourType,
 	type PlaceType,
 	type ProjectType,
 	type ThreadsType,
@@ -19,17 +18,14 @@ import {
 import { threadCardsWaiting, threadsQuery, threadUnread } from './crew'
 import { sharedRoomName } from './projects'
 
-// A thread as Open threads lists it: the admin's thread with an agent, or a
-// favour one agent asked of another, wherever it lives.
+// A thread as Open threads lists it: the admin's thread with the crew,
+// wherever it lives.
 export type ThreadRow = {
 	thread: ThreadType
 	root: CrewMessageType
 	place: PlaceType
-	// The agents shown for it: everyone in the thread, or the one who asked
-	// for the favour.
+	// Everyone in the thread.
 	faces: Array<CrewKey>
-	// The agent asked, in a favour.
-	helper: CrewKey | null
 	project: string | null
 	replies: Array<CrewMessageType>
 	replyCount: number
@@ -74,29 +70,23 @@ export function threadRows(data: ThreadsType, myAuthor: string) {
 export const byLatest = (a: ThreadRow, b: ThreadRow) =>
 	b.lastAt.localeCompare(a.lastAt)
 
-// The admin's threads in a room, without the favours asked there.
+// The admin's threads in a room.
 export const threadsIn = (
 	place: PlaceType,
 	data: ThreadsType,
 	myAuthor: string
-) =>
-	threadRows(data, myAuthor).filter((row) => row.place === place && !row.helper)
+) => threadRows(data, myAuthor).filter((row) => row.place === place)
 
 function toRow(
 	thread: ThreadType,
 	replies: Array<CrewMessageType>,
 	myAuthor: string
 ): ThreadRow {
-	const favour = isFavour(thread)
 	return {
 		thread,
 		root: thread.root,
 		place: thread.place,
-		faces:
-			favour && isCrewKey(thread.startedBy)
-				? [thread.startedBy]
-				: thread.members,
-		helper: favour ? thread.agent : null,
+		faces: thread.members,
 		project: thread.project,
 		replies,
 		...written(thread.root, replies),
@@ -193,13 +183,12 @@ export function useThreadRows(myAuthor: string) {
 }
 
 // For the sidebar: threads with something new, and open threads. A room
-// counts its own threads, as its Threads button does, without favours.
+// counts its own threads, as its Threads button does.
 export function threadCounts(rows: Array<ThreadRow>) {
 	const open = rows.filter((row) => !row.closedAt)
 	const byPlace = new Map<PlaceType, number>()
 	const unreadByPlace = new Map<PlaceType, number>()
 	for (const row of open) {
-		if (row.helper) continue
 		byPlace.set(row.place, (byPlace.get(row.place) ?? 0) + 1)
 		if (row.unread > 0) {
 			unreadByPlace.set(row.place, (unreadByPlace.get(row.place) ?? 0) + 1)
@@ -211,4 +200,20 @@ export function threadCounts(rows: Array<ThreadRow>) {
 		byPlace,
 		unreadByPlace,
 	}
+}
+
+// The favours tray on Open threads: every open favour, each one asked,
+// closed or refused since the start of today, and any whose card still waits
+// on the admin, newest first.
+export function favoursToday(data: ThreadsType, now: number) {
+	const today = new Date(now)
+	today.setHours(0, 0, 0, 0)
+	const since = today.toISOString()
+	return data.favours.filter(
+		(favour: FavourType) =>
+			favour.state === 'open' ||
+			favour.root.at >= since ||
+			(favour.closedAt ?? '') >= since ||
+			threadCardsWaiting(data.replies[favour.root.id] ?? []) > 0
+	)
 }

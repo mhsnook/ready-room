@@ -219,3 +219,61 @@ export function keyTurnsByAgent(sql: Sql) {
 	sql`drop table dm_turn`
 	sql`alter table dm_turn_by_agent rename to dm_turn`
 }
+
+// Favours were threads of kind `favour`, with their state copied onto the
+// note (`message.thread_with`, `thread_closed_at`). Each becomes a closed row
+// of `favour` (worker/crew/favours.ts): one still open closes as `migrated`,
+// since its helper's conversation moves from `thread:<root>` to
+// `favour:<root>`. Notes kept for those conversations go to `memory`. The
+// copies on the note and the threads' rows are dropped. Safe to run again.
+export function moveFavoursOutOfThreads(
+	sql: Sql,
+	columns: (table: string) => Set<string>,
+	at: string
+) {
+	sql`
+		insert or ignore into favour
+			(root, place, parent, asker, asker_run, helper, at, state, closed_by,
+				closed_at, replies)
+		select thread.root, thread.place, note.parent, thread.started_by,
+			coalesce(
+				note.run,
+				case
+					when note.parent is not null then 'thread:' || note.parent
+					when note.place like 'room:%' then 'memory'
+					else 'shared:' || note.place
+				end
+			),
+			thread.agent, thread.at, 'closed',
+			case
+				when thread.closed_at is null then 'migrated'
+				when thread.closed_by = thread.agent then 'helper'
+				else 'asker'
+			end,
+			coalesce(thread.closed_at, ${at}),
+			(
+				select count(*) from message as reply
+				where reply.parent = thread.root and reply.receipt = 0
+					and reply.card is null
+			)
+		from thread
+		join message as note on note.id = thread.root
+		where thread.kind = 'favour'`
+	sql`
+		update admin_change set conversation = null
+		where conversation in (select 'thread:' || root from favour)`
+	sql`
+		delete from thread_member
+		where root in (select root from thread where kind = 'favour')`
+	sql`delete from thread where kind = 'favour'`
+	sql`drop index if exists message_thread_run`
+	const message = columns('message')
+	if (message.has('thread_with'))
+		sql`alter table message drop column thread_with`
+	if (message.has('thread_closed_at')) {
+		sql`alter table message drop column thread_closed_at`
+	}
+	if (message.has('thread_run_at')) {
+		sql`alter table message drop column thread_run_at`
+	}
+}

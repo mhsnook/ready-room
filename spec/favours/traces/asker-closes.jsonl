@@ -1,0 +1,6 @@
+{"action":"State::init","state":{"fav":"NotAsked","by":"Nobody","replies":0}}
+{"action":"State::ask_from_room","state":{"fav":"Open","by":"Nobody","replies":0}}
+{"action":"State::helper_posts","args":[false],"state":{"fav":"Open","by":"Nobody","replies":1}}
+{"action":"State::helper_run_ends","state":{"fav":"Open","by":"Nobody","replies":1}}
+{"action":"State::asker_posts","args":[true],"state":{"fav":"Closed","by":"Asker","replies":2}}
+{"action":"State::asker_run_ends","state":{"fav":"Closed","by":"Asker","replies":2}}

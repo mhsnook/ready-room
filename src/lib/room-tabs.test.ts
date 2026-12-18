@@ -19,7 +19,6 @@ const message = (id: string, at: string, author = ME): CrewMessageType => ({
 	corrected: null,
 	receipt: false,
 	parent: null,
-	thread: null,
 	github: null,
 	wokenBy: null,
 	pick: null,
@@ -56,6 +55,7 @@ describe('tabRows', () => {
 				thread(later),
 				thread(closed, { closedAt: '2026-12-02T11:00:00.000Z' }),
 			],
+			favours: [],
 			replies: {
 				later: [message('reply', '2026-12-04T09:00:00.000Z', 'product-1')],
 			},

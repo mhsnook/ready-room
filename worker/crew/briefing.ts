@@ -43,8 +43,18 @@ const flowApproval = (steps: ReadonlyArray<SketchType>) => {
 export const stamp = (iso: string) =>
 	`${iso.slice(0, 16).replace('T', ' ')} UTC`
 
-// One timeline's messages for the model, a line each.
-export function timelineText(messages: Array<CrewMessageType>) {
+// A favour's note, as a timeline line names it.
+export type FavourNoteType = {
+	helper: CrewKey
+	state: 'open' | 'closed' | 'refused'
+}
+
+// One timeline's messages for the model, a line each. `favours` are the
+// notes among them that asked a favour, by id.
+export function timelineText(
+	messages: Array<CrewMessageType>,
+	favours: Record<string, FavourNoteType> = {}
+) {
 	const cardsByNote = new Map(
 		messages.flatMap((message) =>
 			message.answer?.noteId ? [[message.answer.noteId, message] as const] : []
@@ -64,8 +74,9 @@ export function timelineText(messages: Array<CrewMessageType>) {
 						: message.routing?.kind === 'everyone'
 							? ` (to everyone; woke ${crewNames(message.routing.agents)})`
 							: ''
-			const side = message.thread
-				? ` (a favour asked of ${displayName(message.thread.with)}${message.thread.closedAt ? ', closed' : ''})`
+			const favour = favours[message.id]
+			const side = favour
+				? ` (a favour asked of ${displayName(favour.helper)}${favour.state === 'closed' ? ', closed' : favour.state === 'refused' ? ', not passed' : ''})`
 				: ''
 			const card = message.card
 				? message.answer
@@ -84,6 +95,7 @@ export function timelineText(messages: Array<CrewMessageType>) {
 export type UnreadTimeline = {
 	since: boolean
 	messages: Array<CrewMessageType>
+	favours?: Record<string, FavourNoteType>
 }
 
 // A project, with the text of each rule the admin keeps for it.
@@ -229,7 +241,7 @@ function unreadText(name: string, timeline: UnreadTimeline) {
 		timeline.since
 			? `## ${name} since your last run`
 			: `## ${name}, latest messages`,
-		timelineText(timeline.messages) || '(nothing new)',
+		timelineText(timeline.messages, timeline.favours) || '(nothing new)',
 	].join('\n\n')
 }
 

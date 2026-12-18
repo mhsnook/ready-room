@@ -20,7 +20,12 @@ import {
 	type PlaceType,
 } from '../../shared/crew'
 import type { Wake } from '../../worker/crew/room'
-import { placeOfRun, threadOfRun, type RunKey } from '../../worker/crew/runs'
+import {
+	favourOfRun,
+	placeOfRun,
+	threadOfRun,
+	type RunKey,
+} from '../../worker/crew/runs'
 import { toBase64 } from '../../worker/images'
 import { roomFor, wake } from '../crew'
 import {
@@ -74,16 +79,17 @@ async function sharedPlace(room: string) {
 
 // The tools every crew member has: talking in the shared rooms and in its
 // own room, bringing the admin cards, asking favours, and keeping its
-// workspace. In a thread's own run, post_to_room and reply_in_thread post in
-// that thread.
+// workspace. In a thread's or a favour's own run, post_to_room posts there.
 export function crewTools(
 	agent: CrewKey,
 	run: RunKey,
-	// `messageId` is the message that woke the run, for take_to_thread.
+	// `messageId` is the message that woke the run, for take_to_thread and
+	// reply_to_favour.
 	options: { seesImages: boolean; messageId?: string | null }
 ) {
 	const messageId = options.messageId ?? null
 	const thread = threadOfRun(run)
+	const favour = favourOfRun(run)
 	const shared = placeOfRun(run)
 	const name = displayName(agent)
 	const ownRoom = roomOf(agent)
@@ -155,24 +161,33 @@ export function crewTools(
 
 	const postToRoom = defineTool({
 		name: 'post_to_room',
-		description: thread
-			? 'Post a message in this thread. In a favour, post_to_room and reply_in_thread both answer it.'
-			: 'Post a message in your own room, where the admin talks with you alone. Answer a <room-message> here.',
+		description: favour
+			? 'Answer this favour. post_to_room and reply_to_favour both answer it.'
+			: thread
+				? 'Post a message in this thread.'
+				: 'Post a message in your own room, where the admin talks with you alone. Answer a <room-message> here.',
 		input: v.object({ body: Text }),
 		durable: true,
 		async run({ data, step }) {
-			if (thread) {
+			if (favour || thread) {
 				const { message, wake: wakes } = await writeAndWake(
 					step,
 					data.body,
 					async () =>
-						(await roomFor()).replyInThread({
-							agent,
-							root: thread,
-							body: data.body,
-							close: false,
-							run,
-						})
+						favour
+							? (await roomFor()).postInFavour({
+									agent,
+									root: favour,
+									body: data.body,
+									close: false,
+									run,
+								})
+							: (await roomFor()).replyInThread({
+									agent,
+									root: thread!,
+									body: data.body,
+									run,
+								})
 				)
 				return {
 					output: {
@@ -494,7 +509,7 @@ Their answer comes back to you.`,
 	const passNote = defineTool({
 		name: 'pass_note',
 		description:
-			'Ask another crew member for a small favour, such as one check or one number, with a note where you are talking: this room or this thread. Write their handle in `to`. They run as themselves and see only your note and the replies, not where you asked it or anything you have been told, so the note must stand alone: the situation in a few sentences, then the ask. Their reply reaches you as a <thread-reply>.',
+			'Ask another crew member for a small favour, such as one check or one number, with a note where you are talking: this room or this thread. Write their handle in `to`. They run as themselves and see only your note and the replies, not where you asked it or anything you have been told, so the note must stand alone: the situation in a few sentences, then the ask. Their reply reaches you as a <favour-reply> when their run ends.',
 		input: v.object({
 			to: v.picklist(crewKeys.map(handleOf)),
 			body: v.pipe(Text, v.maxLength(2000)),
@@ -511,18 +526,18 @@ Their answer comes back to you.`,
 					run,
 				})
 			)
-			return { output: { thread: note.message.id } }
+			return { output: { favour: note.message.id } }
 		},
 	})
 
-	const replyInThread = defineTool({
-		name: 'reply_in_thread',
-		description: thread
-			? "Reply in a favour: the one this run is in, or one you asked, by its thread id (the thread a <thread-reply> names). Set close when a favour is done. In the admin's thread, post with post_to_room."
-			: 'Reply to a favour you asked, by its thread id (the thread a <thread-reply> names). Set close when you have what you need.',
+	const replyToFavour = defineTool({
+		name: 'reply_to_favour',
+		description: favour
+			? 'Answer this favour. Set close when it is done. The asker hears you when this run ends.'
+			: 'Reply to a favour you asked, to ask more: the one whose <favour-reply> woke you, or another by its favour id. Set close when you have what you need. Saying nothing more also closes it, as answered, when this run ends.',
 		input: v.object({
 			// Defaults to the favour this run is in.
-			thread: v.optional(v.pipe(Text, v.maxLength(40))),
+			favour: v.optional(v.pipe(Text, v.maxLength(40))),
 			body: v.pipe(Text, v.maxLength(4000)),
 			close: v.optional(v.boolean(), false),
 		}),
@@ -532,15 +547,16 @@ Their answer comes back to you.`,
 				step,
 				data.body,
 				async () =>
-					(await roomFor()).replyInThread({
+					(await roomFor()).postInFavour({
 						agent,
-						root: data.thread ?? null,
+						root: data.favour ?? null,
 						body: data.body,
 						close: data.close,
 						run,
+						wokenBy: messageId,
 					})
 			)
-			return closed ? 'Replied, and the thread is closed.' : 'Replied.'
+			return closed ? 'Replied, and the favour is closed.' : 'Replied.'
 		},
 	})
 
@@ -555,7 +571,7 @@ Their answer comes back to you.`,
 		writeDocument,
 		passNote,
 		...(shared ? [takeToThread] : []),
-		replyInThread,
+		replyToFavour,
 		readDocument,
 		addTodo,
 		updateTodo,

@@ -18,10 +18,13 @@ import {
 	CommandSchema,
 	CommonKnowledgeSchema,
 	CrewMessageSchema,
+	FavourSchema,
 	ThreadSchema,
 	threadPlace,
 	type ThreadStartType,
+	type FavourType,
 	type ThreadType,
+	type ThreadsType,
 	type MessagePlaceType,
 	DocumentSchema,
 	DocumentSummarySchema,
@@ -737,7 +740,6 @@ const pendingMessage = (
 	corrected: null,
 	receipt: false,
 	parent,
-	thread: null,
 	github: null,
 	wokenBy: null,
 	pick: null,
@@ -992,12 +994,40 @@ function upsertThread(queryClient: QueryClient, thread: ThreadType) {
 	})
 }
 
-// The thread open in front of the admin counts as read in this browser,
-// without telling the server each time a reply arrives.
+// A favour that was asked or moved, with the reader's own seenAt kept.
+function upsertFavour(queryClient: QueryClient, favour: FavourType) {
+	queryClient.setQueryData(threadsQuery().queryKey, (cached) => {
+		if (!cached) return cached
+		const index = cached.favours.findIndex((f) => f.root.id === favour.root.id)
+		return {
+			...cached,
+			favours:
+				index === -1
+					? [favour, ...cached.favours]
+					: cached.favours.with(index, {
+							...favour,
+							seenAt: cached.favours[index].seenAt ?? favour.seenAt,
+						}),
+		}
+	})
+}
+
+// The thread or favour open in front of the admin counts as read in this
+// browser, without telling the server each time a reply arrives.
 function threadSeenHere(queryClient: QueryClient, root: string) {
 	const seenAt = new Date().toISOString()
-	changeThreads(queryClient, (threads) =>
-		threads.map((t) => (t.root.id === root ? { ...t, seenAt } : t))
+	queryClient.setQueryData(threadsQuery().queryKey, (cached) =>
+		cached
+			? {
+					...cached,
+					threads: cached.threads.map((t) =>
+						t.root.id === root ? { ...t, seenAt } : t
+					),
+					favours: cached.favours.map((f) =>
+						f.root.id === root ? { ...f, seenAt } : f
+					),
+				}
+			: cached
 	)
 }
 
@@ -1090,13 +1120,37 @@ export function useCloseThread() {
 	})
 }
 
+export function useCloseFavour() {
+	const queryClient = useQueryClient()
+	return useMutation({
+		mutationFn: async (root: string) =>
+			FavourSchema.parse(
+				await adminFetch(`crew/favours/${root}/close`, { method: 'POST' })
+			),
+		onSuccess: (favour) => upsertFavour(queryClient, favour),
+		onError: (error) => toastError(error.message),
+	})
+}
+
+// The favour each note asked, by the note's id.
+const favoursByList = new WeakMap<ThreadsType, Map<string, FavourType>>()
+export function favoursByRoot(data: ThreadsType) {
+	let byRoot = favoursByList.get(data)
+	if (!byRoot) {
+		byRoot = new Map(data.favours.map((favour) => [favour.root.id, favour]))
+		favoursByList.set(data, byRoot)
+	}
+	return byRoot
+}
+
 // Cards in a thread that wait on the admin's answer.
 export const threadCardsWaiting = (replies: Array<CrewMessageType>) =>
 	replies.filter(waitsOnAdmin).length
 
-// Replies in a thread someone else wrote since the admin last read it.
+// Replies in a thread or a favour someone else wrote since the admin last
+// read it.
 export const threadUnread = (
-	thread: ThreadType,
+	thread: Pick<ThreadType, 'seenAt'>,
 	replies: Array<CrewMessageType>,
 	myAuthor: string
 ) =>
@@ -1159,6 +1213,7 @@ export function useCrewLive() {
 			const event = JSON.parse(String(data)) as RoomEvent
 			if (event.type === 'message') upsertMessage(queryClient, event.message)
 			if (event.type === 'thread') upsertThread(queryClient, event.thread)
+			if (event.type === 'favour') upsertFavour(queryClient, event.favour)
 			if (event.type === 'moved') moveMessages(queryClient, event)
 			if (event.type === 'common-knowledge') {
 				void queryClient.invalidateQueries({
@@ -1265,8 +1320,8 @@ export const isWorking = (status: { state: string } | undefined) =>
 
 // Which of an agent's Flue conversations a room's timeline shows: a shared
 // room its own, and an agent's own room every other one except those of the
-// threads in it (`threads`, by root), which each thread shows. A favour the
-// agent was asked lives in the asker's room, so its run shows here.
+// threads in it (`threads`, by root), which each thread shows, and its
+// favours, whose progress shows under their notes.
 export const conversationShownIn = (
 	place: SharedPlaceType | null,
 	threads: ReadonlyArray<string> = []
@@ -1275,11 +1330,16 @@ export const conversationShownIn = (
 	return (conversation: string) =>
 		place
 			? conversation === `shared:${place}`
-			: !conversation.startsWith('shared:') && !elsewhere.has(conversation)
+			: !conversation.startsWith('shared:') &&
+				!conversation.startsWith('favour:') &&
+				!elsewhere.has(conversation)
 }
 
 export const threadConversation = (root: string) => (conversation: string) =>
 	conversation === `thread:${root}`
+
+export const favourConversation = (root: string) => (conversation: string) =>
+	conversation === `favour:${root}`
 
 // The agent's own room with its threads, for its entry under Direct
 // messages and its profile.

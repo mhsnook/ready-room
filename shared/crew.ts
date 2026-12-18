@@ -917,11 +917,6 @@ export const CrewMessageSchema = z.object({
 	receipt: z.boolean(),
 	// A message in a thread: the id of the thread's first message.
 	parent: z.string().nullable(),
-	// On the note that asked a favour: who was asked, and when the favour
-	// closed (null while open). The room's thread table is the record.
-	thread: z
-		.object({ with: z.enum(crewKeys), closedAt: z.string().nullable() })
-		.nullable(),
 	// Set on the room's line for a GitHub event, whose author is GITHUB_AUTHOR.
 	github: GithubEventSchema.nullable(),
 	// On an agent's message in a shared room: the admin's message that woke
@@ -1132,30 +1127,27 @@ export function rulesThatFit(rules: ReadonlyArray<string>) {
 
 // A thread: a conversation of its own with the agent that owns it. The
 // admin's thread with an agent starts from the compose bar, from a message
-// in the room, or from a message in a project's room; a favour (`kind`
-// favour) is one agent asking another, from `startedBy`, and only those two
-// write in it. Its first message is in the timeline of `place`; its replies
-// are in `thread:<root>`.
+// in the room, or from a message in a project's room. Its first message is
+// in the timeline of `place`; its replies are in `thread:<root>`.
 export const ThreadSchema = z.object({
 	root: CrewMessageSchema,
 	// The room it lives in.
 	place: PlaceSchema,
-	// The one agent it is with: in an agent's own room, at the meeting, and
-	// the helper in a favour. Null for a shared room's thread, which is with
+	// The one agent it is with: in an agent's own room, and at the meeting.
+	// Null for a shared room's thread, which is with
 	// whoever the admin's messages in it wake.
 	agent: z.enum(crewKeys).nullable(),
 	// Every agent in it, in the order they joined: `agent`, or each agent
 	// woken in a shared room's thread.
 	members: z.array(z.enum(crewKeys)),
-	kind: z.enum(['compose', 'message', 'project', 'meeting', 'favour']),
+	kind: z.enum(['compose', 'message', 'project', 'meeting']),
 	// The project it is about, a project's key.
 	project: z.string().nullable(),
 	// The message in a project's room it was started from.
 	source: z
 		.object({ id: z.string(), place: SharedPlaceSchema, excerpt: z.string() })
 		.nullable(),
-	// "admin:<uid>", or the agent that took it from a project's room or asked
-	// the favour.
+	// "admin:<uid>", or the agent that took it from a project's room.
 	startedBy: z.string(),
 	at: z.string(),
 	closedAt: z.string().nullable(),
@@ -1164,8 +1156,69 @@ export const ThreadSchema = z.object({
 })
 export type ThreadType = z.infer<typeof ThreadSchema>
 
-export const isFavour = (thread: Pick<ThreadType, 'kind'>) =>
-	thread.kind === 'favour'
+// How a favour ended: closed by one of its two agents, at the reply limit,
+// by the helper's run ending with no reply (lapsed), by the asker's ending
+// with nothing to add (answered), with the thread it was asked in, by the
+// admin, or when favours moved out of threads.
+export const favourEnds = [
+	'asker',
+	'helper',
+	'limit',
+	'lapsed',
+	'answered',
+	'thread',
+	'admin',
+	'migrated',
+] as const
+export type FavourEndType = (typeof favourEnds)[number]
+
+// A favour one agent asked of another with pass_note (docs/favours.md). Its
+// note is a message in `place`, or a reply in the thread it was asked in;
+// its replies are in `thread:<root>`.
+export const FavourSchema = z.object({
+	root: CrewMessageSchema,
+	place: PlaceSchema,
+	asker: z.enum(crewKeys),
+	helper: z.enum(crewKeys),
+	state: z.enum(['open', 'closed', 'refused']),
+	// Whose run it waits on.
+	turn: z.enum(['helper', 'asker']).nullable(),
+	closedBy: z.enum(favourEnds).nullable(),
+	closedAt: z.string().nullable(),
+	// When this admin last read it, before this visit.
+	seenAt: z.string().nullable(),
+})
+export type FavourType = z.infer<typeof FavourSchema>
+
+// What the favour's chip shows: `view` in spec/favours/proposed.spock.
+export const chipStates = [
+	'refused',
+	'working',
+	'replied',
+	'done',
+	'lapsed',
+	'closed',
+] as const
+export type ChipStateType = (typeof chipStates)[number]
+
+export function chipState(
+	favour: Pick<FavourType, 'state' | 'turn' | 'closedBy'>
+): ChipStateType {
+	if (favour.state === 'refused') return 'refused'
+	if (favour.state === 'open') {
+		return favour.turn === 'asker' ? 'replied' : 'working'
+	}
+	switch (favour.closedBy) {
+		case 'lapsed':
+			return 'lapsed'
+		case 'thread':
+		case 'admin':
+		case 'migrated':
+			return 'closed'
+		default:
+			return 'done'
+	}
+}
 
 // The admin's messages in a thread with no one agent go where CLEF sends
 // them, as in the room, and whoever they wake joins.
@@ -1177,6 +1230,8 @@ export const routesThroughClef = (thread: Pick<ThreadType, 'agent'>) =>
 // newest first, with each one's replies.
 export const ThreadsSchema = z.object({
 	threads: z.array(ThreadSchema),
+	favours: z.array(FavourSchema),
+	// Each thread's and each favour's replies, by its first message.
 	replies: z.record(z.string(), z.array(CrewMessageSchema)),
 })
 export type ThreadsType = z.infer<typeof ThreadsSchema>
@@ -1335,6 +1390,7 @@ export type RoomEvent =
 	// A thread of either kind started or closed. Its `seenAt` is null: the
 	// reader's own is in the app.
 	| { type: 'thread'; thread: ThreadType }
+	| { type: 'favour'; favour: FavourType }
 	// Messages left the timeline of `from` for a thread started from the
 	// message they answer; each carries its new place.
 	| { type: 'moved'; from: PlaceType; messages: Array<CrewMessageType> }

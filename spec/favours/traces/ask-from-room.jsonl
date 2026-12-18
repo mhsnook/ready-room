@@ -1,0 +1,2 @@
+{"action":"State::init","state":{"fav":"NotAsked","by":"Nobody","replies":0}}
+{"action":"State::ask_from_room","state":{"fav":"Open","by":"Nobody","replies":0}}

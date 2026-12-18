@@ -864,6 +864,14 @@ api.post('/crew/threads/:root/close', async (c) => {
 	return c.json(closed.thread)
 })
 
+api.post('/crew/favours/:root/close', async (c) => {
+	const closed = await (
+		await roomFor()
+	).closeFavour({ uid: c.get('admin').uid, root: c.req.param('root') })
+	if (!closed.ok) return c.json({ error: closed.error }, closed.status)
+	return c.json(closed.favour)
+})
+
 api.get('/crew/command', async (c) => {
 	return c.json(await (await roomFor()).command())
 })

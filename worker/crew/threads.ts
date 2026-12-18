@@ -12,26 +12,19 @@ import {
 	type PlaceType,
 	type SharedPlaceType,
 } from '../../shared/crew'
-import { stamp, timelineText } from './briefing'
+import { stamp, timelineText, type UnreadTimeline } from './briefing'
 import type { Sql } from './paintings'
-import { threadOfRun, type RunKey } from './runs'
 
 // How a thread began: from the compose bar, from a message already in the
 // room (which becomes its first), from a message in a project's room (by the
-// admin, or by the agent itself with take_to_thread), the weekly meeting
-// (worker/crew/weekly-plan.ts), or a favour one agent asked of another with
-// pass_note.
-export type ThreadKind =
-	| 'compose'
-	| 'message'
-	| 'project'
-	| 'meeting'
-	| 'favour'
+// admin, or by the agent itself with take_to_thread), or the weekly meeting
+// (worker/crew/weekly-plan.ts). A favour is not a thread
+// (worker/crew/favours.ts).
+export type ThreadKind = 'compose' | 'message' | 'project' | 'meeting'
 
 // The room's `thread` table (README, "Threads"). `agent` is the agent it
 // was started with, its first member (`thread_member`), if any. Each member has a
-// conversation of its own in it, `thread:<root>`. A favour's asker is
-// `started_by`, and is not a member.
+// conversation of its own in it, `thread:<root>`.
 export type ThreadRow = {
 	root: string
 	place: PlaceType
@@ -50,8 +43,6 @@ export type ThreadRow = {
 export const SEED_MESSAGES = 6
 // Closed threads stay in the room's list this long.
 export const CLOSED_SHOWN_DAYS = 14
-// A favour closes itself after this many replies.
-export const THREAD_REPLIES = 10
 
 export function insertThread(
 	sql: Sql,
@@ -84,19 +75,6 @@ export const threadMembers = (sql: Sql, root: string): Array<CrewKey> =>
 export const threadRow = (sql: Sql, root: string): ThreadRow | null =>
 	sql<ThreadRow>`select * from thread where root = ${root}`[0] ?? null
 
-// Whether a run is a helper's in a favour.
-export function isFavourRun(sql: Sql, run: RunKey) {
-	const root = threadOfRun(run)
-	return root !== null && threadRow(sql, root)?.kind === 'favour'
-}
-
-// A thread's replies so far. A card the helper brings during a favour waits
-// in it too, but is not a reply, and neither is a receipt.
-export const replyCount = (sql: Sql, root: string) =>
-	sql<{ count: number }>`
-		select count(*) as count from message
-		where parent = ${root} and receipt = 0 and card is null`[0].count
-
 export const closedSince = () =>
 	new Date(Date.now() - CLOSED_SHOWN_DAYS * 86_400_000).toISOString()
 
@@ -118,8 +96,7 @@ export const openThreadRows = (sql: Sql, agent: CrewKey): Array<ThreadRow> =>
 	sql<ThreadRow>`
 		select thread.* from thread
 		join thread_member on thread_member.root = thread.root
-		where thread_member.agent = ${agent} and kind != 'favour'
-			and closed_at is null
+		where thread_member.agent = ${agent} and closed_at is null
 		order by thread.at desc`
 
 // True when this call closed it.
@@ -144,45 +121,23 @@ const refuse = (error: string) => ({
 })
 
 export type PostPlan =
-	| { ok: true; closing: boolean; wakes: 'members' | 'owner' | 'asker' | null }
+	| { ok: true; wakesMembers: boolean }
 	| { ok: false; status: 409; error: string }
 
-// Who may post in a thread, whether the post closes it, and who hears it.
-// In the admin's thread, the admin and its members talk, the admin's posts
-// go to the members (postInThread says which), and only the admin closes it
-// (closeThread). In a favour, the asker and the owner, its one member, talk:
-// the asker hears every reply from the owner, the one that closes the
-// favour too, and the owner hears the asker only while the favour stays
-// open. Either of them closes a favour, and it closes itself at
-// THREAD_REPLIES.
+// Who may post in a thread, and who hears it. The admin and its members
+// talk, the admin's posts go to the members (postInThread says which), and
+// only the admin closes it (closeThread).
 export function planPost(input: {
-	thread: Pick<ThreadRow, 'kind' | 'started_by' | 'closed_at'>
+	thread: Pick<ThreadRow, 'closed_at'>
 	members: ReadonlyArray<string>
 	author: string
-	// Replies so far, receipts left out.
-	replies: number
-	close: boolean
 }): PostPlan {
-	const { thread, author } = input
-	const member = input.members.includes(author)
-	if (thread.kind !== 'favour') {
-		if (!member && !isAdminAuthor(author)) {
-			return refuse('You are not in that thread.')
-		}
-		if (thread.closed_at) return refuse('The admin closed this thread.')
-		if (input.close) return refuse('Only the admin closes a thread.')
-		return { ok: true, closing: false, wakes: member ? null : 'members' }
+	const member = input.members.includes(input.author)
+	if (!member && !isAdminAuthor(input.author)) {
+		return refuse('You are not in that thread.')
 	}
-	if (!member && author !== thread.started_by) {
-		return refuse('That favour is between two other agents.')
-	}
-	if (thread.closed_at) return refuse('That favour is closed.')
-	const closing = input.close || input.replies + 1 >= THREAD_REPLIES
-	return {
-		ok: true,
-		closing,
-		wakes: member ? 'asker' : closing ? null : 'owner',
-	}
+	if (input.thread.closed_at) return refuse('The admin closed this thread.')
+	return { ok: true, wakesMembers: !member }
 }
 
 // The run's own thread, for its <crew-context>.
@@ -201,24 +156,16 @@ export function threadText(input: {
 	// Only on the thread's first run: the messages up to where it began.
 	seed: Array<CrewMessageType> | null
 	// The thread's messages this run has not read.
-	unread: { since: boolean; messages: Array<CrewMessageType> }
+	unread: UnreadTimeline
 }) {
 	const { thread, root } = input
 	const latest = [
 		input.unread.since
 			? '## This thread since your last run'
 			: '## This thread, latest messages',
-		timelineText(input.unread.messages) || '(nothing new)',
+		timelineText(input.unread.messages, input.unread.favours) ||
+			'(nothing new)',
 	].join('\n\n')
-	if (thread.kind === 'favour') {
-		const asker = isCrewKey(thread.started_by)
-			? displayName(thread.started_by)
-			: 'Another agent'
-		return [
-			`## This favour\n\n${asker} asked you for a favour with a note on ${stamp(thread.at)}. You have not seen where they asked it, only the note, which says what you need to know, and the replies. Answer with reply_in_thread, as briefly as the favour allows, and set close when it is done. This conversation ends with the favour: save what lasts with remember.\n\nThe note:\n${timelineText([root])}`,
-			latest,
-		].join('\n\n')
-	}
 	const origin =
 		thread.kind === 'project'
 			? ` from a message in ${input.sourceRoom ?? 'a shared room'}`

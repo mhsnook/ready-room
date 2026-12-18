@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest'
 import type {
 	CrewMessageType,
 	ThreadType,
+	FavourType,
 	ThreadsType,
 } from '../../shared/crew'
 import {
@@ -12,6 +13,7 @@ import {
 	placeLabel,
 	startOfWeek,
 	threadCounts,
+	favoursToday,
 	threadRows,
 	threadsIn,
 } from './open-threads'
@@ -37,7 +39,6 @@ const message = (
 	corrected: null,
 	receipt: false,
 	parent: null,
-	thread: null,
 	github: null,
 	wokenBy: null,
 	pick: null,
@@ -71,6 +72,7 @@ const thread = (
 
 const list = (extra: Partial<ThreadsType>): ThreadsType => ({
 	threads: [],
+	favours: [],
 	replies: {},
 	...extra,
 })
@@ -78,20 +80,10 @@ const list = (extra: Partial<ThreadsType>): ThreadsType => ({
 describe('threadRows', () => {
 	const epic = message('epic', '2026-12-01T09:00:00.000Z', ME)
 	const brief = message('brief', '2026-12-02T09:00:00.000Z', ME)
-	const favour = message('favour', '2026-12-03T09:00:00.000Z', 'product-1', {
-		thread: { with: 'command-2', closedAt: null },
-	})
 	const rows = threadRows(
 		list({
 			threads: [
 				thread(epic, { seenAt: '2026-12-05T10:00:00.000Z' }),
-				thread(favour, {
-					agent: 'command-2',
-					kind: 'favour',
-					project: null,
-					startedBy: 'product-1',
-					seenAt: '2026-12-03T09:30:00.000Z',
-				}),
 				thread(brief, {
 					place: 'room:command-1',
 					agent: 'command-1',
@@ -111,18 +103,13 @@ describe('threadRows', () => {
 						receipt: true,
 					}),
 				],
-				favour: [message('answer', '2026-12-03T10:00:00.000Z', 'command-2')],
 			},
 		}),
 		ME
 	)
 
-	it('lists both kinds of thread, newest written-in first', () => {
-		expect(rows.map((row) => [row.helper, row.root.id])).toEqual([
-			[null, 'epic'],
-			['command-2', 'favour'],
-			[null, 'brief'],
-		])
+	it('lists the threads, newest written-in first', () => {
+		expect(rows.map((row) => row.root.id)).toEqual(['epic', 'brief'])
 	})
 
 	it('takes the last thing written, not a receipt, as the last activity', () => {
@@ -137,19 +124,10 @@ describe('threadRows', () => {
 		})
 	})
 
-	it('gives a favour to the agent who asked, with the helper beside it, and counts what is new in it', () => {
-		expect(rows[1]).toMatchObject({
-			faces: ['product-1'],
-			helper: 'command-2',
-			unread: 1,
-			project: null,
-		})
-	})
-
 	it('counts open threads by room, and those with something new', () => {
 		const counts = threadCounts(rows)
-		expect(counts.open).toBe(2)
-		expect(counts.unread).toBe(2)
+		expect(counts.open).toBe(1)
+		expect(counts.unread).toBe(1)
 		expect([...counts.byPlace]).toEqual([['room:product-1', 1]])
 		expect([...counts.unreadByPlace]).toEqual([['room:product-1', 1]])
 	})
@@ -233,5 +211,55 @@ describe('quiet and closed this week', () => {
 		)
 		expect(closedThisWeek(row, now)).toBe(true)
 		expect(closedThisWeek(row, new Date(2026, 11, 7, 9).getTime())).toBe(false)
+	})
+})
+
+describe('favoursToday', () => {
+	const favour = (
+		id: string,
+		at: string,
+		extra: Partial<FavourType> = {}
+	): FavourType => ({
+		root: message(id, at, 'product-1'),
+		place: 'room:product-1',
+		asker: 'product-1',
+		helper: 'command-2',
+		state: 'closed',
+		turn: null,
+		closedBy: 'answered',
+		closedAt: at,
+		seenAt: null,
+		...extra,
+	})
+	const now = Date.parse('2026-12-10T15:00:00')
+	const data = list({
+		favours: [
+			favour('open', '2026-12-01T09:00:00', {
+				state: 'open',
+				turn: 'helper',
+				closedBy: null,
+				closedAt: null,
+			}),
+			favour('today', '2026-12-10T09:00:00'),
+			favour('closed-today', '2026-12-09T09:00:00', {
+				closedAt: '2026-12-10T08:00:00',
+			}),
+			favour('old', '2026-12-08T09:00:00'),
+			favour('old-card', '2026-12-08T09:00:00'),
+		],
+		replies: {
+			'old-card': [
+				message('card', '2026-12-08T09:10:00', 'command-2', { card: decide }),
+			],
+		},
+	})
+
+	it('keeps the open ones, those of today, and those whose card waits', () => {
+		expect(favoursToday(data, now).map((one) => one.root.id)).toEqual([
+			'open',
+			'today',
+			'closed-today',
+			'old-card',
+		])
 	})
 })

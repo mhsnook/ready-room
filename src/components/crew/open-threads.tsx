@@ -23,13 +23,15 @@ import {
 	SelectTrigger,
 	SelectValue,
 } from '@/components/ui/select'
+import { openingLines } from '../../../shared/blocks'
 import {
 	displayName,
+	type FavourType,
 	type ThreadType,
 	type PlaceType,
 } from '../../../shared/crew'
 import { plural } from '../../../shared/standards'
-import { messageElementId, useCloseThread } from '@/lib/crew'
+import { messageElementId, threadsQuery, useCloseThread } from '@/lib/crew'
 import { dayLabel, shortWhen } from '@/lib/format'
 import { projectsQuery } from '@/lib/projects'
 import { placeLink, withThread } from '@/lib/room-tabs'
@@ -37,6 +39,7 @@ import { Toolbar, ToolbarLink } from '@/components/ui/toolbar'
 import {
 	byLatest,
 	closedRows,
+	favoursToday,
 	stillOpen,
 	isQuiet,
 	listedUnder,
@@ -51,6 +54,7 @@ import { AgentAvatars, ProjectChip } from './crew-parts'
 import { AddressBar } from './address-bar'
 import { MobileSidebarButton } from './crew-sidebar'
 import { ThreadBody } from './dm-thread'
+import { FavourChip } from './favour-chip'
 import { SidePanel } from './side-panel'
 
 export type OpenThreadsSearch = {
@@ -75,10 +79,12 @@ export function OpenThreadsList({
 	rows,
 	now,
 	search,
+	myAuthor,
 }: {
 	rows: Array<ThreadRow>
 	now: number
 	search: OpenThreadsSearch
+	myAuthor: string
 }) {
 	const open = rows.filter((row) => !row.closedAt)
 	const rooms = [
@@ -157,6 +163,7 @@ export function OpenThreadsList({
 				{closed.length > 0 && (
 					<ClosedThisWeek rows={closed} selected={search.thread} />
 				)}
+				<FavoursTray now={now} myAuthor={myAuthor} />
 			</div>
 		</section>
 	)
@@ -280,12 +287,7 @@ function ThreadRowItem({
 					</span>
 				</div>
 				<div className="text-muted-foreground text-meta mt-0.5 flex min-w-0 items-center gap-1.5">
-					{room && (
-						<span className="truncate">
-							{room}
-							{row.helper && `, a favour from ${displayName(row.helper)}`}
-						</span>
-					)}
+					{room && <span className="truncate">{room}</span>}
 					{row.project && <ProjectChip project={row.project} />}
 					{row.closedAt && (
 						<span className="shrink-0" data-testid="open-thread-closed">
@@ -300,7 +302,7 @@ function ThreadRowItem({
 							Quiet {plural(quietDays(row, now), 'day', 'days')}
 						</span>
 					)}
-					{quiet && !row.helper && <CloseItButton root={row.root.id} />}
+					{quiet && <CloseItButton root={row.root.id} />}
 					{row.unread > 0 && (
 						<span
 							className="text-primary-700 ms-auto shrink-0 font-semibold"
@@ -398,9 +400,6 @@ const onDay = (iso: string) => {
 
 export function useOpenedLine(row: ThreadRow) {
 	const { data: projects = [] } = useQuery(projectsQuery())
-	if (row.helper) {
-		return `${row.root.authorName} asked ${displayName(row.helper)} ${onDay(row.root.at)} · ${plural(row.replyCount, 'reply', 'replies')}`
-	}
 	const place = row.thread.source?.place ?? row.place
 	return `Opened ${onDay(row.thread.at)} from ${placeLabel(place, projects)} · ${plural(row.replyCount + 1, 'message', 'messages')}`
 }
@@ -430,7 +429,7 @@ export function ThreadAddressBar({
 			)}
 			{row.thread.source && <SourceLink source={row.thread.source} />}
 			{children}
-			{!row.helper && !row.closedAt && (
+			{!row.closedAt && (
 				<Button
 					variant="ghost"
 					size="icon"
@@ -486,12 +485,7 @@ export function OpenThreadPane({
 					title={openInRoom}
 					data-testid="open-thread-in-room"
 				>
-					<Link
-						{...placeLink(row.place)}
-						search={withThread(
-							row.helper ? (row.root.parent ?? null) : row.root.id
-						)}
-					>
+					<Link {...placeLink(row.place)} search={withThread(row.root.id)}>
 						<span className="sr-only">{openInRoom}</span>
 						<ExternalLink />
 					</Link>
@@ -565,3 +559,37 @@ function usePlaceLabel() {
 	const { data: projects = [] } = useQuery(projectsQuery())
 	return (place: PlaceType) => placeLabel(place, projects)
 }
+
+// Favours collect here, under the threads: each as its chip, with who asked
+// and where, linking to the note in its room.
+function FavoursTray({ now, myAuthor }: { now: number; myAuthor: string }) {
+	const { data } = useQuery(threadsQuery())
+	const { data: projects = [] } = useQuery(projectsQuery())
+	const favours = data ? favoursToday(data, now) : []
+	if (!favours.length) return null
+	return (
+		<section className="border-t px-4 py-3" data-testid="open-threads-favours">
+			<h2 className="text-muted-foreground text-meta mb-2 font-semibold">
+				Favours today
+			</h2>
+			<ul className="space-y-3">
+				{favours.map((favour) => (
+					<li key={favour.root.id} className="space-y-1">
+						<Link
+							{...placeLink(favour.place)}
+							search={withThread(favour.root.parent)}
+							className="text-muted-foreground text-meta hover:text-foreground block truncate"
+						>
+							{displayName(favour.asker)} asked {displayName(favour.helper)} in{' '}
+							{placeLabel(favour.place, projects)}: {favourTitle(favour)}
+						</Link>
+						<FavourChip root={favour.root.id} myAuthor={myAuthor} />
+					</li>
+				))}
+			</ul>
+		</section>
+	)
+}
+
+const favourTitle = (favour: FavourType) =>
+	openingLines(favour.root.body, 80) || 'Images'

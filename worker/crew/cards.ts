@@ -1,27 +1,43 @@
 import {
+	isThreadPlace,
 	placeOf,
 	roomKeys,
 	type MessagePlaceType,
 	type SharedPlaceType,
 } from '../../shared/crew'
+import { favourPlacesIn, favourRow } from './favours'
 import type { Sql } from './paintings'
-import { MAIN_RUN, runOfPlace, threadOfRun, type RunKey } from './runs'
+import {
+	favourOfRun,
+	MAIN_RUN,
+	runOfPlace,
+	threadOfRun,
+	type RunKey,
+} from './runs'
 import { threadRow } from './threads'
+
+// The places whose cards count in `place`: itself, and the threads and
+// favours that live there, since a card lands where the run that brought it
+// was talking (placeForRun). Nothing lives in a thread, so for
+// `thread:<root>` it is only itself.
+function placesIn(sql: Sql, place: MessagePlaceType) {
+	return JSON.stringify([
+		place,
+		...sql<{
+			root: string
+		}>`select root from thread where place = ${place}`.map(
+			(row) => `thread:${row.root}`
+		),
+		...(isThreadPlace(place) ? [] : favourPlacesIn(sql, place)),
+	])
+}
 
 // Cards that wait on the admin's answer: one with actions, or a flow with a
 // step not yet approved. A card with no actions (know, brief) asks nothing.
-// They wait in `place` and in the threads that live there, since a card
-// lands where the run that brought it was talking (placeForRun). A thread
-// never lives in a thread, so for `thread:<root>` only `place` matches.
 export function cardsWaiting<T>(sql: Sql, place: MessagePlaceType): Array<T> {
 	return sql<T>`
 		select * from message
-		where (
-				place = ${place}
-				or place in (
-					select 'thread:' || root from thread where place = ${place}
-				)
-			)
+		where place in (select value from json_each(${placesIn(sql, place)}))
 			and card is not null and answer is null
 			and (
 				json_array_length(card, '$.actions') > 0
@@ -43,12 +59,7 @@ export function cardsAnswered<T>(
 ): Array<T> {
 	return sql<T>`
 		select * from message
-		where (
-				place = ${place}
-				or place in (
-					select 'thread:' || root from thread where place = ${place}
-				)
-			)
+		where place in (select value from json_each(${placesIn(sql, place)}))
 			and card is not null and answer is not null
 		order by at desc
 		limit ${limit}`
@@ -68,8 +79,8 @@ export const openCardCounts = (
 	)
 
 // The conversation that posted a message, which hears what becomes of it,
-// else the one of its place. A closed thread's conversation is left alone:
-// what was for it goes to `memory`.
+// else the one of its place. A closed thread's or favour's conversation is
+// left alone: what was for it goes to `memory`.
 export function conversationOf(
 	sql: Sql,
 	message: { id: string; place: MessagePlaceType }
@@ -81,5 +92,7 @@ export function conversationOf(
 		const row = threadRow(sql, thread)
 		if (!row || row.closed_at) return MAIN_RUN
 	}
+	const favour = run ? favourOfRun(run) : null
+	if (favour && favourRow(sql, favour)?.state !== 'open') return MAIN_RUN
 	return run ?? runOfPlace(message.place)
 }

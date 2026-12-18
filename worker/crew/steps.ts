@@ -124,7 +124,7 @@ export function describeTool(
 				['Posting', 'Posted', 'post', 'in its own room'],
 				detail('body')
 			)
-		case 'reply_in_thread':
+		case 'reply_to_favour':
 			return step(
 				['Replying', 'Replied', 'reply', 'in a thread'],
 				detail('body')

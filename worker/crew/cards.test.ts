@@ -10,6 +10,14 @@ import {
 } from './cards'
 import type { Sql } from './paintings'
 import {
+	askedFavour,
+	favourRow,
+	insertFavour,
+	saveFavour,
+	step as stepFavour,
+} from './favours'
+import {
+	favourRun,
 	MAIN_RUN,
 	placeForRun,
 	sharedRun,
@@ -36,7 +44,7 @@ function cardsRoom() {
 	const source = readFileSync('worker/crew/room.ts', 'utf8')
 	const db = new DatabaseSync(':memory:')
 	db.exec(
-		['message', 'thread', 'thread_member']
+		['message', 'thread', 'thread_member', 'favour']
 			.map((name) => table(source, name))
 			.join('\n')
 	)
@@ -133,26 +141,37 @@ describe('a card a helper brings during a favour', () => {
 			insert into message (id, at, author, author_name, body, place)
 			values ('favour', '2026-12-01T09:30:00.000Z', 'command-1', 'Janeway',
 				'One number, please', 'room:command-1')`
-		insertThread(sql, {
-			root: 'favour',
-			place: 'room:command-1',
-			agent: 'product-2',
-			kind: 'favour',
-			project: null,
-			source: null,
-			started_by: 'command-1',
-			at: '2026-12-01T09:30:00.000Z',
-		})
-		card('helped', threadRun('favour'))
+		insertFavour(
+			sql,
+			{
+				root: 'favour',
+				place: 'room:command-1',
+				parent: null,
+				asker: 'command-1',
+				asker_run: MAIN_RUN,
+				helper: 'product-2',
+				at: '2026-12-01T09:30:00.000Z',
+			},
+			askedFavour(false)
+		)
+		card('helped', favourRun('favour'))
 		const [row] = sql<{ place: string; parent: string }>`
 			select place, parent from message where id = 'helped'`
 		expect(row).toEqual({ place: 'thread:favour', parent: 'favour' })
 		expect(counts(sql)['room:command-1']).toBe(1)
 		expect(counts(sql)['room:product-2']).toBe(0)
 		expect(conversationOf(sql, { id: 'helped', place: 'thread:favour' })).toBe(
-			threadRun('favour')
+			favourRun('favour')
 		)
-		closeThreadRow(sql, 'favour', 'product-2', '2026-12-01T11:00:00.000Z')
+		const closed = stepFavour(askedFavour(false), { type: 'adminClose' })
+		if (closed.ok) {
+			saveFavour(
+				sql,
+				favourRow(sql, 'favour')!,
+				closed.favour,
+				'2026-12-01T11:00:00.000Z'
+			)
+		}
 		expect(conversationOf(sql, { id: 'helped', place: 'thread:favour' })).toBe(
 			MAIN_RUN
 		)

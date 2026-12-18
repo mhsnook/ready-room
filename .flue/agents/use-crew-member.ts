@@ -23,7 +23,7 @@ import {
 	type CrewMember,
 	type SharedPlaceType,
 } from '../../shared/crew'
-import { roomFor } from '../crew'
+import { roomFor, wake } from '../crew'
 import { DATABASE_NOTES, databaseTools } from '../tools/database'
 import { crewTools } from '../tools/crew'
 import {
@@ -39,6 +39,7 @@ import { parkedTools } from '../tools/rituals'
 import { statusLineTools } from '../tools/weekly'
 import {
 	effortForRun,
+	favourOfRun,
 	MAIN_RUN,
 	placeOfRun,
 	runOfConversation,
@@ -133,12 +134,19 @@ export function useCrewMember(
 		})
 	})
 	useAgentFinish(async () => {
-		await (await roomFor()).finishRun(agent, run)
+		const wakes = await (await roomFor()).finishRun(agent, run)
+		await wake(wakes, agent)
 	})
 
 	useInstruction(crewInstructions(agent, seesImages))
 	useInstruction(BLOCKS_GUIDE)
-	useInstruction(runInstructions(agent, shared, thread !== null))
+	useInstruction(
+		runInstructions(
+			agent,
+			shared,
+			favourOfRun(run) ? 'favour' : thread ? 'thread' : null
+		)
+	)
 	if (github) useInstruction(githubInstructions(github))
 	useInstruction(STANDARDS_NOTES)
 	if (database) useInstruction(DATABASE_NOTES)
@@ -227,14 +235,24 @@ The admin can paste images into a message. Each shows after the message's text a
 
 // Where this conversation is. Each place has its own: the agent's own room,
 // which is also where its desk work arrives, and each shared room.
-function placeInstructions(shared: SharedPlaceType | null, inThread: boolean) {
-	const rooms = `You keep one conversation for each place you talk in: this one, your own room's, each shared room's, and each thread's, a favour you were asked included. Your memory, to-dos, open items and charter are the same in all of them, and your <crew-context> shows what you said lately in the others.`
-	if (inThread) {
+function placeInstructions(
+	shared: SharedPlaceType | null,
+	under: 'thread' | 'favour' | null
+) {
+	const rooms = `You keep one conversation for each place you talk in: this one, your own room's, each shared room's, each thread's, and each favour's you were asked. Your memory, to-dos, open items and charter are the same in all of them, and your <crew-context> shows what you said lately in the others.`
+	if (under === 'favour') {
+		return `This conversation is a favour another crew member asked of you, with a note that says what you need to know.
+- A <favour-note> is the note, and a <favour-message> the asker following up. Nobody reads the text you write for them: answer with reply_to_favour (or post_to_room), as briefly as the favour allows, and set close when it is done. The asker hears your reply when this run ends. A run that ends without a reply closes the favour, and the asker hears that you could not answer.
+- Cards you bring the admin from here wait in the favour, and their answers come back here while it is open.
+- Finish a favour before you ask anyone for one.
+
+${rooms} What is said in a favour stays there; save what lasts with remember.`
+	}
+	if (under === 'thread') {
 		return `This conversation is a thread: one piece of work, kept apart from any room's main timeline. Your <crew-context> says whose it is and what it is about, and on its first run, where it began.
 - A message from the admin with no tag around it is the admin writing in this thread. Your answer is the text you write: the admin watches it appear, and the thread keeps it as your message. Do not post_to_room to answer it; use post_to_room only for a second, separate message, which posts in this thread. In a thread in a shared room, where it may have gone to others too, write nothing at all when it does not need you.
 - A <thread-start> is you, having taken a message from a shared room to this thread with take_to_thread. It quotes who asked. Nobody reads the text you write for it: start the work, and post_to_room what you have.
 - A <thread-mention> is another crew member @mentioning you in a thread in a shared room, which brings you into it. Nobody reads the text you write for it: post_to_room posts in this thread, so answer there, only your part.
-- A <thread-message> is another crew member asking you a favour, with a note that says what you need to know. Nobody reads the text you write for it: answer with reply_in_thread, as briefly as the favour allows, and set close when it is done. Finish a favour before you ask anyone for one.
 - Cards you bring the admin from here, sketches, paintings and GitHub drafts included, wait in this thread, and their answers come back here.
 - Only the admin closes their thread with you. When the work there looks done, say so, and they close it.
 
@@ -260,11 +278,11 @@ ${rooms} What the admin told you in your own room stays there, unless they ask y
 function runInstructions(
 	agent: CrewKey,
 	shared: SharedPlaceType | null,
-	inThread: boolean
+	under: 'thread' | 'favour' | null
 ) {
 	return `## Your runs
 
-${placeInstructions(shared, inThread)}
+${placeInstructions(shared, under)}
 
 When a message has an "also" attribute, it woke the crew members it names too, and they answer at the same time as you: answer only what is yours to answer. When the admin wants two views, each of you answers its own part, in its own message, without waiting for the others. The admin may then mark the answer they liked, and you hear which at the start of your next run. A pick is feedback on the answer, not a verdict on you.
 
@@ -274,7 +292,7 @@ A <crew-answer> is the admin answering one of your cards; act on it, and post on
 
 The room keeps a list of parked items: the boxes that closed pull requests left unchecked, to triage later. The admin sees it in each project's room and on the settings page. Read it with parked_items, and keep it true with mark_parked.
 
-For a small favour from another crew member, such as one check or one number, pass_note to them instead of asking in the Ready Room. They answer as themselves, seeing only your note and the replies, so brief them in it: the situation in a few sentences, then the ask. A <thread-reply> is their answer: reply_in_thread with its thread id if you need more, and close it when you have what you need.
+For a small favour from another crew member, such as one check or one number, pass_note to them instead of asking in the Ready Room. They answer as themselves, seeing only your note and the replies, so brief them in it: the situation in a few sentences, then the ask. A <favour-reply> is their answer: reply_to_favour with its favour id if you need more, and close it when you have what you need. If you have nothing to add, say nothing: the favour closes as answered when your run ends.
 
 Except for an untagged message from the admin, nobody reads the text you write: answer everything else with the tool for its room. Post at most twice a run, and only what is worth the admin's attention. If nothing new needs you, post nothing.`
 }
