@@ -1,14 +1,12 @@
 import { Children, type ReactNode } from 'react'
 import { useNavigate } from '@tanstack/react-router'
 import { toastError } from '@/components/ui/sonner'
-import { threadRootOf, type PlaceType } from '../../../shared/crew'
-import { adminFetch } from '@/lib/api'
-import { messageElementId } from '@/lib/crew'
-import { placeLink } from '@/lib/room-tabs'
+import { fetchMessagePlace, messageElementId } from '@/lib/crew'
+import { messagePlaceLink } from '@/lib/room-tabs'
 
 // Scrolls to a message on this page and flashes it; false when the page
 // does not show it.
-export function flashMessage(id: string) {
+function flashMessage(id: string) {
 	const target = document.getElementById(messageElementId(id))
 	if (!target) return false
 	target.scrollIntoView({ behavior: 'smooth', block: 'center' })
@@ -28,27 +26,24 @@ async function flashOnceShown(id: string) {
 	return false
 }
 
-// A `msg:` link: opens the room or thread the message is in, and flashes it.
+// A link to one message: it scrolls to the message on this page, or opens
+// the room or thread the message is in, and flashes it.
 export function MessageRef({
 	id,
+	className,
+	testId = 'crew-message-link',
 	children,
 }: {
 	id: string
+	className: string
+	testId?: string
 	children: ReactNode
 }) {
 	const navigate = useNavigate()
 	const open = async () => {
 		if (flashMessage(id)) return
 		try {
-			const { place } = (await adminFetch(
-				`crew/messages/${encodeURIComponent(id)}/place`
-			)) as { place: string }
-			const root = threadRootOf(place)
-			await navigate(
-				root
-					? { to: '/threads', search: { thread: root } }
-					: placeLink(place as PlaceType)
-			)
+			await navigate(messagePlaceLink(await fetchMessagePlace(id)))
 			if (!(await flashOnceShown(id))) {
 				toastError('That message is further back than the room shows')
 			}
@@ -59,9 +54,9 @@ export function MessageRef({
 	return (
 		<button
 			type="button"
-			className="text-primary-700 cursor-pointer underline"
+			className={className}
 			onClick={() => void open()}
-			data-testid="crew-message-link"
+			data-testid={testId}
 			data-key={id}
 		>
 			{Children.count(children) ? children : 'a message'}

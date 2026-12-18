@@ -3,7 +3,9 @@ import { postInThread, request, sayInShared, startThreadIn } from './crew'
 
 const placeOf = async (id: string) => {
 	const { status, text } = await request(`/crew/messages/${id}/place`)
-	return { status, place: status === 200 ? JSON.parse(text).place : null }
+	const place =
+		status === 200 ? (JSON.parse(text) as { place: string }).place : null
+	return { status, place }
 }
 
 describe('a msg: link', () => {

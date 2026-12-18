@@ -1268,8 +1268,6 @@ export class CrewRoom extends Agent<Env, RoomStateType> {
 		seedRituals(this.sql.bind(this), now())
 	}
 
-	// The admin could once rewrite an agent's character in the room; the one
-	// in code is the only one now.
 	private dropEditedCharacters() {
 		this.sql`drop table if exists character`
 	}
@@ -3865,10 +3863,7 @@ export class CrewRoom extends Agent<Env, RoomStateType> {
 	}
 
 	messagePlace(id: string): MessagePlaceType | null {
-		return (
-			this.sql<{ place: MessagePlaceType }>`
-				select place from message where id = ${id}`[0]?.place ?? null
-		)
+		return this.messageById(id)?.place ?? null
 	}
 
 	recentRoom(place: SharedPlaceType, limit: number): string {

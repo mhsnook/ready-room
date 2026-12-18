@@ -207,5 +207,5 @@ const characters: Partial<Record<CrewKey, () => string>> = {
 }
 
 // Null for a seat that has not started, which has no agent yet.
-export const defaultCharacter = (agent: CrewKey): string | null =>
+export const characterOf = (agent: CrewKey): string | null =>
 	characters[agent]?.() ?? null

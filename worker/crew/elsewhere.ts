@@ -1,5 +1,4 @@
-import { messageHref } from '../../shared/crew'
-import { stamp } from './briefing'
+import { messageStamp } from './briefing'
 import { clip } from './steps'
 
 // What an agent said lately in its other conversations: its own room and
@@ -25,7 +24,7 @@ export function elsewhereText(places: Array<ElsewherePlace>): string | null {
 			.toReversed()
 			.map(
 				(message) =>
-					`- [${stamp(message.at)}, ${messageHref(message.id)}] ${clip(message.body.replace(/\s+/g, ' '), ELSEWHERE_LINE)}`
+					`- ${messageStamp(message)} ${clip(message.body.replace(/\s+/g, ' '), ELSEWHERE_LINE)}`
 			)
 		if (!lines.length) continue
 		const block = `${place.name}:\n${lines.join('\n')}`

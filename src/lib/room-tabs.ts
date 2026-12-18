@@ -1,4 +1,10 @@
-import { projectOfPlace, roomOfPlace, type PlaceType } from '../../shared/crew'
+import {
+	isThreadPlace,
+	projectOfPlace,
+	roomOfPlace,
+	type MessagePlaceType,
+	type PlaceType,
+} from '../../shared/crew'
 import { browserRecord } from './browser-record'
 import type { ThreadRow } from './open-threads'
 
@@ -14,6 +20,17 @@ export function placeLink(place: PlaceType) {
 		? { to: '/project/$key' as const, params: { key: project } }
 		: { to: '/' as const }
 }
+
+export const threadLink = (root: string) => ({
+	to: '/threads' as const,
+	search: { thread: root },
+})
+
+// A thread's replies open in the threads page; anything else in its room.
+export const messagePlaceLink = (place: MessagePlaceType) =>
+	isThreadPlace(place)
+		? threadLink(place.slice('thread:'.length))
+		: placeLink(place)
 
 // A room route's search: its selected tab, by the thread's first message,
 // or a new thread. Without it, General.

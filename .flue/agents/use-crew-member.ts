@@ -11,13 +11,14 @@ import {
 import { resolveModel } from '@flue/runtime/internal'
 import { env } from 'cloudflare:workers'
 import { BLOCKS_GUIDE } from '../../shared/blocks'
-import { defaultCharacter } from '../../shared/characters'
+import { characterOf } from '../../shared/characters'
 import {
 	crew,
 	crewList,
 	displayName,
 	githubAccess,
 	handleOf,
+	messageHref,
 	projectOfPlace,
 	READY_ROOM,
 	type CrewKey,
@@ -146,8 +147,10 @@ export function useCrewMember(
 	return persona(agent)
 }
 
-const persona = (agent: CrewKey) =>
-	`## Who you are\n\n${defaultCharacter(agent) ?? `You are ${displayName(agent)}.`}\n\nWhere this section and the instructions after it differ, this section wins.`
+function persona(agent: CrewKey) {
+	const character = characterOf(agent) ?? `You are ${displayName(agent)}.`
+	return `## Who you are\n\n${character}\n\nWhere this section and the instructions after it differ, this section wins.`
+}
 
 // A run that reads feedback, which anyone on the internet can write. Its
 // tools reach no room, no workspace and no GitHub write, and its context
@@ -226,7 +229,7 @@ The admin can paste images into a message. Each shows after the message's text a
 - Bold a language name, like **Hindi**.
 - Name people by username, never by email. If someone has no username, say "someone who has not picked a username".
 - Every number comes from a database tool. The numbers are small: report counts, and never claim a cause or a trend from a handful of people.
-- When the admin asks for something already written in the app, by you or anyone else, link to it in a line or two instead of writing it again: "${displayName('product-1')} answered that on Tuesday: [his plan for onboarding](msg:mx64-abc12345)." Each message in your <crew-context> and in read_room shows its \`msg:\` id; a thread links as \`thread:\` and a document as \`doc:\`. Write out only what is new, or a correction. Only this app reads these links, so leave them out of anything you file on GitHub.`
+- When the admin asks for something already written in the app, by you or anyone else, link to it in a line or two instead of writing it again: "${displayName('product-1')} answered that on Tuesday: [his plan for onboarding](${messageHref('mx64-abc12345')})." Each message in your <crew-context> and in read_room shows its \`msg:\` id; a thread links as \`thread:\` and a document as \`doc:\`. Write out only what is new, or a correction. Only this app reads these links, so leave them out of anything you file on GitHub.`
 }
 
 // Where this conversation is. Each place has its own: the agent's own room,

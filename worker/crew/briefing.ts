@@ -44,6 +44,10 @@ export const stamp = (iso: string) =>
 	`${iso.slice(0, 16).replace('T', ' ')} UTC`
 
 // One timeline's messages for the model, a line each.
+// How every timeline line starts: when, and the id a `msg:` link takes.
+export const messageStamp = (message: { id: string; at: string }) =>
+	`[${stamp(message.at)}, ${messageHref(message.id)}]`
+
 export function timelineText(messages: Array<CrewMessageType>) {
 	const cardsByNote = new Map(
 		messages.flatMap((message) =>
@@ -74,7 +78,7 @@ export function timelineText(messages: Array<CrewMessageType>) {
 						? ` [a flow: ${flowApproval(message.card.sketches ?? [])}]`
 						: ` [waiting for an answer: ${message.card.actions.map((a) => a.label).join(' / ')}]`
 				: ''
-			return `[${stamp(message.at)}, ${messageHref(message.id)}] ${message.authorName}${note}${side}${about}: ${withImageLines(message.body, message.images)}${card}`
+			return `${messageStamp(message)} ${message.authorName}${note}${side}${about}: ${withImageLines(message.body, message.images)}${card}`
 		})
 		.join('\n')
 }

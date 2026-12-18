@@ -23,6 +23,7 @@ import {
 	type ThreadStartType,
 	type ThreadType,
 	type MessagePlaceType,
+	MessagePlaceSchema,
 	DocumentSchema,
 	DocumentSummarySchema,
 	GithubLogSchema,
@@ -900,6 +901,13 @@ export function useFileDraft() {
 
 // The element id of a message in a timeline, to scroll to it.
 export const messageElementId = (id: string) => `message-${id}`
+
+const MessagePlaceResponse = z.object({ place: MessagePlaceSchema })
+
+export const fetchMessagePlace = async (id: string) =>
+	MessagePlaceResponse.parse(
+		await adminFetch(`crew/messages/${encodeURIComponent(id)}/place`)
+	).place
 
 // Approves, redoes or expands one step of a flow card. The socket brings
 // the card back with the step changed.

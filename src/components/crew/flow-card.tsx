@@ -23,9 +23,9 @@ import {
 	tileButtonClass,
 } from './gallery-card'
 import { SketchViewer } from './sketch-viewer'
-import { flashMessage } from './message-ref'
+import { MessageRef } from './message-ref'
 
-export function MessageLink({
+export const MessageLink = ({
 	to,
 	testId,
 	children,
@@ -33,25 +33,15 @@ export function MessageLink({
 	to: string
 	testId: string
 	children: ReactNode
-}) {
-	return (
-		<button
-			type="button"
-			className="text-primary-700 hover:text-primary-800 underline underline-offset-2"
-			onClick={() => {
-				if (!flashMessage(to)) {
-					toastError(
-						'That card is further back in the room than this page goes'
-					)
-				}
-			}}
-			data-testid={testId}
-			data-key={to}
-		>
-			{children}
-		</button>
-	)
-}
+}) => (
+	<MessageRef
+		id={to}
+		testId={testId}
+		className="text-primary-700 hover:text-primary-800 underline underline-offset-2"
+	>
+		{children}
+	</MessageRef>
+)
 
 // The line on a card that answers one step of a flow, linking back to it.
 export function OriginLine({ origin }: { origin: SketchOriginType }) {
