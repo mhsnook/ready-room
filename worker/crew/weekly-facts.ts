@@ -2,7 +2,6 @@ import {
 	displayName,
 	githubPrefix,
 	githubRef,
-	projectPlace,
 	type CrewKey,
 	type GithubItemType,
 	type GithubRepoType,
@@ -214,6 +213,14 @@ const isActive = (project: ProjectFactsType) => project.focus.state === 'active'
 const oneLine = (text: string) => text.replace(/\s+/g, ' ').trim()
 const day = (iso: string) => iso.slice(0, 10)
 
+// Why the room has no GitHub numbers for a project, or null when it has them.
+const githubGap = (project: ProjectFactsType) =>
+	!project.repos.length
+		? 'No repository, so nothing from GitHub.'
+		: !project.copied
+			? 'GitHub: the room has no copy of its repositories yet.'
+			: null
+
 const readerLine = (project: ProjectFactsType) =>
 	project.reader === 'none'
 		? 'no database reader'
@@ -221,8 +228,8 @@ const readerLine = (project: ProjectFactsType) =>
 			? "its database reader's binding is missing"
 			: `a database reader${project.reader === 'activity' ? ' that the activity queries fit' : ''}`
 
-const checksLine = (checks: ProjectFactsType['checks']) =>
-	`${checks.passed} passed, ${checks.failed.length} failed, ${checks.skipped} skipped${checks.pending ? `; ${checks.pending} waiting` : ''}`
+const checksLine = (checks: ProjectFactsType['checks'], failedRefs = '') =>
+	`${checks.passed} passed, ${checks.failed.length} failed${failedRefs}, ${checks.skipped} skipped${checks.pending ? `; ${checks.pending} waiting` : ''}`
 
 const statusText = (status: StatusLineType | null) =>
 	status
@@ -256,10 +263,9 @@ export function briefFactsText(facts: WeeklyFactsType) {
 					: 'No stance set.',
 			].join(' '),
 		]
-		if (!project.repos.length) {
-			lines.push('- No repository, so nothing from GitHub.')
-		} else if (!project.copied) {
-			lines.push('- GitHub: the room has no copy of its repositories yet.')
+		const gap = githubGap(project)
+		if (gap) {
+			lines.push(`- ${gap}`)
 		} else {
 			lines.push(
 				list('Open pull requests', project.openPrs),
@@ -314,68 +320,44 @@ function refs(facts: WeeklyFactsType, items: Array<Ref>) {
 	return ` (${shown.join(', ')}${more ? `, and ${more} more` : ''})`
 }
 
-// The numbers under a project's part of the brief, in its own room.
-export function projectFactsPost(
-	facts: WeeklyFactsType,
-	project: ProjectFactsType
-) {
-	const lines = !project.repos.length
-		? ['- No repository, so nothing from GitHub.']
-		: !project.copied
-			? ['- GitHub: the room has no copy of its repositories yet.']
-			: [
-					`- Open pull requests: ${project.openPrs.length}${refs(facts, project.openPrs)}`,
-					`- Moved this week: ${plural(project.moved.length, 'open item', 'open items')} updated`,
-					`- ${project.planned.inFocus ? 'In the focus milestone' : 'In a milestone'}: ${project.planned.items.length} open${refs(facts, project.planned.items)}`,
-					`- Merged this week: ${project.merged.length}${refs(facts, project.merged)}`,
-					`- Issues closed this week: ${project.closed.length}${refs(facts, project.closed)}`,
-					`- Open issues in all: ${project.openIssues.length}`,
-				]
+// An active project's numbers under the brief: a short group of lines.
+function projectNumbers(facts: WeeklyFactsType, project: ProjectFactsType) {
+	const gap = githubGap(project)
+	const github = gap
+		? [`- ${gap}`]
+		: [
+				`- Pull requests: ${project.openPrs.length} open${refs(facts, project.openPrs)}, ${project.merged.length} merged this week${refs(facts, project.merged)}`,
+				`- Issues: ${project.planned.items.length} open ${project.planned.inFocus ? 'in the focus milestone' : 'in a milestone'}${refs(facts, project.planned.items)}, ${project.closed.length} closed this week${refs(facts, project.closed)}, ${project.openIssues.length} open in all; ${plural(project.moved.length, 'open item', 'open items')} updated this week`,
+			]
 	return [
-		'### The numbers',
+		`**${project.name}**`,
 		[
-			...lines,
-			`- Browser checks this week: ${checksLine(project.checks)}`,
-			`- Parked items waiting: ${project.parked}`,
+			...github,
+			`- Browser checks this week: ${checksLine(project.checks, refs(facts, project.checks.failed.map(checkRef)))}`,
+			`- Parked items waiting: ${project.parked}. Database: ${readerLine(project)}.`,
 			...(project.standing ? [`- Fleet standards: ${project.standing}`] : []),
-			`- Database: ${readerLine(project)}`,
 		].join('\n'),
-	].join('\n\n')
+	].join('\n')
 }
 
-// A project's line under the Ready Room's brief.
-function summaryLine(
-	facts: WeeklyFactsType,
-	project: ProjectFactsType,
-	parts: ReadonlySet<string>
-) {
-	const counts = !project.repos.length
-		? 'no repository'
-		: !project.copied
-			? 'no copy of GitHub yet'
-			: `${plural(project.openPrs.length, 'open pull request', 'open pull requests')}, ${project.merged.length} merged and ${plural(project.closed.length, 'issue', 'issues')} closed this week`
-	const failed = project.checks.failed.length
-		? `, ${plural(project.checks.failed.length, 'browser check', 'browser checks')} failed${refs(facts, project.checks.failed.map(checkRef))}`
-		: ''
-	const part = parts.has(project.key)
-		? ` [${project.name}'s part](room:${projectPlace(project.key)})`
-		: ''
-	return isActive(project)
-		? `- ${project.name}: ${counts}${failed}.${part}`
-		: `- ${project.name}, parked: ${counts}.${part}`
-}
+const parkedLine = (project: ProjectFactsType) =>
+	`- ${project.name}: ${
+		githubGap(project) ??
+		`${plural(project.openPrs.length, 'open pull request', 'open pull requests')}, ${project.merged.length} merged and ${plural(project.closed.length, 'issue', 'issues')} closed this week.`
+	}`
 
-// The numbers under the Ready Room's brief: a line a project, with a link to
-// its part where it has one, and a line a started agent.
-export function readyFactsPost(
-	facts: WeeklyFactsType,
-	parts: ReadonlySet<string>
-) {
+// The numbers under the brief: a group for each active project, a line for
+// each parked one, and a line for each started agent.
+export function briefNumbersPost(facts: WeeklyFactsType) {
+	const active = facts.projects.filter(isActive)
+	const parked = facts.projects.filter((project) => !isActive(project))
 	return [
 		'### The numbers',
-		facts.projects
-			.map((project) => summaryLine(facts, project, parts))
-			.join('\n') || '- No projects yet.',
+		...(facts.projects.length ? [] : ['- No projects yet.']),
+		...active.map((project) => projectNumbers(facts, project)),
+		...(parked.length
+			? [`**Parked projects**\n${parked.map(parkedLine).join('\n')}`]
+			: []),
 		'### The crew',
 		facts.crew
 			.map((member) => {
