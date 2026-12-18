@@ -2,11 +2,10 @@
 
 A favour is a small ask from one agent to another, such as one check or one number, made with `pass_note`. It shows as a chip under the note that asked it, with the replies and the helper's steps nested under the chip. It never becomes a thread or a tab (epic #56).
 
-This document is the state model favours are built from, the boundary around them, how the model is checked, and what the model found in the design favours had before.
+This document is the state model favours are built from, the boundary around them, and how the model is checked.
 
 - `worker/crew/favours.ts`: the lifecycle (`step`) and the `favour` table's queries.
 - `spec/favours/proposed.spock`: the model `step` follows.
-- `spec/favours/today.spock`: the design before this one, kept for the defects it shows (below), each model expected to fail.
 - `spec/favours/traces/`: the module's runs, written by its tests and checked against the model.
 
 ```sh
@@ -73,25 +72,11 @@ The chip shows the spec's `view`, one state each, as `data-state`: `working` (th
 - `e2e/favours.e2e.ts`: the lifecycle through the room and the scripted model: a reply heard where it was asked, a lapse, a failed run, an answered favour, a follow-up, closing with the thread, and the admin closing one.
 - `worker/crew/conversations.test.ts`: the migration, on old-shape rows.
 
-## The migration
-
-`moveFavoursOutOfThreads` runs once, in a transaction, and is safe to run again. For each `thread` row of kind `favour` it writes a closed `favour` row: closed by the helper or the asker as `closed_by` recorded, and an open one closed as `migrated`, since its helper's conversation moves from `thread:<root>` to `favour:<root>`. It moves notes kept for those conversations to `memory`, deletes the favours' `thread` and `thread_member` rows, and drops `thread_with`, `thread_closed_at` and `thread_run_at` from `message`. Replies and cards stay where they are.
-
-## Before this change
-
-A favour was a thread of kind `favour`, its state copied onto the note, and each post woke the other side at once. Modelled in `today.spock`, the checks found three defects, each with a shortest path:
-
-1. A favour stalled for good when the helper's run ended or failed without a reply, or the asker heard a reply and never closed it. Nobody was woken again, and the admin could not close a favour.
-2. A favour asked in a thread the admin then closed sent its replies to the asker's `memory`, which had never asked it, and stayed open.
-3. An asker that followed up and closed in the same run queued a helper run on a closed favour.
-
-The cause was in the boundary: the favour woke conversations whose state it did not track, and the thread it was asked from changed state without telling it. Writing the proposed model caught two more mistakes before any code: the asker woken in a thread closed after the helper's last reply, and a favour that lapsed while a card its helper brought still waited.
-
 ## The tools
 
 spock (leostera/spock, 0.18) writes and checks the model. It checks every reachable state, prints the shortest path to a failure, checks liveness without Java, and checks logs of real runs against the model (`spock trace`), which is how the module's tests are tied to it. It does not draw a graph; the diagram above is drawn by hand from the model.
 
-Also tried on this model: Quint's simulator and sunlo's state-atlas, which found the same defects and draw a graph, but check liveness only through Java; and TanStack Oracles, read about only, which tests an implementation against a model and is in alpha.
+Quint, with sunlo's state-atlas, reads a model like this one and draws its graph, but checks liveness only through Java. TanStack Oracles tests an implementation against a model rather than checking the model, and is in alpha.
 
 ## Working with Keiko
 
