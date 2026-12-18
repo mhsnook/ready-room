@@ -1,8 +1,9 @@
 import { Children, type ReactNode } from 'react'
-import { useNavigate } from '@tanstack/react-router'
+import { useNavigate, useSearch } from '@tanstack/react-router'
 import { toastError } from '@/components/ui/sonner'
 import { fetchMessagePlace, messageElementId } from '@/lib/crew'
 import { messagePlaceLink } from '@/lib/room-tabs'
+import { useCloseDocument } from './document-dialog'
 
 // Scrolls to a message on this page and flashes it; false when the page
 // does not show it.
@@ -40,7 +41,12 @@ export function MessageRef({
 	children: ReactNode
 }) {
 	const navigate = useNavigate()
+	// A link in an open document would otherwise flash the message behind it.
+	const inDocument =
+		useSearch({ from: '/_admin', select: (search) => search.doc }) !== undefined
+	const closeDocument = useCloseDocument()
 	const open = async () => {
+		if (inDocument) closeDocument()
 		if (flashMessage(id)) return
 		try {
 			await navigate(messagePlaceLink(await fetchMessagePlace(id)))

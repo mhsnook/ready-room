@@ -7,6 +7,7 @@ import type { Sql } from './paintings'
 function room() {
 	const db = new DatabaseSync(':memory:')
 	db.exec(`
+		create table character (agent text primary key, text text, at text);
 		create table memory (id integer primary key, agent text, text text, at text);
 		create table todo (id integer primary key, agent text, text text, at text);
 		create table open_item (id integer primary key, agent text, title text, at text);

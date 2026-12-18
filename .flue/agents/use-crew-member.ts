@@ -144,13 +144,11 @@ export function useCrewMember(
 	useInstruction(STANDARDS_NOTES)
 	if (database) useInstruction(DATABASE_NOTES)
 	useInstruction(FEEDBACK_ELSEWHERE)
-	return persona(agent)
+	return `${persona(agent)}\n\nWhere this section and the instructions after it differ, this section wins.`
 }
 
-function persona(agent: CrewKey) {
-	const character = characterOf(agent) ?? `You are ${displayName(agent)}.`
-	return `## Who you are\n\n${character}\n\nWhere this section and the instructions after it differ, this section wins.`
-}
+const persona = (agent: CrewKey) =>
+	`## Who you are\n\n${characterOf(agent) ?? `You are ${displayName(agent)}.`}`
 
 // A run that reads feedback, which anyone on the internet can write. Its
 // tools reach no room, no workspace and no GitHub write, and its context

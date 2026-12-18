@@ -843,6 +843,13 @@ export class CrewRoom extends Agent<Env, RoomStateType> {
 				at text not null,
 				kept_at text
 			);
+			-- Nothing reads it at runtime: an agent's character is the one in
+			-- code. It keeps the admin's old rewrites for the export.
+			create table if not exists character (
+				agent text primary key,
+				text text not null,
+				at text not null
+			);
 			-- What the admin changed for an agent, until its next run reads it.
 			create table if not exists admin_change (
 				id integer primary key autoincrement,
@@ -1257,7 +1264,6 @@ export class CrewRoom extends Agent<Env, RoomStateType> {
 				this.ctx.storage.transactionSync(() =>
 					keyTurnsByAgent(this.sql.bind(this))
 				),
-			() => this.dropEditedCharacters(),
 		]
 		if (version < migrations.length) {
 			for (const migrate of migrations.slice(version)) migrate()
@@ -1266,10 +1272,6 @@ export class CrewRoom extends Agent<Env, RoomStateType> {
 				.sql`insert into schema_version (version) values (${migrations.length})`
 		}
 		seedRituals(this.sql.bind(this), now())
-	}
-
-	private dropEditedCharacters() {
-		this.sql`drop table if exists character`
 	}
 
 	// The room served one app, named in wrangler.jsonc, before it kept
