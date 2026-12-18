@@ -1,0 +1,218 @@
+// One favour, as proposed in docs/favours.md. The favour moves when a side's
+// run ends, not on each post: a side that posted hands the turn to the other,
+// a side that did not post ends the favour. Closing the thread it was asked
+// in closes it, and the admin can close it.
+
+const LIMIT: Int;
+
+type Fav = | NotAsked | Open | Closed | Refused
+type By = | Nobody | Asker | Helper | Limit | Lapsed | Answered | Thread | Admin
+type Run = | Idle | Queued | Running
+type Parent = | ThreadOpen | ThreadClosed | Room
+
+struct State {
+    fav: Fav,
+    by: By,
+    helper: Run,
+    // The asker's conversation, the one that passed the note, has a turn.
+    asker: Run,
+    // Each side's run posted in the favour since it was woken.
+    helper_posted: Bool,
+    asker_posted: Bool,
+    parent: Parent,
+    budget: Bool,
+    replies: Int,
+}
+
+impl State {
+    action init() -> State {
+        State {
+            fav: NotAsked, by: Nobody, helper: Idle, asker: Idle,
+            helper_posted: false, asker_posted: false,
+            parent: ThreadOpen, budget: true, replies: 0,
+        }
+    }
+
+    action ask_from_room(self) -> State {
+        require self.fav == NotAsked;
+        require self.budget;
+        Self { ..self, fav: Open, helper: Queued, parent: Room, budget: false }
+    }
+
+    action ask_from_thread(self) -> State {
+        require self.fav == NotAsked;
+        require self.parent == ThreadOpen;
+        require self.budget;
+        Self { ..self, fav: Open, helper: Queued, budget: false }
+    }
+
+    action refused(self) -> State {
+        require self.fav == NotAsked;
+        require !self.budget;
+        Self { ..self, fav: Refused }
+    }
+
+    action others_spend_wakes(self) -> State {
+        require self.budget;
+        Self { ..self, budget: false }
+    }
+
+    action hour_passes(self) -> State {
+        require !self.budget;
+        Self { ..self, budget: true }
+    }
+
+    action close_parent(self) -> State {
+        require self.parent == ThreadOpen;
+        Self {
+            ..self,
+            parent: ThreadClosed,
+            fav: if self.fav == Open { Closed } else { self.fav },
+            by: if self.fav == Open { Thread } else { self.by },
+        }
+    }
+
+    action admin_closes(self) -> State {
+        require self.fav == Open;
+        Self { ..self, fav: Closed, by: Admin }
+    }
+
+    action helper_starts(self) -> State {
+        require self.helper == Queued;
+        Self { ..self, helper: Running, helper_posted: false }
+    }
+
+    action helper_posts(self, close: Bool) -> State {
+        require self.helper == Running;
+        require self.fav == Open;
+        let n = self.replies + 1;
+        let closing = close || n >= LIMIT;
+        Self {
+            ..self,
+            replies: n,
+            helper_posted: true,
+            fav: if closing { Closed } else { Open },
+            by: if close { Helper } else if closing { Limit } else { Nobody },
+        }
+    }
+
+    // Completed or failed. The asker hears the reply, the closing one too;
+    // a run that posted nothing lapses the favour, and the asker hears that.
+    action helper_run_ends(self) -> State {
+        require self.helper == Running;
+        let open = self.fav == Open;
+        let heard = self.helper_posted && self.parent != ThreadClosed
+            && (open || self.by == Helper || self.by == Limit);
+        let lapsing = open && !self.helper_posted;
+        Self {
+            ..self,
+            helper: Idle,
+            asker: if heard || lapsing { Queued } else { self.asker },
+            fav: if lapsing { Closed } else { self.fav },
+            by: if lapsing { Lapsed } else { self.by },
+        }
+    }
+
+    action asker_starts(self) -> State {
+        require self.asker == Queued;
+        Self { ..self, asker: Running, asker_posted: false }
+    }
+
+    action asker_posts(self, close: Bool) -> State {
+        require self.asker == Running;
+        require self.fav == Open;
+        let n = self.replies + 1;
+        let closing = close || n >= LIMIT;
+        Self {
+            ..self,
+            replies: n,
+            asker_posted: true,
+            fav: if closing { Closed } else { Open },
+            by: if close { Asker } else if closing { Limit } else { Nobody },
+        }
+    }
+
+    // A follow-up wakes the helper; a turn with nothing to add ends it.
+    action asker_run_ends(self) -> State {
+        require self.asker == Running;
+        let open = self.fav == Open;
+        Self {
+            ..self,
+            asker: Idle,
+            helper: if open && self.asker_posted { Queued } else { self.helper },
+            fav: if open && !self.asker_posted { Closed } else { self.fav },
+            by: if open && !self.asker_posted { Answered } else { self.by },
+        }
+    }
+
+    action next(self) -> State {
+        any close: Bool {
+            self.ask_from_room(),
+            self.ask_from_thread(),
+            self.refused(),
+            self.others_spend_wakes(),
+            self.hour_passes(),
+            self.close_parent(),
+            self.admin_closes(),
+            self.helper_starts(),
+            self.helper_posts(close),
+            self.helper_run_ends(),
+            self.asker_starts(),
+            self.asker_posts(close),
+            self.asker_run_ends(),
+        }
+    }
+
+    fn someone_moves_it(self) -> Bool {
+        self.fav != Open || self.helper != Idle || self.asker != Idle
+    }
+
+    // The two sides never hold the turn at once.
+    fn one_turn(self) -> Bool {
+        self.helper == Idle || self.asker == Idle
+    }
+
+    fn within_limit(self) -> Bool {
+        self.replies <= LIMIT
+    }
+
+    // A favour wakes its helper only while open.
+    fn wakes_helper_only_while_open(self, next: State) -> Bool {
+        !(next.helper == Queued && self.helper != Queued) || next.fav == Open
+    }
+
+    // Once the asker's thread is closed, nobody in the favour is woken again.
+    fn quiet_after_thread(self, next: State) -> Bool {
+        self.parent != ThreadClosed || self.fav != Closed
+            || (!(next.helper == Queued && self.helper != Queued)
+                && !(next.asker == Queued && self.asker != Queued))
+    }
+
+    fn not_open(self) -> Bool {
+        self.fav != Open
+    }
+
+    fn every_favour_ends() -> Temporal {
+        eventually(always(fn(s: State) { s.not_open() }))
+    }
+}
+
+model proposed {
+    const LIMIT = 3;
+    init = State::init;
+    next = State::next;
+    invariants = [State::someone_moves_it, State::one_turn, State::within_limit];
+    step_properties = [State::wakes_helper_only_while_open, State::quiet_after_thread];
+    deadlock = false;
+}
+
+model proposed_ends {
+    ..proposed;
+    properties = [State::every_favour_ends];
+    fairness = [
+        weakly_fair(fn(s: State) { s.helper_starts() }),
+        weakly_fair(fn(s: State) { s.helper_run_ends() }),
+        weakly_fair(fn(s: State) { s.asker_starts() }),
+        weakly_fair(fn(s: State) { s.asker_run_ends() }),
+    ];
+}
