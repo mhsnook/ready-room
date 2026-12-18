@@ -8,7 +8,7 @@ import {
 } from '../../shared/crew'
 
 // What a link in an agent's text points at inside the app: a room's document,
-// or an issue or pull request on GitHub. remarkCrew turns a bare "#854",
+// a thread, a message, a shared room, or an issue or pull request on GitHub. remarkCrew turns a bare "#854",
 // "sunlo#854" or "owner/name#854" into a `github:` link, so every kind
 // reaches CrewText as a link.
 export type RefTarget =
@@ -17,6 +17,8 @@ export type RefTarget =
 	| { kind: 'github'; number: number; on?: string }
 	// A thread, in any room (threadHref).
 	| { kind: 'thread'; root: string }
+	// One message, in any room or thread.
+	| { kind: 'message'; id: string }
 	// A shared room, as in `room:project:sunlo` or `room:ready`.
 	| { kind: 'room'; place: SharedPlaceType }
 
@@ -30,6 +32,8 @@ export function parseRef(href: string): RefTarget | null {
 	// first, as `thread:product-2/<id>`.
 	const thread = /^thread:(?:[\w-]+\/)?([\w-]+)$/.exec(href)
 	if (thread) return { kind: 'thread', root: thread[1] }
+	const message = /^msg:([\w-]+)$/.exec(href)
+	if (message) return { kind: 'message', id: message[1] }
 	const room = /^room:(.+)$/.exec(href)
 	if (room) {
 		return isSharedPlace(room[1]) ? { kind: 'room', place: room[1] } : null

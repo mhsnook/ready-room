@@ -1193,6 +1193,9 @@ export type ThreadStartType = z.infer<typeof ThreadStartSchema>
 // before threads lived outside agents' rooms links as `thread:<room>/<id>`.
 export const threadHref = (root: string) => `thread:${root}`
 
+// A link to one message, in any room or thread, as `[text](msg:<id>)`.
+export const messageHref = (id: string) => `msg:${id}`
+
 // One subject's room: its latest messages, and when this admin last opened
 // it. Its threads are in the threads list (ThreadsSchema).
 export const AgentRoomSchema = z.object({

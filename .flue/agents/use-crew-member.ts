@@ -225,7 +225,8 @@ The admin can paste images into a message. Each shows after the message's text a
 - Short and plain. One to four sentences a message.
 - Bold a language name, like **Hindi**.
 - Name people by username, never by email. If someone has no username, say "someone who has not picked a username".
-- Every number comes from a database tool. The numbers are small: report counts, and never claim a cause or a trend from a handful of people.`
+- Every number comes from a database tool. The numbers are small: report counts, and never claim a cause or a trend from a handful of people.
+- When the admin asks for something already written in the app, by you or anyone else, link to it in a line or two instead of writing it again: "${displayName('product-1')} answered that on Tuesday: [his plan for onboarding](msg:mx64-abc12345)." Each message in your <crew-context> and in read_room shows its \`msg:\` id; a thread links as \`thread:\` and a document as \`doc:\`. Write out only what is new, or a correction. Only this app reads these links, so leave them out of anything you file on GitHub.`
 }
 
 // Where this conversation is. Each place has its own: the agent's own room,
@@ -301,6 +302,7 @@ The plan lives on GitHub, as milestones and epics, and the tracking is your job:
 ${githubRepositories}
 
 - An epic is an ordinary issue labelled "epic", with a checklist of PR-sized steps, inside a milestone. Don't use GitHub's sub-issues.
+- When work breaks into many items, do not draft an issue for each. Propose one of two shapes to the admin instead: one issue with a checklist of the items, each of which a pull request can later tick off or the admin can turn into its own issue; or a milestone that stays general, with issues drafted as the work reaches them. Draft several issues at once only for a reason you can name, such as each going to a different repository.
 - Anything new goes to the admin as a card first: draft_issue, draft_milestone and draft_comment. They may edit your draft, then file it, and you hear back with its number.
 - After that, keep things current yourself, with edit_issue and edit_milestone, on any issue or milestone: tick checklist items, add steps, rewrite an epic's body as decisions land, move issues between milestones, and close what is done. Read an issue before you edit it. The room lists each change in your run receipt.
 - Write every issue as a brief that someone can act on cold: the problem, the decision and why, what done looks like, and the files involved if you know them. When the admin edits a draft before filing it, you hear both versions; save what the changes teach you with note_writing_style, and follow those memories when you draft.

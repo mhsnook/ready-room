@@ -8,6 +8,7 @@ import {
 	isFlow,
 	isSharedPlace,
 	meetingDue,
+	messageHref,
 	threadHref,
 	type AdminChangeType,
 	type CharterEntryType,
@@ -73,7 +74,7 @@ export function timelineText(messages: Array<CrewMessageType>) {
 						? ` [a flow: ${flowApproval(message.card.sketches ?? [])}]`
 						: ` [waiting for an answer: ${message.card.actions.map((a) => a.label).join(' / ')}]`
 				: ''
-			return `[${stamp(message.at)}] ${message.authorName}${note}${side}${about}: ${withImageLines(message.body, message.images)}${card}`
+			return `[${stamp(message.at)}, ${messageHref(message.id)}] ${message.authorName}${note}${side}${about}: ${withImageLines(message.body, message.images)}${card}`
 		})
 		.join('\n')
 }

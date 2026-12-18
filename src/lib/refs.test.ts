@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { documentHref, threadHref } from '../../shared/crew'
+import { documentHref, messageHref, threadHref } from '../../shared/crew'
 import { documentIds, githubHref, parseRef, resolveGithubRef } from './refs'
 
 describe('parseRef', () => {
@@ -24,6 +24,11 @@ describe('parseRef', () => {
 			kind: 'thread',
 			root: 'mx64-abc12345',
 		})
+		expect(parseRef(messageHref('mx64-abc12345'))).toEqual({
+			kind: 'message',
+			id: 'mx64-abc12345',
+		})
+		expect(parseRef('msg:two words')).toBeNull()
 		expect(parseRef(githubHref(854))).toEqual({ kind: 'github', number: 854 })
 		expect(parseRef(githubHref(854, 'sunlo'))).toEqual({
 			kind: 'github',

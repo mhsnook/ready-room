@@ -15,6 +15,7 @@ import { placeLink } from '@/lib/room-tabs'
 import { resolveGithubRef, type RefTarget } from '@/lib/refs'
 import { DocumentLink } from './document-link'
 import { GithubItemCard } from './github-log'
+import { MessageRef } from './message-ref'
 import { RefCard } from './ref-card'
 
 const refLinkClass = 'text-primary-700 underline'
@@ -51,6 +52,8 @@ export function RefLink({
 					{Children.count(children) ? children : 'a thread'}
 				</Link>
 			)
+		case 'message':
+			return <MessageRef id={target.id}>{children}</MessageRef>
 		case 'room':
 			return <RoomLink place={target.place}>{children}</RoomLink>
 		default:

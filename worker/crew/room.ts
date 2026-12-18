@@ -3448,8 +3448,8 @@ export class CrewRoom extends Agent<Env, RoomStateType> {
 		return elsewhereText(
 			places.map((one) => ({
 				name: one.name,
-				messages: this.sql<{ at: string; body: string }>`
-					select at, body from message
+				messages: this.sql<{ id: string; at: string; body: string }>`
+					select id, at, body from message
 					where author = ${agent} and place = ${one.place}
 						and receipt = 0 and at >= ${since}
 						and id not in (
@@ -3861,6 +3861,13 @@ export class CrewRoom extends Agent<Env, RoomStateType> {
 					and run_message.conversation = ${run}
 				order by message.at desc
 				limit 1`[0]?.id ?? null
+		)
+	}
+
+	messagePlace(id: string): MessagePlaceType | null {
+		return (
+			this.sql<{ place: MessagePlaceType }>`
+				select place from message where id = ${id}`[0]?.place ?? null
 		)
 	}
 
