@@ -23,11 +23,10 @@ import {
 } from '../worker/crew/room'
 import {
 	conversationData,
-	favourOfRun,
 	MENTION_SIGNAL,
 	MAIN_RUN,
 	placeOfRun,
-	threadOfRun,
+	rootOfRun,
 	wakeRun,
 	type ConversationData,
 	type RunKey,
@@ -66,8 +65,7 @@ export const triageConversation = (project: string, at: Date) =>
 const logged = (conversation: string) =>
 	conversation === CONVERSATION ||
 	placeOfRun(conversation) !== null ||
-	threadOfRun(conversation) !== null ||
-	favourOfRun(conversation) !== null
+	rootOfRun(conversation) !== null
 
 // One stub for each conversation, not each isolate: getAgentByName
 // initialises the room on every call, and one agent's conversations are

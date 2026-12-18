@@ -1,6 +1,7 @@
 import {
 	isThreadPlace,
 	placeOf,
+	threadPlace,
 	roomKeys,
 	type MessagePlaceType,
 	type SharedPlaceType,
@@ -25,8 +26,8 @@ function placesIn(sql: Sql, place: MessagePlaceType) {
 		place,
 		...sql<{
 			root: string
-		}>`select root from thread where place = ${place}`.map(
-			(row) => `thread:${row.root}`
+		}>`select root from thread where place = ${place}`.map((row) =>
+			threadPlace(row.root)
 		),
 		...(isThreadPlace(place) ? [] : favourPlacesIn(sql, place)),
 	])

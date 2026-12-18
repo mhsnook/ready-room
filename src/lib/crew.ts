@@ -972,63 +972,57 @@ export async function markSeen(
 
 // ---- Threads -------------------------------------------------------------
 
-function changeThreads(
+function changeList(
 	queryClient: QueryClient,
-	change: (threads: Array<ThreadType>) => Array<ThreadType>
+	change: (cached: ThreadsType) => Partial<ThreadsType>
 ) {
 	queryClient.setQueryData(threadsQuery().queryKey, (cached) =>
-		cached ? { ...cached, threads: change(cached.threads) } : cached
+		cached ? { ...cached, ...change(cached) } : cached
 	)
 }
 
-// A thread that started or closed. Its seenAt is the reader's own, which a
-// pushed thread does not carry.
-function upsertThread(queryClient: QueryClient, thread: ThreadType) {
-	changeThreads(queryClient, (threads) => {
-		const index = threads.findIndex((t) => t.root.id === thread.root.id)
-		if (index === -1) return [thread, ...threads]
-		return threads.with(index, {
-			...thread,
-			seenAt: threads[index].seenAt ?? thread.seenAt,
-		})
+type Listed = { root: { id: string }; seenAt: string | null }
+
+// A thread or favour that started, moved or closed. Its seenAt is the
+// reader's own, which a pushed one does not carry.
+function upsertByRoot<T extends Listed>(list: Array<T>, item: T): Array<T> {
+	const index = list.findIndex((one) => one.root.id === item.root.id)
+	if (index === -1) return [item, ...list]
+	return list.with(index, {
+		...item,
+		seenAt: list[index].seenAt ?? item.seenAt,
 	})
 }
 
-// A favour that was asked or moved, with the reader's own seenAt kept.
+function seenIn<T extends Listed>(
+	list: Array<T>,
+	root: string,
+	seenAt: string
+) {
+	const index = list.findIndex((one) => one.root.id === root)
+	return index === -1 ? list : list.with(index, { ...list[index], seenAt })
+}
+
+function upsertThread(queryClient: QueryClient, thread: ThreadType) {
+	changeList(queryClient, (cached) => ({
+		threads: upsertByRoot(cached.threads, thread),
+	}))
+}
+
 function upsertFavour(queryClient: QueryClient, favour: FavourType) {
-	queryClient.setQueryData(threadsQuery().queryKey, (cached) => {
-		if (!cached) return cached
-		const index = cached.favours.findIndex((f) => f.root.id === favour.root.id)
-		return {
-			...cached,
-			favours:
-				index === -1
-					? [favour, ...cached.favours]
-					: cached.favours.with(index, {
-							...favour,
-							seenAt: cached.favours[index].seenAt ?? favour.seenAt,
-						}),
-		}
-	})
+	changeList(queryClient, (cached) => ({
+		favours: upsertByRoot(cached.favours, favour),
+	}))
 }
 
 // The thread or favour open in front of the admin counts as read in this
 // browser, without telling the server each time a reply arrives.
 function threadSeenHere(queryClient: QueryClient, root: string) {
 	const seenAt = new Date().toISOString()
-	queryClient.setQueryData(threadsQuery().queryKey, (cached) =>
-		cached
-			? {
-					...cached,
-					threads: cached.threads.map((t) =>
-						t.root.id === root ? { ...t, seenAt } : t
-					),
-					favours: cached.favours.map((f) =>
-						f.root.id === root ? { ...f, seenAt } : f
-					),
-				}
-			: cached
-	)
+	changeList(queryClient, (cached) => ({
+		threads: seenIn(cached.threads, root, seenAt),
+		favours: seenIn(cached.favours, root, seenAt),
+	}))
 }
 
 // While a thread is open, it counts as read: on the server when it opens
@@ -1132,13 +1126,17 @@ export function useCloseFavour() {
 	})
 }
 
-// The favour each note asked, by the note's id.
-const favoursByList = new WeakMap<ThreadsType, Map<string, FavourType>>()
+// The favour each note asked, by the note's id. Kept per favours list, which
+// a reply arriving leaves as it is, so a selector returns the same map.
+const favoursByList = new WeakMap<
+	Array<FavourType>,
+	ReadonlyMap<string, FavourType>
+>()
 export function favoursByRoot(data: ThreadsType) {
-	let byRoot = favoursByList.get(data)
+	let byRoot = favoursByList.get(data.favours)
 	if (!byRoot) {
 		byRoot = new Map(data.favours.map((favour) => [favour.root.id, favour]))
-		favoursByList.set(data, byRoot)
+		favoursByList.set(data.favours, byRoot)
 	}
 	return byRoot
 }

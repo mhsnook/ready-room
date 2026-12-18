@@ -57,11 +57,11 @@ export function placeForRun(agent: CrewKey, run: RunKey): RunPlace {
 	return { place: placeOf(roomOf(agent)), parent: null }
 }
 
-// The signal that sets a run's effort apart from its conversation's: the
-// weekly brief, which runs in the Ready Room's.
 // An agent's @mention in a shared room's thread, which brings the agent
 // it names into the thread.
 export const MENTION_SIGNAL = 'thread.mention'
+// The signal that sets a run's effort apart from its conversation's: the
+// weekly brief, which runs in the Ready Room's.
 export const WEEKLY_BRIEF_SIGNAL = 'weekly.brief'
 
 export type RunEffort = 'low' | 'medium'

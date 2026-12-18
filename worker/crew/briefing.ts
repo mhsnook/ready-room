@@ -16,6 +16,7 @@ import {
 	type CrewKey,
 	type CrewMessageType,
 	type DocumentSummaryType,
+	type FavourType,
 	type GithubItemType,
 	type GithubLogType,
 	type SketchType,
@@ -44,10 +45,7 @@ export const stamp = (iso: string) =>
 	`${iso.slice(0, 16).replace('T', ' ')} UTC`
 
 // A favour's note, as a timeline line names it.
-export type FavourNoteType = {
-	helper: CrewKey
-	state: 'open' | 'closed' | 'refused'
-}
+export type FavourNoteType = Pick<FavourType, 'helper' | 'state'>
 
 // One timeline's messages for the model, a line each. `favours` are the
 // notes among them that asked a favour, by id.

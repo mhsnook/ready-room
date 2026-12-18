@@ -126,7 +126,7 @@ export function describeTool(
 			)
 		case 'reply_to_favour':
 			return step(
-				['Replying', 'Replied', 'reply', 'in a thread'],
+				['Replying', 'Replied', 'reply', 'in a favour'],
 				detail('body')
 			)
 		case 'pass_note': {

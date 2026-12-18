@@ -57,7 +57,7 @@ import type { RunParts } from '@/lib/run-parts'
 
 type Group = { author: string; messages: Array<CrewMessageType> }
 
-const NO_FAVOURS: ReadonlySet<string> = new Set()
+const NO_FAVOURS: ReadonlyMap<string, unknown> = new Map()
 
 // Consecutive messages from one author within ten minutes read as one turn.
 // A favour's note (`favours`, by id) ends its turn, so what follows it reads
@@ -65,7 +65,7 @@ const NO_FAVOURS: ReadonlySet<string> = new Set()
 // a turn, since its header says where it went.
 function groupMessages(
 	messages: Array<CrewMessageType>,
-	favours: ReadonlySet<string>
+	favours: ReadonlyMap<string, unknown>
 ) {
 	const groups: Array<Group> = []
 	for (const message of messages) {
@@ -125,7 +125,7 @@ export function RoomTimeline({
 	const firstNew = messages.find((m) => isNewFor(m, newSince, myAuthor))?.id
 	const { data: favours = NO_FAVOURS } = useQuery({
 		...threadsQuery(),
-		select: (list) => new Set(favoursByRoot(list).keys()),
+		select: favoursByRoot,
 	})
 	const groups = groupMessages(messages, favours)
 	const newSinceMarker = newSince ? (
@@ -213,7 +213,7 @@ function AuthorGroup({
 	runs: RunParts
 	messageExtra?: (message: CrewMessageType) => ReactNode
 	// The notes that asked a favour, by id.
-	favours: ReadonlySet<string>
+	favours: ReadonlyMap<string, unknown>
 }) {
 	const first = messages[0]
 	const mine = first.author === myAuthor

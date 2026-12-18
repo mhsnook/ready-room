@@ -83,8 +83,7 @@ async function sharedPlace(room: string) {
 export function crewTools(
 	agent: CrewKey,
 	run: RunKey,
-	// `messageId` is the message that woke the run, for take_to_thread and
-	// reply_to_favour.
+	// `messageId` is the message that woke the run, for take_to_thread.
 	options: { seesImages: boolean; messageId?: string | null }
 ) {
 	const messageId = options.messageId ?? null
@@ -534,7 +533,7 @@ Their answer comes back to you.`,
 		name: 'reply_to_favour',
 		description: favour
 			? 'Answer this favour. Set close when it is done. The asker hears you when this run ends.'
-			: 'Reply to a favour you asked, to ask more: the one whose <favour-reply> woke you, or another by its favour id. Set close when you have what you need. Saying nothing more also closes it, as answered, when this run ends.',
+			: 'Reply to a favour you asked, to ask more: the one whose <favour-reply> this run received, or another by its favour id. Set close when you have what you need. Saying nothing more also closes it, as answered, when this run ends.',
 		input: v.object({
 			// Defaults to the favour this run is in.
 			favour: v.optional(v.pipe(Text, v.maxLength(40))),
@@ -553,7 +552,6 @@ Their answer comes back to you.`,
 						body: data.body,
 						close: data.close,
 						run,
-						wokenBy: messageId,
 					})
 			)
 			return closed ? 'Replied, and the favour is closed.' : 'Replied.'

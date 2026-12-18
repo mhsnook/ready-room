@@ -23,10 +23,8 @@ import {
 	SelectTrigger,
 	SelectValue,
 } from '@/components/ui/select'
-import { openingLines } from '../../../shared/blocks'
 import {
 	displayName,
-	type FavourType,
 	type ThreadType,
 	type PlaceType,
 } from '../../../shared/crew'
@@ -581,7 +579,7 @@ function FavoursTray({ now, myAuthor }: { now: number; myAuthor: string }) {
 							className="text-muted-foreground text-meta hover:text-foreground block truncate"
 						>
 							{displayName(favour.asker)} asked {displayName(favour.helper)} in{' '}
-							{placeLabel(favour.place, projects)}: {favourTitle(favour)}
+							{placeLabel(favour.place, projects)}: {threadTitle(favour.root)}
 						</Link>
 						<FavourChip root={favour.root.id} myAuthor={myAuthor} />
 					</li>
@@ -590,6 +588,3 @@ function FavoursTray({ now, myAuthor }: { now: number; myAuthor: string }) {
 		</section>
 	)
 }
-
-const favourTitle = (favour: FavourType) =>
-	openingLines(favour.root.body, 80) || 'Images'

@@ -1,8 +1,10 @@
 import {
 	displayName,
+	threadPlace,
 	type CrewKey,
 	type CrewMessageType,
 	type FavourEndType,
+	type FavourType,
 	type PlaceType,
 } from '../../shared/crew'
 import { stamp, timelineText, type UnreadTimeline } from './briefing'
@@ -16,10 +18,10 @@ import type { RunKey } from './runs'
 
 export const FAVOUR_REPLIES = 10
 
-export type FavourSide = 'helper' | 'asker'
+export type FavourSide = NonNullable<FavourType['turn']>
 
 export type Favour = {
-	state: 'open' | 'closed' | 'refused'
+	state: FavourType['state']
 	closedBy: FavourEndType | null
 	// The side that was woken and has not yet finished its run.
 	turn: FavourSide | null
@@ -202,7 +204,7 @@ export function insertFavour(
 		'root' | 'place' | 'parent' | 'asker' | 'asker_run' | 'helper' | 'at'
 	>,
 	favour: Favour
-) {
+): FavourRow {
 	const columns = columnsOf(favour, row.at, row.root)
 	sql`
 		insert into favour (root, place, parent, asker, asker_run, helper, at,
@@ -211,6 +213,7 @@ export function insertFavour(
 			${row.helper}, ${row.at}, ${columns.state}, ${columns.closed_by}, ${columns.closed_at},
 			${columns.turn}, ${columns.turn_message}, ${columns.posted}, ${columns.replies},
 			${columns.thread_closed})`
+	return { ...row, ...columns }
 }
 
 function columnsOf(favour: Favour, at: string, turnMessage: string | null) {
@@ -250,33 +253,38 @@ export function saveFavour(
 export const favoursAskedIn = (sql: Sql, parent: string): Array<FavourRow> =>
 	sql<FavourRow>`select * from favour where parent = ${parent}`
 
-// The asker's open turns that a run which received `received` was taking.
+// The asker's turns that its run in `run` is taking: the favours whose reply
+// the run received (`run_message`).
 export const askerTurnsIn = (
 	sql: Sql,
 	asker: CrewKey,
-	received: ReadonlyArray<string>
+	run: RunKey
 ): Array<FavourRow> =>
 	sql<FavourRow>`
-		select * from favour
-		where asker = ${asker} and turn = 'asker'
-			and turn_message in (select value from json_each(${JSON.stringify(received)}))`
+		select favour.* from favour
+		join run_message on run_message.message_id = favour.turn_message
+		where run_message.agent = ${asker} and run_message.conversation = ${run}
+			and favour.asker = ${asker} and favour.turn = 'asker'`
 
 // The places of the favours' replies that live in `place`, for the cards
 // counted there.
 export const favourPlacesIn = (sql: Sql, place: PlaceType): Array<string> =>
 	sql<{ root: string }>`select root from favour where place = ${place}`.map(
-		(row) => `thread:${row.root}`
+		(row) => threadPlace(row.root)
 	)
 
-// Every favour the app lists: open ones, and those closed or refused since
-// `since`, and those in `keep`, newest first.
+// Every favour the app lists: open ones, those closed or refused since
+// `since`, those in `keep`, and those asked in the threads `askedIn`, newest
+// first.
 export const shownFavourRows = (
 	sql: Sql,
 	since: string,
-	keep: ReadonlyArray<string>
+	keep: ReadonlyArray<string>,
+	askedIn: ReadonlyArray<string>
 ): Array<FavourRow> =>
 	sql<FavourRow>`
 		select * from favour
 		where state = 'open' or at >= ${since} or closed_at >= ${since}
 			or root in (select value from json_each(${JSON.stringify(keep)}))
+			or parent in (select value from json_each(${JSON.stringify(askedIn)}))
 		order by at desc`
