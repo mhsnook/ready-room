@@ -286,7 +286,8 @@ function DiffersLine({
 
 // A row of segments, one per mark: primary when settled, pale when not.
 // The numbers beside it say the same in words. A full strip stretches its
-// segments to the width; a tiny one keeps them square.
+// segments to the width; a tiny one keeps them square until there are
+// too many to fit, then thins them.
 function Strip({
 	marks,
 	size = 'full',
@@ -298,7 +299,12 @@ function Strip({
 		<div
 			className={cn(
 				'flex',
-				size === 'full' ? 'h-2.5 gap-1' : 'h-1.5 shrink-0 gap-0.5'
+				size === 'full'
+					? 'h-2.5 gap-1'
+					: cn(
+							'h-1.5 max-w-16 overflow-hidden',
+							marks.length > 20 ? '' : marks.length > 10 ? 'gap-px' : 'gap-0.5'
+						)
 			)}
 			aria-hidden
 		>
@@ -309,7 +315,7 @@ function Strip({
 					className={cn(
 						size === 'full'
 							? 'min-w-px flex-1 rounded-[2px]'
-							: 'w-1.5 rounded-[1px]',
+							: 'w-1.5 min-w-0 rounded-[1px]',
 						settled ? 'bg-primary-700' : 'bg-neutral-200'
 					)}
 				/>
