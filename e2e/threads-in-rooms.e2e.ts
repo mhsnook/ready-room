@@ -316,6 +316,31 @@ describe('the answers to a message a thread starts from', () => {
 		).toBe(true)
 	})
 
+	it('take the receipt of the run that answered along', async () => {
+		const asked = await postInRoom(
+			'product-1',
+			faux('remember', { text: 'Weeks run Monday to Friday.' })
+		)
+		const receipt = await eventually(async () =>
+			(await agentRoom('product-1')).messages.find(
+				(message) =>
+					message.receipt &&
+					message.body.includes('Weeks run Monday to Friday.')
+			)
+		)
+		await startThreadIn('room:product-1', {
+			from: 'message',
+			messageId: asked.id,
+		})
+		const replies = (await threads()).replies[asked.id] ?? []
+		expect(replies.map((reply) => reply.id)).toContain(receipt.id)
+		expect(
+			(await agentRoom('product-1')).messages.some(
+				(message) => message.id === receipt.id
+			)
+		).toBe(false)
+	})
+
 	it("follow it into a thread from an agent's own room, posted or streamed, even when the thread starts first", async () => {
 		const asked = await postInRoom(
 			'command-1',

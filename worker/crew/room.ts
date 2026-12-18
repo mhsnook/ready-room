@@ -312,6 +312,7 @@ import type { StepChange } from './steps'
 import {
 	cardsAnswered,
 	cardsWaiting,
+	closedFavourCards,
 	conversationOf,
 	openCardCounts,
 } from './cards'
@@ -1729,8 +1730,9 @@ export class CrewRoom extends Agent<Env, RoomStateType> {
 		}
 	}
 
-	// The threads list (ThreadsSchema).
-	threads(uid: string): ThreadsType {
+	// The threads list (ThreadsSchema). `opened` are threads the admin opened
+	// by a link, listed however long ago they closed.
+	threads(uid: string, opened: ReadonlyArray<string> = []): ThreadsType {
 		const places = [
 			...roomKeys.map(placeOf),
 			...this.sharedRooms().map((shared) => shared.place),
@@ -1750,7 +1752,10 @@ export class CrewRoom extends Agent<Env, RoomStateType> {
 				)
 		)
 		const sql = this.sql.bind(this)
-		const threads = shownThreadRows(sql, closedSince(), keep).flatMap((row) => {
+		const threads = shownThreadRows(sql, closedSince(), [
+			...keep,
+			...opened,
+		]).flatMap((row) => {
 			const thread = this.toThread(row, uid)
 			return thread ? [thread] : []
 		})
@@ -2300,7 +2305,7 @@ export class CrewRoom extends Agent<Env, RoomStateType> {
 		}
 		// The note is where the asker is talking: in its room, or in the thread
 		// its run is in, which places the favour in that thread's room.
-		const at = placeForRun(asker, input.run)
+		const at = this.runPlace(asker, input.run)
 		const asking = at.parent ? threadRow(sql, at.parent) : null
 		if (asking?.closed_at) {
 			return {
@@ -3038,11 +3043,12 @@ export class CrewRoom extends Agent<Env, RoomStateType> {
 	}
 
 	// The <crew-context> section for a run in a thread: the thread, and on
-	// each member's first run, where it began.
+	// each member's first run, where it began. A message that joins a run
+	// already going adds to what the run was given, so it brings no seed.
 	private threadSection(
 		agent: CrewKey,
 		root: string,
-		turnMessage: string | null
+		{ turnMessage, joining }: { turnMessage: string | null; joining: boolean }
 	) {
 		const sql = this.sql.bind(this)
 		const row = threadRow(sql, root)
@@ -3053,7 +3059,8 @@ export class CrewRoom extends Agent<Env, RoomStateType> {
 		const unread = this.unread(agent, threadPlace(root))
 		// A first run that fails leaves its cursor unset, and the seed for
 		// the next.
-		const seed = unread.since ? null : this.seedOf(row, rootMessage, source)
+		const seed =
+			unread.since || joining ? null : this.seedOf(row, rootMessage, source)
 		return threadText({
 			thread: row,
 			agent,
@@ -3558,6 +3565,7 @@ export class CrewRoom extends Agent<Env, RoomStateType> {
 		// A user turn carries no attributes, so its message is the one the room
 		// recorded when it sent the turn.
 		const messageId = userTurn ? this.claimDmTurn(agent, run) : delivered
+		const joining = this.runStart(agent, run) !== null
 		this.beginRun(agent, run)
 		if (messageId) {
 			this.sql`
@@ -3605,6 +3613,15 @@ export class CrewRoom extends Agent<Env, RoomStateType> {
 						thread: inThread ?? inFavour,
 						waiting: this.openCards(here),
 						answered: this.answeredCards(here),
+						...(inThread || inFavour
+							? {}
+							: {
+									favours: closedFavourCards<MessageRow>(
+										this.sql.bind(this),
+										agent,
+										closedSince()
+									).map(toMessage),
+								}),
 					},
 			command:
 				agent === COACH
@@ -3642,7 +3659,10 @@ export class CrewRoom extends Agent<Env, RoomStateType> {
 			threads: inFavour
 				? this.favourSection(agent, inFavour, messageId)
 				: inThread
-					? this.threadSection(agent, inThread, userTurn ? messageId : null)
+					? this.threadSection(agent, inThread, {
+							turnMessage: userTurn ? messageId : null,
+							joining,
+						})
 					: shared
 						? null
 						: this.openThreads(agent),
@@ -7075,7 +7095,7 @@ export class CrewRoom extends Agent<Env, RoomStateType> {
 	private postReceipt(
 		agent: CrewKey,
 		run: { run: RunKey; since: string },
-		at: RunPlace
+		at: RunPlace & { wokenBy: string | null }
 	) {
 		const edits = this.editsOfRun(agent, run)
 		if (!edits.length) return
@@ -7088,6 +7108,7 @@ export class CrewRoom extends Agent<Env, RoomStateType> {
 			place: at.place,
 			receipt: true,
 			parent: at.parent,
+			wokenBy: at.wokenBy,
 		})
 	}
 

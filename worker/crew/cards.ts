@@ -3,10 +3,11 @@ import {
 	placeOf,
 	threadPlace,
 	roomKeys,
+	type CrewKey,
 	type MessagePlaceType,
 	type SharedPlaceType,
 } from '../../shared/crew'
-import { favourPlacesIn, favourRow } from './favours'
+import { closedFavourPlaces, favourPlacesIn, favourRow } from './favours'
 import type { Sql } from './paintings'
 import {
 	favourOfRun,
@@ -21,8 +22,8 @@ import { threadRow } from './threads'
 // favours that live there, since a card lands where the run that brought it
 // was talking (placeForRun). Nothing lives in a thread, so for
 // `thread:<root>` it is only itself.
-function placesIn(sql: Sql, place: MessagePlaceType) {
-	return JSON.stringify([
+function placesIn(sql: Sql, place: MessagePlaceType): Array<string> {
+	return [
 		place,
 		...sql<{
 			root: string
@@ -30,15 +31,23 @@ function placesIn(sql: Sql, place: MessagePlaceType) {
 			threadPlace(row.root)
 		),
 		...(isThreadPlace(place) ? [] : favourPlacesIn(sql, place)),
-	])
+	]
 }
 
 // Cards that wait on the admin's answer: one with actions, or a flow with a
 // step not yet approved. A card with no actions (know, brief) asks nothing.
-export function cardsWaiting<T>(sql: Sql, place: MessagePlaceType): Array<T> {
+export const cardsWaiting = <T>(sql: Sql, place: MessagePlaceType) =>
+	waitingIn<T>(sql, placesIn(sql, place))
+
+function waitingIn<T>(
+	sql: Sql,
+	places: Array<string>,
+	author: string | null = null
+): Array<T> {
 	return sql<T>`
 		select * from message
-		where place in (select value from json_each(${placesIn(sql, place)}))
+		where place in (select value from json_each(${JSON.stringify(places)}))
+			and (${author} is null or author = ${author})
 			and card is not null and answer is null
 			and (
 				json_array_length(card, '$.actions') > 0
@@ -53,14 +62,36 @@ export function cardsWaiting<T>(sql: Sql, place: MessagePlaceType): Array<T> {
 		order by at`
 }
 
-export function cardsAnswered<T>(
+export const cardsAnswered = <T>(
 	sql: Sql,
 	place: MessagePlaceType,
 	limit = 10
+) => answeredIn<T>(sql, placesIn(sql, place), limit)
+
+// The cards `helper` brought in favours that closed since `since`, which are
+// answered to its `memory` (conversationOf), not where they wait.
+export function closedFavourCards<T>(
+	sql: Sql,
+	helper: CrewKey,
+	since: string
+): Array<T> {
+	const places = closedFavourPlaces(sql, helper, since)
+	return [
+		...waitingIn<T>(sql, places, helper),
+		...answeredIn<T>(sql, places, 10, helper),
+	]
+}
+
+function answeredIn<T>(
+	sql: Sql,
+	places: Array<string>,
+	limit: number,
+	author: string | null = null
 ): Array<T> {
 	return sql<T>`
 		select * from message
-		where place in (select value from json_each(${placesIn(sql, place)}))
+		where place in (select value from json_each(${JSON.stringify(places)}))
+			and (${author} is null or author = ${author})
 			and card is not null and answer is not null
 		order by at desc
 		limit ${limit}`

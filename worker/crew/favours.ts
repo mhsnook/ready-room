@@ -289,6 +289,19 @@ export const favourPlacesIn = (sql: Sql, place: PlaceType): Array<string> =>
 		(row) => threadPlace(row.root)
 	)
 
+// The places of the replies of the favours `helper` did that closed since
+// `since`.
+export const closedFavourPlaces = (
+	sql: Sql,
+	helper: CrewKey,
+	since: string
+): Array<string> =>
+	sql<{ root: string }>`
+		select root from favour
+		where helper = ${helper} and state != 'open' and closed_at >= ${since}`.map(
+		(row) => threadPlace(row.root)
+	)
+
 // Every favour the app lists: open ones, those closed or refused since
 // `since`, those in `keep`, and those asked in the threads `askedIn`, newest
 // first.

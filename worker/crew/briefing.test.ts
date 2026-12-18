@@ -285,6 +285,46 @@ describe('briefingText', () => {
 		)
 	})
 
+	it('lists the cards it brought in favours that are over, whose answers come to memory', () => {
+		const helped = (title: string, answer: CrewMessageType['answer'] = null) =>
+			message({
+				body: 'Details',
+				place: 'thread:mhw1-note',
+				parent: 'mhw1-note',
+				author: 'product-2',
+				authorName: 'Keiko',
+				card: {
+					kind: 'decide',
+					title,
+					actions: [{ id: 'yes', label: 'Yes' }],
+					ref: null,
+				},
+				answer,
+			})
+		const text = briefingText(
+			input('product-2', {
+				cards: {
+					thread: null,
+					waiting: [],
+					answered: [],
+					favours: [
+						helped('Drop the beta flag?'),
+						helped('Keep the old copy?', {
+							actionId: 'yes',
+							label: 'Yes',
+							by: 'sam',
+							at: '',
+						}),
+					],
+				},
+			})
+		)
+		expect(text).toContain(
+			'Yours from favours you did, which are over, so their answers come here:\n- [decide] Drop the beta flag?: waiting\n- [decide] Keep the old copy?: "Yes"'
+		)
+		expect(briefingText(input('product-2'))).not.toContain('favours you did')
+	})
+
 	it("lists a thread's cards with the room's, and not as shared rooms'", () => {
 		const sketches = message({
 			body: 'Three takes',

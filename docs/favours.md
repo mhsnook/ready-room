@@ -62,7 +62,7 @@ The model checks that an open favour always has a run that will move it or waits
 | `{ type: 'favour', favour }`   | the app, over the room's socket            |
 | one wake from the hourly limit | `takeAgentWake`, called once by `passNote` |
 
-Other parts of the room read a favour only through what the module exports: cards count in the room a favour lives in (`favourPlacesIn`), a card's answer goes to `memory` once its favour is closed (`favourRow`), and a briefing labels a favour's note. Effort, admin notes, the checks briefing, the weekly meeting and run steps tell a favour's run by its key, `favour:<root>`. A favour's replies stay in the place under its note, `thread:<root>`, which seen-tracking and card placement already handle.
+Other parts of the room read a favour only through what the module exports: cards count in the room a favour lives in (`favourPlacesIn`), a card's answer goes to `memory` once its favour is closed (`favourRow`), where the helper's briefing lists the card (`closedFavourPlaces`), and a briefing labels a favour's note. Effort, admin notes, the checks briefing, the weekly meeting and run steps tell a favour's run by its key, `favour:<root>`. A favour's replies stay in the place under its note, `thread:<root>`, which seen-tracking and card placement already handle.
 
 ## The chip
 

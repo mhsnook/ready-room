@@ -6,6 +6,7 @@ import {
 	cardsAnswered,
 	cardsWaiting,
 	conversationOf,
+	closedFavourCards,
 	openCardCounts,
 } from './cards'
 import type { Sql } from './paintings'
@@ -27,6 +28,7 @@ import {
 import { closeThreadRow, insertThread } from './threads'
 
 const ROOT = 'mhw1-root'
+const SINCE = '2026-12-01T00:00:00.000Z'
 
 const ids = (rows: Array<{ id: string }>) => rows.map((row) => row.id)
 
@@ -163,6 +165,7 @@ describe('a card a helper brings during a favour', () => {
 		expect(conversationOf(sql, { id: 'helped', place: 'thread:favour' })).toBe(
 			favourRun('favour')
 		)
+		expect(closedFavourCards(sql, 'product-2', SINCE)).toEqual([])
 		const closed = stepFavour(askedFavour(false), { type: 'adminClose' })
 		if (closed.ok) {
 			saveFavour(
@@ -175,6 +178,14 @@ describe('a card a helper brings during a favour', () => {
 		expect(conversationOf(sql, { id: 'helped', place: 'thread:favour' })).toBe(
 			MAIN_RUN
 		)
+		// So the helper's `memory` lists it, to match the answer it hears.
+		expect(ids(closedFavourCards(sql, 'product-2', SINCE))).toEqual(['helped'])
+		expect(closedFavourCards(sql, 'command-1', SINCE)).toEqual([])
+		sql`update message set answer = '{"actionId":"yes"}' where id = 'helped'`
+		expect(ids(closedFavourCards(sql, 'product-2', SINCE))).toEqual(['helped'])
+		expect(
+			closedFavourCards(sql, 'product-2', '2026-12-02T00:00:00.000Z')
+		).toEqual([])
 	})
 })
 
