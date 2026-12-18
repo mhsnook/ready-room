@@ -3,6 +3,7 @@ import remarkGfm from 'remark-gfm'
 import { isBlockKind, openingLines } from '../../../shared/blocks'
 import { Block } from './blocks'
 import { GithubCard } from './github-card'
+import { ClaudeSessionLink } from './claude-session-link'
 import { PaintingsCard, SvgsCard } from './paintings-card'
 import { CheckCard } from './verify-parts'
 import { FlowCard } from './flow-card'
@@ -556,6 +557,14 @@ export function RoomCard({ message }: { message: CrewMessageType }) {
 			kind={card.kind}
 			label={cardLabels[card.kind]}
 			brief={[card.title, message.body, message.answer?.url]}
+			session={
+				card.kind === 'escalate' && (
+					<ClaudeSessionLink
+						prompt={[card.title, message.body].filter(Boolean).join('\n\n')}
+						repo={null}
+					/>
+				)
+			}
 		>
 			{card.title && <p className="text-sm font-semibold">{card.title}</p>}
 			<div className="text-sm">

@@ -11,6 +11,8 @@ import {
 } from '../../shared/crew'
 import { peopleOf } from '../../worker/data'
 import {
+	appLinkRefusal,
+	appLinksIn,
 	describeIssueEdit,
 	describeMilestoneEdit,
 	draftText,
@@ -180,6 +182,11 @@ function writeTools(agent: CrewKey, run: RunKey, target: Target) {
 		return found.plain
 	}
 
+	function assertNoAppLinks(text: string, outcome: string) {
+		const links = appLinksIn(text)
+		if (links.length) throw new Error(appLinkRefusal(outcome, links))
+	}
+
 	async function draft(
 		step: ToolStep,
 		input: { draft: GithubDraftType; repo: GithubRepoType; why: string }
@@ -192,8 +199,10 @@ function writeTools(agent: CrewKey, run: RunKey, target: Target) {
 		}
 		assertBlocks(input.why)
 		await assertNoPersonalData(input.why, 'Nothing was drafted')
+		const text = draftText(input.draft)
+		assertNoAppLinks(text, 'Nothing was drafted')
 		const usernameWords = await assertNoPersonalData(
-			draftText(input.draft),
+			text,
 			'Nothing was drafted'
 		)
 		const messageId = await step.do('draft', async () =>
@@ -229,8 +238,10 @@ function writeTools(agent: CrewKey, run: RunKey, target: Target) {
 				`You have made ${EDITS_PER_RUN} GitHub edits this run, the most one run may. Make the rest on your next run.`
 			)
 		}
+		const text = publishedText(input.published)
+		assertNoAppLinks(text, 'Nothing was changed')
 		const usernameWords = await assertNoPersonalData(
-			publishedText(input.published),
+			text,
 			'Nothing was changed'
 		)
 		const result = await step.do('edit', input.edit)
