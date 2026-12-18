@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import type { GithubDraftType } from '../../shared/crew'
 import {
+	appLinksIn,
 	checklistOf,
 	describeIssueEdit,
 	describeMilestoneEdit,
@@ -402,5 +403,28 @@ describe('checklistOf', () => {
 
 	it('reads no body as no checklist', () => {
 		expect(checklistOf(null)).toEqual({ done: 0, total: 0 })
+	})
+})
+
+describe('appLinksIn', () => {
+	it('finds links that only open in the app, once each', () => {
+		const text = [
+			'See [the Roadmap](doc:3) and [the thread](thread:abc-1).',
+			'[an answer](msg:m1), [the room](<room:project:sunlo>), [again](doc:3)',
+		].join('\n')
+		expect(appLinksIn(text)).toEqual([
+			'doc:3',
+			'thread:abc-1',
+			'msg:m1',
+			'room:project:sunlo',
+		])
+	})
+
+	it('leaves web links, issue numbers and plain words alone', () => {
+		expect(
+			appLinksIn(
+				'Fixes #12, per [the docs](https://example.com/doc:1). A doc: note.'
+			)
+		).toEqual([])
 	})
 })
