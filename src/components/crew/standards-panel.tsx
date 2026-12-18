@@ -5,6 +5,7 @@ import {
 	useState,
 } from 'react'
 import { useSuspenseQuery } from '@tanstack/react-query'
+import { Link } from '@tanstack/react-router'
 import {
 	ArrowUpRight,
 	CalendarClock,
@@ -22,6 +23,11 @@ import {
 import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
 import { Textarea } from '@/components/ui/textarea'
+import {
+	Tooltip,
+	TooltipContent,
+	TooltipTrigger,
+} from '@/components/ui/tooltip'
 import { toastError } from '@/components/ui/sonner'
 import { cn } from '@/lib/utils'
 import { dayLabel } from '@/lib/format'
@@ -380,6 +386,7 @@ function AdoptionMatrix({
 	if (!rows.length) {
 		return <Empty>No project lists a repository yet.</Empty>
 	}
+	const bare = projects.filter((project) => !project.repos.length)
 	const pinned = 'bg-card sticky left-0 z-10 px-4 text-start'
 	return (
 		<div className="space-y-2">
@@ -397,13 +404,25 @@ function AdoptionMatrix({
 								<th
 									key={standard.id}
 									scope="col"
-									title={`${standard.name}: ${standard.rule}`}
 									className="w-12 px-2 py-2"
 									aria-label={`${index + 1}. ${standard.name}`}
 									data-testid="standards-grid-column"
 									data-id={standard.id}
 								>
-									<NumberBadge>{index + 1}</NumberBadge>
+									<Tooltip>
+										<TooltipTrigger
+											aria-label={`${index + 1}. ${standard.name}: ${standard.rule}`}
+											className="focus-visible:ring-ring rounded-full outline-none focus-visible:ring-2"
+										>
+											<NumberBadge>{index + 1}</NumberBadge>
+										</TooltipTrigger>
+										<TooltipContent className="max-w-xs">
+											<p className="font-semibold">{standard.name}</p>
+											<p className="text-muted-foreground text-xs">
+												{standard.rule}
+											</p>
+										</TooltipContent>
+									</Tooltip>
 								</th>
 							))}
 							<th scope="col" className="px-4 py-2 text-end font-medium">
@@ -450,6 +469,31 @@ function AdoptionMatrix({
 								</tr>
 							)
 						})}
+						{bare.map((project) => (
+							<tr
+								key={project.key}
+								className="text-muted-foreground border-b"
+								data-testid="standards-grid-bare"
+								data-key={project.key}
+							>
+								<th scope="row" className={cn(pinned, 'py-1.5 font-normal')}>
+									<span className="font-semibold">{project.name}</span>
+								</th>
+								<td
+									colSpan={standards.length + 1}
+									className="px-2 py-1.5 text-xs"
+								>
+									No repository yet ·{' '}
+									<Link
+										to="/settings/projects/$key"
+										params={{ key: project.key }}
+										className="text-primary-foresoft underline-offset-2 hover:underline"
+									>
+										add one
+									</Link>
+								</td>
+							</tr>
+						))}
 					</tbody>
 					<tfoot>
 						<tr>
