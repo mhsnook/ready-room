@@ -2479,7 +2479,9 @@ export class CrewRoom extends Agent<Env, RoomStateType> {
 	}
 
 	private endAskerTurn(row: FavourRow, failed: boolean): Array<Wake> {
-		if (failed) {
+		// A run that posted in the favour before failing heard the reply.
+		const heard = row.turn === 'asker' && row.posted === 1
+		if (failed && !heard) {
 			this.adminChanged(
 				row.asker,
 				`Your run could not hear this, so it waits here. ${this.favourWake(row, row.closed_by, 'asker').body}`,

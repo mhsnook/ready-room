@@ -58,6 +58,7 @@ class Traced {
 	}
 
 	apply(event: FavourEvent) {
+		const name = action(event, this.favour!.posted)
 		const result = step(
 			this.favour!,
 			event.type === 'turnEnded'
@@ -68,7 +69,7 @@ class Traced {
 		if (!result.ok) throw new Error(result.error)
 		this.favour = result.favour
 		if (result.wake) this.wakes.push(result.wake)
-		this.log(...action(event))
+		this.log(...name)
 		return this
 	}
 
@@ -81,13 +82,18 @@ class Traced {
 	}
 }
 
-function action(event: FavourEvent): [string, Array<boolean>?] {
+// A failed run that had posted heard the reply: the spec ends it as a run
+// that ends.
+function action(
+	event: FavourEvent,
+	posted: boolean
+): [string, Array<boolean>?] {
 	switch (event.type) {
 		case 'post':
 			return [`State::${event.side}_posts`, [event.close]]
 		case 'turnEnded':
 			return [
-				`State::${event.side}_run_${event.side === 'asker' && event.failed ? 'fails' : 'ends'}`,
+				`State::${event.side}_run_${event.side === 'asker' && event.failed && !posted ? 'fails' : 'ends'}`,
 			]
 		case 'threadClosed':
 			return ['State::close_parent']
@@ -220,6 +226,18 @@ describe('a favour', () => {
 		expect(run.wakes).toEqual(['asker'])
 		expect(chipState(run.favour!)).toBe('undelivered')
 		await traced('undelivered', run)
+	})
+
+	it('asker_run_fails after a follow-up: hands the turn to the helper, as a run that ends would', async () => {
+		const run = new Traced()
+			.ask('room')
+			.apply(helperPosts())
+			.apply(helperEnds)
+			.apply(askerPosts())
+			.apply({ type: 'turnEnded', side: 'asker', failed: true })
+		expect(run.favour).toMatchObject({ state: 'open', turn: 'helper' })
+		expect(run.wakes).toEqual(['asker', 'helper'])
+		await traced('follow-up-then-fails', run)
 	})
 
 	it('asker_posts with close: wakes nobody', async () => {

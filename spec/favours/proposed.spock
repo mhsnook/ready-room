@@ -176,10 +176,12 @@ impl State {
         }
     }
 
-    // The asker's run fails, or its wake cannot be delivered: it never heard
-    // the reply, which waits for its next run, and the favour ends.
+    // The asker's run fails before it posted, or its wake cannot be
+    // delivered: it never heard the reply, which waits for its next run, and
+    // the favour ends. A run that posted and then failed heard it, and ends
+    // as asker_run_ends does.
     action asker_run_fails(self) -> State {
-        require self.asker != Idle;
+        require self.asker == Queued || (self.asker == Running && !self.asker_posted);
         let open = self.fav == Open;
         Self {
             ..self,

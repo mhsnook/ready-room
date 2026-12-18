@@ -100,7 +100,7 @@ export function step(
 				return { ok: true, favour, wake: null }
 			}
 			const ended = { ...favour, turn: null, posted: false }
-			if (event.side === 'asker' && event.failed) {
+			if (event.side === 'asker' && event.failed && !favour.posted) {
 				return {
 					ok: true,
 					wake: null,
