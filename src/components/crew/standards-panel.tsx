@@ -1,6 +1,17 @@
-import { type FormEvent, Fragment, useState } from 'react'
+import {
+	type CSSProperties,
+	type FormEvent,
+	type ReactNode,
+	useState,
+} from 'react'
 import { useSuspenseQuery } from '@tanstack/react-query'
-import { CalendarClock } from 'lucide-react'
+import { Link } from '@tanstack/react-router'
+import {
+	ArrowUpRight,
+	CalendarClock,
+	ChevronRight,
+	EqualNot,
+} from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import {
 	Dialog,
@@ -12,6 +23,11 @@ import {
 import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
 import { Textarea } from '@/components/ui/textarea'
+import {
+	Tooltip,
+	TooltipContent,
+	TooltipTrigger,
+} from '@/components/ui/tooltip'
 import { toastError } from '@/components/ui/sonner'
 import { cn } from '@/lib/utils'
 import { dayLabel } from '@/lib/format'
@@ -29,9 +45,10 @@ import {
 	adoptionLabels,
 	adoptionOf,
 	canSweep,
-	isOpen,
 	projectStanding,
 	reviewOverdue,
+	settledGrid,
+	settledRow,
 	STANDARD_DETECT_MAX,
 	STANDARD_NAME_MAX,
 	STANDARD_NOTES_MAX,
@@ -55,17 +72,15 @@ const states: Array<AdoptionStateType> = [
 	'not-yet',
 ]
 
-const stateClasses: Record<AdoptionStateType, string> = {
-	meets: 'border-success-300 bg-success-100 text-success-900',
-	delegated: 'border-info-300 bg-info-100 text-info-900',
-	differs: 'border-warning-300 bg-warning-100 text-warning-900',
-	'not-yet': 'border-dashed text-muted-foreground',
-}
-
 const sweepers = activeCrew.filter(canSweep)
 
-// The Ready Room's details, and the settings page: every standard, and
-// every repository of every project against each one in force.
+const count = (marks: Array<boolean>) => marks.filter(Boolean).length
+
+const settledTotal = (grid: Array<Array<boolean>>) =>
+	grid.reduce((sum, row) => sum + count(row), 0)
+
+// The Ready Room's details, and the settings page: how far the fleet is,
+// every repository against each standard in force, and every standard.
 export function StandardsPanel() {
 	const { data } = useSuspenseQuery(standardsQuery())
 	const { data: projects } = useSuspenseQuery(projectsQuery())
@@ -73,38 +88,83 @@ export function StandardsPanel() {
 	const inForce = data.standards.filter((s) => s.status === 'in-force')
 	const retired = data.standards.filter((s) => s.status === 'retired')
 	const proposed = data.standards.filter((s) => s.status === 'proposed')
+	const repos = projects.flatMap((project) => project.repos)
+	const grid = settledGrid(inForce, data.adoption, repos)
+	const cells = inForce.length * repos.length
+	const settled = settledTotal(grid)
 	return (
-		<Section title="Fleet standards">
-			<div className="space-y-4" data-testid="standards-panel">
-				<p className="text-muted-foreground text-sm">
-					Practices every repository should adopt. Each repository meets a
-					standard, delegates it, differs from it with your sign-off, or has not
-					got to it yet. Every agent reads a line for each project, and the
-					standards of a project's room when it is woken there.
-				</p>
-				{inForce.length > 0 && (
-					<AdoptionGrid
+		<section className="@container space-y-6" data-testid="standards-panel">
+			<header className="flex items-start gap-4">
+				<div className="me-auto space-y-1">
+					<h2 className="text-lg font-semibold">Fleet standards</h2>
+					<p className="text-muted-foreground max-w-md text-sm">
+						Practices every repository should adopt. Settled means it meets the
+						standard, delegates it, or differs with your sign-off.
+					</p>
+				</div>
+				{cells > 0 && (
+					<div className="shrink-0 text-end" data-testid="standards-total">
+						<p className="text-2xl font-bold tabular-nums">
+							{settled} / {cells}
+						</p>
+						<p className="text-muted-foreground text-xs">
+							settled · {cells - settled} to go
+						</p>
+					</div>
+				)}
+			</header>
+			{inForce.length > 0 && repos.length > 0 && (
+				<ol
+					className="grid grid-cols-2 gap-x-4 gap-y-3 @xl:grid-cols-[repeat(var(--standards),minmax(0,1fr))]"
+					style={{ '--standards': inForce.length } as CSSProperties}
+					data-testid="standards-strips"
+				>
+					{inForce.map((standard, index) => (
+						<li
+							key={standard.id}
+							className="min-w-0 space-y-1.5"
+							data-testid="standards-strip"
+							data-id={standard.id}
+						>
+							<Strip marks={grid[index]} />
+							<p
+								className="text-muted-foreground truncate text-xs"
+								title={standard.name}
+							>
+								{index + 1} · {standard.name}
+								<span className="sr-only">
+									: {count(grid[index])} of {repos.length} settled
+								</span>
+							</p>
+						</li>
+					))}
+				</ol>
+			)}
+			{inForce.length ? (
+				<>
+					<AdoptionMatrix
 						standards={inForce}
 						adoption={data.adoption}
 						projects={projects}
-						titled
+						grid={grid}
 					/>
-				)}
-				{inForce.length ? (
 					<ul className="space-y-3">
-						{inForce.map((standard) => (
+						{inForce.map((standard, index) => (
 							<li key={standard.id}>
 								<StandardCard
 									standard={standard}
+									number={index + 1}
 									adoption={data.adoption}
-									projects={projects}
+									repos={repos}
 								/>
 							</li>
 						))}
 					</ul>
-				) : (
-					<Empty>No standards in force yet.</Empty>
-				)}
+				</>
+			) : (
+				<Empty>No standards in force yet.</Empty>
+			)}
+			<div className="space-y-3 border-t pt-4">
 				{proposed.length > 0 && (
 					<p
 						className="text-muted-foreground text-sm"
@@ -116,7 +176,7 @@ export function StandardsPanel() {
 					</p>
 				)}
 				{adding ? (
-					<div className="bg-card rounded border p-3">
+					<div className="bg-card rounded-lg border p-4">
 						<StandardForm onDone={() => setAdding(false)} />
 					</div>
 				) : (
@@ -139,7 +199,7 @@ export function StandardsPanel() {
 									<StandardCard
 										standard={standard}
 										adoption={data.adoption}
-										projects={projects}
+										repos={repos}
 									/>
 								</li>
 							))}
@@ -147,7 +207,7 @@ export function StandardsPanel() {
 					</details>
 				)}
 			</div>
-		</Section>
+		</section>
 	)
 }
 
@@ -164,7 +224,7 @@ export function ProjectStandardsPanel({ project }: { project: ProjectType }) {
 	)
 	return (
 		<Section title={`${project.name} and the fleet standards`}>
-			<div className="space-y-3" data-testid="project-standards">
+			<div className="@container space-y-3" data-testid="project-standards">
 				<p className="text-muted-foreground text-sm">
 					How each of {project.name}'s repositories stands on the standards you
 					keep in the Ready Room's details. A run woken in this room reads them
@@ -173,10 +233,11 @@ export function ProjectStandardsPanel({ project }: { project: ProjectType }) {
 				{!project.repos.length ? (
 					<Empty>Add a repository on the Projects page first.</Empty>
 				) : inForce.length ? (
-					<AdoptionGrid
+					<AdoptionMatrix
 						standards={inForce}
 						adoption={data.adoption}
 						projects={[project]}
+						grid={settledGrid(inForce, data.adoption, project.repos)}
 					/>
 				) : (
 					<Empty>No standards in force yet.</Empty>
@@ -229,103 +290,333 @@ function DiffersLine({
 	)
 }
 
+// A row of segments, one per mark: primary when settled, pale when not.
+// The numbers beside it say the same in words. A full strip stretches its
+// segments to the width; a tiny one keeps them square until there are
+// too many to fit, then thins them.
+function Strip({
+	marks,
+	size = 'full',
+}: {
+	marks: Array<boolean>
+	size?: 'full' | 'tiny'
+}) {
+	return (
+		<div
+			className={cn(
+				'flex',
+				size === 'full'
+					? 'h-2.5 gap-1'
+					: cn(
+							'h-1.5 max-w-16 overflow-hidden',
+							marks.length > 20 ? '' : marks.length > 10 ? 'gap-px' : 'gap-0.5'
+						)
+			)}
+			aria-hidden
+		>
+			{marks.map((settled, index) => (
+				<span
+					// oxlint-disable-next-line no-array-index-key -- a segment is a position, not an item
+					key={index}
+					className={cn(
+						size === 'full'
+							? 'min-w-px flex-1 rounded-[2px]'
+							: 'w-1.5 min-w-0 rounded-[1px]',
+						settled ? 'bg-primary-700' : 'bg-neutral-200'
+					)}
+				/>
+			))}
+		</div>
+	)
+}
+
+function Fraction({ of, children }: { of: number; children: ReactNode }) {
+	return (
+		<span className="text-muted-foreground text-xs tabular-nums">
+			{children}/{of}
+		</span>
+	)
+}
+
+function NumberBadge({
+	children,
+	className,
+}: {
+	children: ReactNode
+	className?: string
+}) {
+	return (
+		<span
+			className={cn(
+				'inline-flex size-6 shrink-0 items-center justify-center rounded-full bg-neutral-100 text-xs font-semibold text-neutral-700 tabular-nums',
+				className
+			)}
+		>
+			{children}
+		</span>
+	)
+}
+
 // Repositories down the side, standards across the top. It scrolls sideways
-// inside its own box when the standards outgrow the panel.
-function AdoptionGrid({
+// inside its card when the standards outgrow it, with the repository column
+// pinned.
+function AdoptionMatrix({
 	standards,
 	adoption,
 	projects,
-	titled = false,
+	grid,
 }: {
 	standards: Array<StandardType>
 	adoption: Array<AdoptionType>
 	projects: Array<ProjectType>
-	titled?: boolean
+	// settledGrid of `standards` against every repository of `projects`.
+	grid: Array<Array<boolean>>
 }) {
-	const listed = projects.filter((project) => project.repos.length)
 	const day = today()
-	if (!listed.length) {
+	const rows = projects.flatMap((project) => {
+		const standing = standingLine(
+			projectStanding(standards, adoption, project.repos, day)
+		)
+		return project.repos.map((repo, position) => ({
+			project,
+			repo,
+			standing: position === 0 ? standing : undefined,
+		}))
+	})
+	if (!rows.length) {
 		return <Empty>No project lists a repository yet.</Empty>
 	}
+	const bare = projects.filter((project) => !project.repos.length)
+	const pinned = 'bg-card sticky left-0 z-10 px-4 text-start'
 	return (
-		<div className="-mx-1 overflow-x-auto" data-testid="standards-grid">
-			<table className="border-separate border-spacing-1 text-sm">
-				<thead>
-					<tr>
-						<th className="bg-background sticky left-0 z-10 text-start font-normal">
-							<span className="sr-only">Repository</span>
-						</th>
-						{standards.map((standard) => (
-							<th
-								key={standard.id}
-								scope="col"
-								title={standard.rule}
-								className="max-w-28 min-w-20 truncate px-1 text-start text-xs font-semibold"
-								data-testid="standards-grid-column"
-							>
-								{standard.name}
+		<div className="space-y-2">
+			<div
+				className="bg-card overflow-x-auto rounded-lg border"
+				data-testid="standards-grid"
+			>
+				<table className="w-full border-collapse text-sm">
+					<thead>
+						<tr className="text-muted-foreground border-b text-xs">
+							<th scope="col" className={cn(pinned, 'py-2 font-medium')}>
+								Repository
 							</th>
-						))}
-					</tr>
-				</thead>
-				<tbody>
-					{listed.map((project) => {
-						const standing = standingLine(
-							projectStanding(standards, adoption, project.repos, day)
-						)
-						return (
-							<Fragment key={project.key}>
-								{titled && (
-									<tr>
-										<th
-											colSpan={standards.length + 1}
-											scope="colgroup"
-											aria-label={`${project.name}: ${standing}`}
-											className="pt-2 text-start text-xs font-normal"
-											data-testid="standards-grid-project"
-											data-key={project.key}
+							{standards.map((standard, index) => (
+								<th
+									key={standard.id}
+									scope="col"
+									className="w-12 px-2 py-2"
+									aria-label={`${index + 1}. ${standard.name}`}
+									data-testid="standards-grid-column"
+									data-id={standard.id}
+								>
+									<Tooltip>
+										<TooltipTrigger
+											aria-label={`${index + 1}. ${standard.name}: ${standard.rule}`}
+											className="focus-visible:ring-ring rounded-full outline-none focus-visible:ring-2"
 										>
-											<span className="sticky left-1">
-												<span className="font-semibold">{project.name}</span>
-												<span className="text-muted-foreground">
-													{' · '}
-													{standing}
-												</span>
-											</span>
-										</th>
-									</tr>
-								)}
-								{project.repos.map((repo) => (
-									<tr
-										key={repo}
-										data-testid="standards-grid-row"
-										data-repo={repo}
+											<NumberBadge>{index + 1}</NumberBadge>
+										</TooltipTrigger>
+										<TooltipContent className="max-w-xs">
+											<p className="font-semibold">{standard.name}</p>
+											<p className="text-muted-foreground text-xs">
+												{standard.rule}
+											</p>
+										</TooltipContent>
+									</Tooltip>
+								</th>
+							))}
+							<th scope="col" className="px-4 py-2 text-end font-medium">
+								Settled
+							</th>
+						</tr>
+					</thead>
+					<tbody>
+						{rows.map(({ project, repo, standing }, column) => {
+							const marks = grid.map((row) => row[column])
+							return (
+								<tr
+									key={repo}
+									className="border-b"
+									data-testid="standards-grid-row"
+									data-repo={repo}
+								>
+									<th scope="row" className={cn(pinned, 'py-1.5 font-normal')}>
+										<RepoLabel
+											project={project}
+											repo={repo}
+											standing={standing}
+										/>
+									</th>
+									{standards.map((standard) => (
+										<td key={standard.id} className="px-2 py-1.5 text-center">
+											<AdoptionCell
+												standard={standard}
+												repo={repo}
+												row={adoptionOf(adoption, standard.id, repo)}
+												today={day}
+											/>
+										</td>
+									))}
+									<td
+										className="px-4 py-1.5"
+										data-testid="standards-grid-settled"
 									>
-										<th
-											scope="row"
-											title={repo}
-											className="bg-background sticky left-0 z-10 max-w-32 truncate pe-1 text-start text-xs font-normal"
-										>
-											{repo}
-										</th>
-										{standards.map((standard) => (
-											<td key={standard.id}>
-												<AdoptionCell
-													standard={standard}
-													repo={repo}
-													row={adoptionOf(adoption, standard.id, repo)}
-													today={day}
-												/>
-											</td>
-										))}
-									</tr>
-								))}
-							</Fragment>
-						)
-					})}
-				</tbody>
-			</table>
+										<div className="flex items-center justify-end gap-2">
+											<Strip marks={marks} size="tiny" />
+											<Fraction of={standards.length}>{count(marks)}</Fraction>
+										</div>
+									</td>
+								</tr>
+							)
+						})}
+						{bare.map((project) => (
+							<tr
+								key={project.key}
+								className="text-muted-foreground border-b"
+								data-testid="standards-grid-bare"
+								data-key={project.key}
+							>
+								<th scope="row" className={cn(pinned, 'py-1.5 font-normal')}>
+									<span className="font-semibold">{project.name}</span>
+								</th>
+								<td
+									colSpan={standards.length + 1}
+									className="px-2 py-1.5 text-xs"
+								>
+									No repository yet ·{' '}
+									<Link
+										to="/settings/projects/$key"
+										params={{ key: project.key }}
+										className="text-primary-foresoft underline-offset-2 hover:underline"
+									>
+										add one
+									</Link>
+								</td>
+							</tr>
+						))}
+					</tbody>
+					<tfoot>
+						<tr>
+							<th
+								scope="row"
+								className={cn(
+									pinned,
+									'text-muted-foreground py-2.5 text-xs font-medium'
+								)}
+							>
+								Adopted by
+							</th>
+							{grid.map((marks, index) => (
+								<td
+									key={standards[index].id}
+									className="px-2 py-2.5"
+									data-testid="standards-grid-adopted"
+								>
+									<div className="flex flex-col items-center gap-1">
+										<Strip marks={marks} size="tiny" />
+										<Fraction of={rows.length}>{count(marks)}</Fraction>
+									</div>
+								</td>
+							))}
+							<td className="px-4 py-2.5 text-end font-semibold">
+								<Fraction of={rows.length * standards.length}>
+									{settledTotal(grid)}
+								</Fraction>
+							</td>
+						</tr>
+					</tfoot>
+				</table>
+			</div>
+			<Legend />
 		</div>
+	)
+}
+
+// A project's first repository carries its name and standing. The rest
+// carry the name invisibly where the card is wide, so they line up under
+// the first.
+function RepoLabel({
+	project,
+	repo,
+	standing,
+}: {
+	project: ProjectType
+	repo: string
+	standing?: string
+}) {
+	return (
+		<div className="flex flex-col @md:flex-row @md:items-baseline @md:gap-2">
+			{standing !== undefined ? (
+				<span
+					className="max-w-40 truncate font-semibold @md:shrink-0"
+					title={`${project.name}: ${standing}`}
+					data-testid="standards-grid-project"
+					data-key={project.key}
+				>
+					{project.name}
+					<span className="sr-only">: {standing}</span>
+				</span>
+			) : (
+				<span
+					className="invisible hidden max-w-40 truncate font-semibold @md:block @md:shrink-0"
+					aria-hidden
+				>
+					{project.name}
+				</span>
+			)}
+			<span className="max-w-48 truncate font-mono text-xs" title={repo}>
+				{repo}
+			</span>
+		</div>
+	)
+}
+
+// Solid when settled, with a mark inside for delegated and differs so the
+// three read apart without colour; a dashed ring when not yet.
+function AdoptionMark({
+	state,
+	overdue = false,
+}: {
+	state: AdoptionStateType
+	overdue?: boolean
+}) {
+	const Icon = overdue
+		? CalendarClock
+		: state === 'delegated'
+			? ArrowUpRight
+			: state === 'differs'
+				? EqualNot
+				: null
+	return (
+		<span
+			className={cn(
+				'inline-flex size-4 items-center justify-center rounded-full',
+				state === 'not-yet'
+					? 'border-2 border-dashed border-neutral-300'
+					: 'bg-primary-700 text-paper',
+				overdue && 'ring-danger-600 ring-offset-card ring-2 ring-offset-1'
+			)}
+			aria-hidden
+		>
+			{Icon && <Icon className="size-2.5" strokeWidth={3.5} />}
+		</span>
+	)
+}
+
+function Legend() {
+	return (
+		<p
+			className="text-muted-foreground flex flex-wrap items-center gap-x-4 gap-y-1 text-xs"
+			data-testid="standards-legend"
+		>
+			{states.map((state) => (
+				<span key={state} className="inline-flex items-center gap-1.5">
+					<AdoptionMark state={state} />
+					{adoptionLabels[state]}
+				</span>
+			))}
+			<span>Select a cell to change it.</span>
+		</p>
 	)
 }
 
@@ -343,26 +634,22 @@ function AdoptionCell({
 	const [open, setOpen] = useState(false)
 	const state = row?.state ?? 'not-yet'
 	const overdue = reviewOverdue(row, day)
+	const label = `${adoptionLabels[state]}${overdue ? ', review overdue' : ''}`
 	return (
 		<>
 			<button
 				type="button"
 				onClick={() => setOpen(true)}
-				title={row?.note || undefined}
-				aria-label={`${standard.name} on ${repo}: ${adoptionLabels[state]}${overdue ? ', review overdue' : ''}. Change it`}
-				className={cn(
-					'flex w-full items-center gap-1 rounded border px-2 py-1 text-xs whitespace-nowrap hover:brightness-95',
-					stateClasses[state],
-					overdue && 'border-danger-500 border-2'
-				)}
+				title={row?.note ? `${label}: ${row.note}` : label}
+				aria-label={`${standard.name} on ${repo}: ${label}. Change it`}
+				className="hover:bg-muted focus-visible:ring-ring inline-flex rounded-full p-1 outline-none focus-visible:ring-2"
 				data-testid="adoption-cell"
 				data-standard={standard.id}
 				data-repo={repo}
 				data-state={state}
 				data-overdue={overdue || undefined}
 			>
-				{adoptionLabels[state]}
-				{overdue && <CalendarClock className="text-danger-700 size-3" />}
+				<AdoptionMark state={state} overdue={overdue} />
 			</button>
 			{open && (
 				<AdoptionDialog
@@ -502,133 +789,195 @@ function AdoptionDialog({
 	)
 }
 
+const parts = [
+	{ key: 'detect', label: 'Detection' },
+	{ key: 'templates', label: 'Templates' },
+	{ key: 'notes', label: 'Notes' },
+] as const
+type PartKey = (typeof parts)[number]['key']
+
+// A standard in force has its number from the matrix; a retired one has
+// none, and sits quieter.
 function StandardCard({
 	standard,
+	number,
 	adoption,
-	projects,
+	repos,
 }: {
 	standard: StandardType
+	number?: number
 	adoption: Array<AdoptionType>
-	projects: Array<ProjectType>
+	repos: Array<string>
 }) {
 	const [editing, setEditing] = useState(false)
+	const [shown, setShown] = useState<Array<PartKey>>([])
 	const edit = useEditStandard(standard.id)
 	const sweep = useSweep(standard.id)
-	const repos = projects.flatMap((project) => project.repos)
-	const open = repos.filter((repo) =>
-		isOpen(adoptionOf(adoption, standard.id, repo))
-	)
+	const marks = settledRow(standard, adoption, repos)
 	const toSweep = repos.filter((repo) =>
 		untouched(adoptionOf(adoption, standard.id, repo))
 	)
 	const retired = standard.status === 'retired'
-	const setStatus = (status: 'in-force' | 'retired') =>
-		edit.mutate(
-			{
-				name: standard.name,
-				rule: standard.rule,
-				minimal: standard.minimal,
-				fuller: standard.fuller,
-				detect: standard.detect,
-				status,
-			},
-			{ onError: (error) => toastError(error.message) }
+	const toggle = (part: PartKey) =>
+		setShown((prev) =>
+			prev.includes(part) ? prev.filter((key) => key !== part) : [...prev, part]
 		)
 	if (editing) {
 		return (
-			<div className="bg-card rounded border p-3">
+			<div className="bg-card rounded-lg border p-4">
 				<StandardForm standard={standard} onDone={() => setEditing(false)} />
 			</div>
 		)
 	}
 	return (
-		<div
+		<article
 			className={cn(
-				'bg-card space-y-2 rounded border p-3 text-sm',
-				retired && 'bg-muted/50'
+				'flex gap-3 rounded-lg border p-4 text-sm',
+				retired ? 'bg-muted/50' : 'bg-card'
 			)}
 			data-testid="standard-card"
 			data-id={standard.id}
 			data-status={standard.status}
 		>
-			<div className="flex items-baseline gap-2">
-				<span className="font-semibold">{standard.name}</span>
-				{retired && (
-					<span className="text-muted-foreground rounded-full border px-2 text-xs">
-						Retired
-					</span>
-				)}
-				<Button
-					variant="ghost"
-					size="sm"
-					className="-my-1 ms-auto"
-					onClick={() => setEditing(true)}
-					data-testid="standard-edit"
-				>
-					Edit
-				</Button>
-			</div>
-			<p className="whitespace-pre-wrap">{standard.rule}</p>
-			<p
-				className="text-muted-foreground text-xs"
-				data-testid="standard-summary"
-			>
-				{repos.length
-					? `${repos.length - open.length} of ${repos.length} repositories settled`
-					: 'No repositories yet'}
-				{standard.sweep &&
-					` · ${displayName(standard.sweep.agent)} asked to sweep it ${dayLabel(standard.sweep.at).toLowerCase()}`}
-				{standard.proposedBy &&
-					` · proposed by ${displayName(standard.proposedBy)}`}
-			</p>
-			<details>
-				<summary className="text-muted-foreground cursor-pointer text-xs">
-					Detection, templates and notes
-				</summary>
-				<div className="mt-2 space-y-3">
-					<Field title="How to detect the old pattern" text={standard.detect} />
-					<Field title="Minimal template" text={standard.minimal} />
-					<Field title="Fuller template" text={standard.fuller} />
-					<Field title="Notes from adopting it" text={standard.notes} />
+			{number !== undefined && <NumberBadge>{number}</NumberBadge>}
+			<div className="flex min-w-0 flex-1 flex-col gap-3 @lg:flex-row @lg:items-start">
+				<div className="min-w-0 flex-1 space-y-1">
+					<h3 className="flex items-baseline gap-2 font-semibold">
+						{standard.name}
+						{retired && (
+							<span className="text-muted-foreground rounded-full border px-2 text-xs font-normal">
+								Retired
+							</span>
+						)}
+					</h3>
+					<p className="whitespace-pre-wrap">{standard.rule}</p>
+					<div
+						className="text-muted-foreground flex flex-wrap items-center gap-x-3 gap-y-1 pt-1 text-xs"
+						data-testid="standard-summary"
+					>
+						{repos.length ? (
+							<>
+								<Strip marks={marks} size="tiny" />
+								<span>
+									<Fraction of={repos.length}>{count(marks)}</Fraction> adopted
+								</span>
+							</>
+						) : (
+							<span>No repositories yet</span>
+						)}
+						{standard.sweep && (
+							<span>
+								Sweep asked of {displayName(standard.sweep.agent)}{' '}
+								{dayLabel(standard.sweep.at).toLowerCase()}
+							</span>
+						)}
+						{standard.proposedBy && (
+							<span>Proposed by {displayName(standard.proposedBy)}</span>
+						)}
+						<span className="inline-flex items-center gap-1">
+							{parts.map((part, index) => (
+								<span key={part.key} className="inline-flex items-center gap-1">
+									{index > 0 && <span aria-hidden>·</span>}
+									<button
+										type="button"
+										aria-expanded={shown.includes(part.key)}
+										onClick={() => toggle(part.key)}
+										className="text-primary-foresoft underline-offset-2 hover:underline aria-expanded:underline"
+										data-testid="standard-part-toggle"
+										data-key={part.key}
+									>
+										{part.label}
+									</button>
+								</span>
+							))}
+							<ChevronRight
+								aria-hidden
+								className={cn(
+									'text-primary-foresoft size-3 transition-transform',
+									shown.length && 'rotate-90'
+								)}
+							/>
+						</span>
+					</div>
+					{shown.length > 0 && (
+						<div className="space-y-3 pt-2">
+							{shown.includes('detect') && (
+								<Field
+									title="How to detect the old pattern"
+									text={standard.detect}
+								/>
+							)}
+							{shown.includes('templates') && (
+								<>
+									<Field title="Minimal template" text={standard.minimal} />
+									<Field title="Fuller template" text={standard.fuller} />
+								</>
+							)}
+							{shown.includes('notes') && (
+								<Field title="Notes from adopting it" text={standard.notes} />
+							)}
+						</div>
+					)}
 				</div>
-			</details>
-			<div className="flex flex-wrap gap-2">
-				{!retired &&
-					sweepers.map((agent) => (
+				<div className="flex shrink-0 flex-col items-start gap-1 @lg:items-end">
+					{retired ? (
 						<Button
-							key={agent}
 							size="sm"
 							variant="soft"
-							disabled={sweep.isPending || !toSweep.length}
-							title={
-								toSweep.length
-									? undefined
-									: 'Every repository is settled or started on already'
-							}
+							disabled={edit.isPending}
 							onClick={() =>
-								sweep.mutate(agent, {
-									onError: (error) => toastError(error.message),
-								})
+								edit.mutate(
+									{ ...editable(standard), status: 'in-force' },
+									{ onError: (error) => toastError(error.message) }
+								)
 							}
-							data-testid="standard-sweep"
-							data-key={agent}
+							data-testid="standard-restore"
 						>
-							Ask {displayName(agent)} to sweep it
+							Put back in force
 						</Button>
-					))}
-				<Button
-					size="sm"
-					variant="ghost"
-					disabled={edit.isPending}
-					onClick={() => setStatus(retired ? 'in-force' : 'retired')}
-					data-testid="standard-retire"
-				>
-					{retired ? 'Put back in force' : 'Retire'}
-				</Button>
+					) : (
+						sweepers.map((agent) => (
+							<Button
+								key={agent}
+								disabled={sweep.isPending || !toSweep.length}
+								title={
+									toSweep.length
+										? undefined
+										: 'Every repository is settled or started on already'
+								}
+								onClick={() =>
+									sweep.mutate(agent, {
+										onError: (error) => toastError(error.message),
+									})
+								}
+								data-testid="standard-sweep"
+								data-key={agent}
+							>
+								Ask {displayName(agent)} to sweep
+							</Button>
+						))
+					)}
+					<button
+						type="button"
+						onClick={() => setEditing(true)}
+						className="text-primary-foresoft px-1 text-sm underline-offset-2 hover:underline"
+						data-testid="standard-edit"
+					>
+						Edit
+					</button>
+				</div>
 			</div>
-		</div>
+		</article>
 	)
 }
+
+const editable = (standard: StandardType) => ({
+	name: standard.name,
+	rule: standard.rule,
+	minimal: standard.minimal,
+	fuller: standard.fuller,
+	detect: standard.detect,
+})
 
 function Field({ title, text }: { title: string; text: string }) {
 	return (
@@ -757,6 +1106,26 @@ function StandardForm({
 				/>
 			)}
 			<div className="flex justify-end gap-2">
+				{standard?.status === 'in-force' && (
+					<Button
+						type="button"
+						variant="ghost"
+						className="me-auto"
+						disabled={pending}
+						onClick={() =>
+							edit.mutate(
+								{ ...editable(standard), status: 'retired' },
+								{
+									onSuccess: onDone,
+									onError: (error) => toastError(error.message),
+								}
+							)
+						}
+						data-testid="standard-retire"
+					>
+						Retire
+					</Button>
+				)}
 				<Button type="button" variant="ghost" onClick={onDone}>
 					Cancel
 				</Button>

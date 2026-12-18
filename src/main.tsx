@@ -27,6 +27,17 @@ const reloadWhenSignedOut = (error: Error) => {
 	sessionStorage.setItem(RELOADED_AT, String(Date.now()))
 	window.location.reload()
 }
+// A tab left open across a deploy asks for chunks the new build no longer
+// serves, so a route it has not visited yet cannot load until a reload.
+const CHUNK_RELOADED_AT = 'stale-chunk-reload-at'
+window.addEventListener('vite:preloadError', (event) => {
+	const last = Number(sessionStorage.getItem(CHUNK_RELOADED_AT) ?? 0)
+	if (Date.now() - last < 60_000) return
+	sessionStorage.setItem(CHUNK_RELOADED_AT, String(Date.now()))
+	event.preventDefault()
+	window.location.reload()
+})
+
 const queryClient = new QueryClient({
 	queryCache: new QueryCache({ onError: reloadWhenSignedOut }),
 	mutationCache: new MutationCache({ onError: reloadWhenSignedOut }),

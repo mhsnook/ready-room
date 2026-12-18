@@ -1,3 +1,4 @@
+import { cn } from '@/lib/utils'
 import { Suspense, type ReactNode } from 'react'
 import { Link } from '@tanstack/react-router'
 import { useQuery, useSuspenseQuery } from '@tanstack/react-query'
@@ -64,6 +65,8 @@ export type DetailsSection = {
 	key: string
 	title: string
 	content: ReactNode
+	// On Settings, across both columns at a wider reading width.
+	wide?: boolean
 }
 
 const roomTitle = (room: DetailsRoom, project: ProjectType | null) =>
@@ -219,6 +222,7 @@ export function useDetailsSections(
 					{
 						key: 'standards',
 						title: 'Fleet standards',
+						wide: true,
 						content: (
 							<Suspense fallback={loading}>
 								<StandardsPanel />
@@ -360,7 +364,12 @@ export function DetailsPage({ sections }: { sections: Array<DetailsSection> }) {
 				{sections.map((section) => (
 					<div
 						key={section.key}
-						className="mb-8 max-w-2xl min-w-0 break-inside-avoid @4xl:pe-10"
+						className={cn(
+							'mb-8 min-w-0 break-inside-avoid',
+							section.wide
+								? 'max-w-[50rem] [column-span:all]'
+								: 'max-w-2xl @4xl:pe-10'
+						)}
 						data-testid="details-section"
 						data-key={section.key}
 					>
