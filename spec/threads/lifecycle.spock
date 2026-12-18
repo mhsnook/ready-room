@@ -15,6 +15,9 @@ type Member;
 // reopens one. Each of those can wake a member, so an admin who never stops
 // keeps runs going for ever.
 const ACTS: Int;
+// How many times members wake each other with an @mention in a shared
+// room's thread. The hourly wake limit (takeAgentWake) bounds it in the room.
+const MENTIONS: Int;
 
 type Stage =
     | NotStarted
@@ -52,6 +55,7 @@ struct State {
     // The member whose wrap-up card waits on the admin.
     wrap: Option<Member>,
     acts: Int,
+    mentions: Int,
 }
 
 impl State {
@@ -65,6 +69,7 @@ impl State {
             cards: {},
             wrap: None,
             acts: 0,
+            mentions: 0,
         }
     }
 
@@ -166,6 +171,20 @@ impl State {
         }
     }
 
+    // In a shared room's thread, an @mention wakes the members it names.
+    action agent_mentions(self, m: Member) -> State {
+        require self.runs[m] == Running;
+        require self.is_open();
+        require self.mentions < MENTIONS;
+        let woken = one_of({o for o: Member if o != m}.subsets());
+        Self {
+            ..self,
+            last: AgentWord,
+            runs: self.wake(woken),
+            mentions: self.mentions + 1,
+        }
+    }
+
     action agent_brings_card(self, m: Member) -> State {
         require self.runs[m] == Running;
         require self.is_open();
@@ -196,14 +215,15 @@ impl State {
 
     // The answer goes to the conversation that brought the card, which it
     // wakes while the thread is open. Once it has closed, the answer goes to
-    // the agent's own room instead.
-    action admin_answers_card(self, m: Member) -> State {
+    // the agent's own room instead. A dismissal wakes nobody: the
+    // conversation hears it on its next run.
+    action admin_answers_card(self, m: Member, dismissed: Bool) -> State {
         require m in self.cards;
         require self.acts < ACTS;
         Self {
             ..self,
             cards: self.cards - {m},
-            runs: if self.is_open() { self.wake({m}) } else { self.runs },
+            runs: if self.is_open() && !dismissed { self.wake({m}) } else { self.runs },
             acts: self.acts + 1,
         }
     }
@@ -252,10 +272,11 @@ impl State {
             self.run_starts(m),
             self.wake_fails(m),
             self.agent_posts(m),
+            self.agent_mentions(m),
             self.agent_brings_card(m),
             self.agent_proposes_wrap(m),
             self.run_ends(m),
-            self.admin_answers_card(m),
+            self.admin_answers_card(m, has),
             self.admin_keeps_working(),
             self.admin_closes(),
             self.admin_reopens(),
@@ -324,6 +345,7 @@ impl State {
 model proposed {
     type Member = {a, b};
     const ACTS = 3;
+    const MENTIONS = 2;
     init = State::init;
     next = State::next;
     invariants = [
