@@ -10,7 +10,6 @@ import {
 	meetingDue,
 	threadHref,
 	type AdminChangeType,
-	type CharacterType,
 	type CharterEntryType,
 	type CommonKnowledgeType,
 	type CrewKey,
@@ -158,11 +157,8 @@ type Sitrep = Pick<DocumentSummaryType, 'id' | 'revision' | 'byName' | 'at'> & {
 	text: string
 }
 
-const characterText = (character: CharacterType | null) =>
-	`## Who you are\n\n${character?.text ?? 'You have not started yet.'}`
-
 // What the admin changed directly since the agent's last run, so it knows
-// why its workspace or its character looks different.
+// why its workspace looks different.
 const adminChangesText = (changes: Array<AdminChangeType>) =>
 	changes.length
 		? [
@@ -174,7 +170,6 @@ const adminChangesText = (changes: Array<AdminChangeType>) =>
 export function briefingText(input: BriefingInput) {
 	const room = 'your own room'
 	const sections = [
-		characterText(input.workspace.character),
 		`It is now ${stamp(input.now)}.`,
 		...adminChangesText(input.adminChanges),
 		commonKnowledgeText(input.commonKnowledge),
@@ -214,11 +209,9 @@ export function briefingText(input: BriefingInput) {
 // wrote, so nothing it sees may come from, or lead back into, the rooms.
 export function triageBriefingText(input: {
 	now: string
-	character: CharacterType | null
 	commonKnowledge: Array<CommonKnowledgeType>
 }) {
 	return [
-		characterText(input.character),
 		`It is now ${stamp(input.now)}.`,
 		commonKnowledgeText(input.commonKnowledge),
 	].join('\n\n')

@@ -498,7 +498,7 @@ export function useEditCommonKnowledge() {
 	})
 }
 
-// A change the admin makes to one agent's workspace or character, which
+// A change the admin makes to one agent's workspace, which
 // reloads that workspace once the room has it.
 function useWorkspaceChange<TInput>(
 	agent: CrewKey,
@@ -533,19 +533,6 @@ export const useAddMemory = (agent: CrewKey) =>
 			method: 'POST',
 			json: { text },
 		})
-	)
-
-export const useSetCharacter = (agent: CrewKey) =>
-	useWorkspaceChange(agent, (text: string) =>
-		adminFetch(`crew/agents/${agent}/character`, {
-			method: 'PUT',
-			json: { text },
-		})
-	)
-
-export const useRestoreCharacter = (agent: CrewKey) =>
-	useWorkspaceChange(agent, () =>
-		adminFetch(`crew/agents/${agent}/character`, { method: 'DELETE' })
 	)
 
 export const useAddTodo = (agent: CrewKey) =>

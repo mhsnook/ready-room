@@ -32,7 +32,6 @@ import {
 } from '@/lib/crew'
 import { CREW, roomDocuments, type DetailsRoom } from '@/lib/documents'
 import { dayLabel } from '@/lib/format'
-import { CharacterEditor } from './character-editor'
 import {
 	BriefNow,
 	CharterPanel,
@@ -471,9 +470,6 @@ function MemberLog({ agent }: { agent: CrewKey }) {
 					</span>
 					{workspace.statusLine.text}
 				</p>
-			)}
-			{workspace.character && (
-				<CharacterEditor agent={agent} character={workspace.character} />
 			)}
 			<Section title={`${name}'s to-dos`}>
 				{!workspace.todos.length && <Empty>Nothing on {name}'s list.</Empty>}

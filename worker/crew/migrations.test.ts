@@ -40,6 +40,10 @@ describe("CrewRoom's migrations", () => {
 
 	it('folds both kinds of thread into one table 22nd', () => {
 		expect(migrations().indexOf('foldThreads')).toBe(21)
-		expect(migrations()).toHaveLength(22)
+	})
+
+	it("drops the admin's edited characters 25th", () => {
+		expect(migrations().indexOf('dropEditedCharacters')).toBe(22)
+		expect(migrations()).toHaveLength(23)
 	})
 })

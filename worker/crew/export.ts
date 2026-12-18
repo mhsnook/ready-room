@@ -21,7 +21,6 @@ const byAgent = (rows: Array<Row>, agent: string) =>
 // Everything the admin wrote or the crew kept, without messages, runs or
 // pictures: a copy to read through before the room starts again.
 export function keepsakes(sql: Sql, at: string) {
-	const character = sql<Row>`select * from character`
 	const memory = sql<Row>`select * from memory order by id`
 	const todo = sql<Row>`select * from todo order by id`
 	const openItem = sql<Row>`select * from open_item order by id`
@@ -30,7 +29,6 @@ export function keepsakes(sql: Sql, at: string) {
 		agents: crewKeys.map((agent) => ({
 			agent,
 			name: displayName(agent),
-			character: character.find((row) => row.agent === agent)?.text ?? null,
 			memory: byAgent(memory, agent),
 			todo: byAgent(todo, agent).map((row) =>
 				Object.assign(row, { done: row.done === 1 })

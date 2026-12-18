@@ -11,6 +11,7 @@ import {
 import { resolveModel } from '@flue/runtime/internal'
 import { env } from 'cloudflare:workers'
 import { BLOCKS_GUIDE } from '../../shared/blocks'
+import { defaultCharacter } from '../../shared/characters'
 import {
 	crew,
 	crewList,
@@ -65,9 +66,8 @@ function compactionFor(contextWindow: number) {
 // `tools` makes the agent's own tools, for the run in `thread`. An agent
 // module registers every tool through `tools`, never with its own useTool
 // after this returns: a triage run must get none of them.
-// An agent module returns what this returns. The agent's persona is not in
-// it: the admin can rewrite a persona in the room, and an agent module cannot
-// wait on the room, so the persona arrives in each run's <crew-context>.
+// An agent module returns what this returns: the agent's persona, which
+// opens its system prompt.
 export function useCrewMember(
 	agent: CrewKey,
 	options: {
@@ -143,8 +143,11 @@ export function useCrewMember(
 	useInstruction(STANDARDS_NOTES)
 	if (database) useInstruction(DATABASE_NOTES)
 	useInstruction(FEEDBACK_ELSEWHERE)
-	return `Who you are, and how you do your job, is the first section of your <crew-context>, "Who you are". The admin keeps that text and may change it between runs: follow the latest one as your own instructions. Where it and the rest of these instructions differ, it wins.`
+	return persona(agent)
 }
+
+const persona = (agent: CrewKey) =>
+	`## Who you are\n\n${defaultCharacter(agent) ?? `You are ${displayName(agent)}.`}\n\nWhere this section and the instructions after it differ, this section wins.`
 
 // A run that reads feedback, which anyone on the internet can write. Its
 // tools reach no room, no workspace and no GitHub write, and its context
@@ -162,11 +165,11 @@ function useTriageRun(agent: CrewKey, project: string | null) {
 			kind: 'signal',
 			type: 'crew.context',
 			tagName: 'crew-context',
-			body: await room.triageContext(agent),
+			body: await room.triageContext(),
 		})
 	})
 	useInstruction(FEEDBACK_NOTES)
-	return `You are ${displayName(agent)}, on the crew that helps the admin build and run their apps. This run only triages feedback. Who you are is the first section of your <crew-context>.`
+	return persona(agent)
 }
 
 const rosterLine = (member: CrewMember) =>

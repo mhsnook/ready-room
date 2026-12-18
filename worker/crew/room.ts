@@ -57,7 +57,6 @@ import {
 	type CardType,
 	type UsernameWordType,
 	type AdminChangeType,
-	type CharacterType,
 	type CharterEntryType,
 	type CharterKeyType,
 	type CommandType,
@@ -166,7 +165,6 @@ import type {
 	HandbookType,
 } from '../../shared/handbook'
 import { openingLines } from '../../shared/blocks'
-import { defaultCharacter } from '../../shared/characters'
 import {
 	draftText,
 	filingReport,
@@ -845,13 +843,6 @@ export class CrewRoom extends Agent<Env, RoomStateType> {
 				at text not null,
 				kept_at text
 			);
-			-- The admin's own text for an officer's persona; without a row, the
-			-- persona is the one in code (shared/characters.ts).
-			create table if not exists character (
-				agent text primary key,
-				text text not null,
-				at text not null
-			);
 			-- What the admin changed for an agent, until its next run reads it.
 			create table if not exists admin_change (
 				id integer primary key autoincrement,
@@ -1266,6 +1257,7 @@ export class CrewRoom extends Agent<Env, RoomStateType> {
 				this.ctx.storage.transactionSync(() =>
 					keyTurnsByAgent(this.sql.bind(this))
 				),
+			() => this.dropEditedCharacters(),
 		]
 		if (version < migrations.length) {
 			for (const migrate of migrations.slice(version)) migrate()
@@ -1274,6 +1266,12 @@ export class CrewRoom extends Agent<Env, RoomStateType> {
 				.sql`insert into schema_version (version) values (${migrations.length})`
 		}
 		seedRituals(this.sql.bind(this), now())
+	}
+
+	// The admin could once rewrite an agent's character in the room; the one
+	// in code is the only one now.
+	private dropEditedCharacters() {
+		this.sql`drop table if exists character`
 	}
 
 	// The room served one app, named in wrangler.jsonc, before it kept
@@ -3906,7 +3904,6 @@ export class CrewRoom extends Agent<Env, RoomStateType> {
 			limit 50`.map(toMessage)
 		return {
 			agent,
-			character: this.character(agent),
 			todos,
 			memory,
 			openItems,
@@ -3916,36 +3913,6 @@ export class CrewRoom extends Agent<Env, RoomStateType> {
 	}
 
 	// ---- What the admin changes directly ------------------------------------
-
-	character(agent: CrewKey): CharacterType | null {
-		const original = defaultCharacter(agent)
-		if (original === null) return null
-		const row = this.sql<{ text: string; at: string }>`
-			select text, at from character where agent = ${agent}`[0]
-		return {
-			text: row?.text ?? original,
-			original,
-			editedAt: row?.at ?? null,
-		}
-	}
-
-	setCharacter(agent: CrewKey, text: string) {
-		if (defaultCharacter(agent) === null) return false
-		this.sql`
-			insert into character (agent, text, at) values (${agent}, ${text}, ${now()})
-			on conflict (agent) do update set text = excluded.text, at = excluded.at`
-		this.adminChanged(agent, 'rewrote your character ("Who you are")')
-		return true
-	}
-
-	restoreCharacter(agent: CrewKey) {
-		const deleted = this.sql`
-			delete from character where agent = ${agent} returning agent`
-		if (deleted.length) {
-			this.adminChanged(agent, 'restored your original character')
-		}
-		return true
-	}
 
 	addMemoryForAgent(agent: CrewKey, text: string) {
 		const id = this.saveMemory(agent, text)
@@ -6787,10 +6754,9 @@ export class CrewRoom extends Agent<Env, RoomStateType> {
 		return { drafts, edits }
 	}
 
-	triageContext(agent: CrewKey) {
+	triageContext() {
 		return triageBriefingText({
 			now: now(),
-			character: this.character(agent),
 			commonKnowledge: this.commonKnowledge(),
 		})
 	}
