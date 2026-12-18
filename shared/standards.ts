@@ -229,3 +229,14 @@ export function standingLine(standing: { notYet: number; overdue: number }) {
 // agent that can draft on GitHub.
 export const canSweep = (agent: CrewKey) =>
 	githubAccess[agent] === 'write' && activeCrew.includes(agent)
+
+// For each standard, whether each repository is settled on it: meets it,
+// delegates it, or differs with the admin's sign-off.
+export const settledGrid = (
+	standards: ReadonlyArray<StandardType>,
+	adoption: ReadonlyArray<AdoptionType>,
+	repos: ReadonlyArray<string>
+) =>
+	standards.map((standard) =>
+		repos.map((repo) => !isOpen(adoptionOf(adoption, standard.id, repo)))
+	)

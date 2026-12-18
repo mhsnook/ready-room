@@ -4,6 +4,7 @@ import {
 	AdoptionInputSchema,
 	canSweep,
 	projectStanding,
+	settledGrid,
 	standingLine,
 	type AdoptionType,
 	type StandardType,
@@ -469,6 +470,20 @@ describe("a project's standing", () => {
 		expect(standingLine({ notYet: 0, overdue: 0 })).toBe(
 			'every standard settled'
 		)
+	})
+
+	it('counts a repository settled when it meets, delegates or differs', () => {
+		const repos = ['acme/kettle', 'acme/kettle-cli', 'acme/teapot']
+		const adoption = [
+			row({ repo: 'acme/kettle', state: 'meets' }),
+			row({ repo: 'acme/kettle-cli', state: 'not-yet', note: 'Drafted' }),
+			row({ standard: 2, repo: 'ACME/kettle', state: 'delegated' }),
+			row({ standard: 2, repo: 'acme/teapot', state: 'differs' }),
+		]
+		expect(settledGrid(standards.slice(0, 2), adoption, repos)).toEqual([
+			[true, false, false],
+			[true, false, true],
+		])
 	})
 
 	it('sweeps the repositories nobody has started on, oldest project first', () => {
