@@ -70,15 +70,15 @@ export function ThreadFooter({ row }: { row: ThreadRow }) {
 		<Link
 			{...placeLink(row.place)}
 			search={withThread(row.root.id)}
-			className="text-muted-foreground hover:text-foreground inline-flex items-center gap-1.5 text-xs"
+			className="border-primary-200 bg-primary-50 text-primary-800 hover:border-primary-300 mt-1.5 inline-flex items-center gap-1.5 rounded-md border px-2.5 py-1 text-xs"
 			data-testid="crew-dm-thread-footer"
 			data-key={row.root.id}
 		>
 			<MessagesSquare className="size-3.5" />
 			Thread · {repliesText(row.replyCount)}
 			{row.unread > 0 && (
-				<span className="text-primary-700 font-semibold">
-					· {row.unread} new
+				<span className="bg-primary-700 text-primary-foreground ms-1 rounded-full px-1.5 font-semibold">
+					{row.unread} new
 				</span>
 			)}
 			{row.waiting > 0 && (
