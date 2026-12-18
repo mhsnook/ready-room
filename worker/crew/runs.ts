@@ -75,7 +75,9 @@ export function effortForRun(
 	conversation?: ConversationData
 ): RunEffort {
 	const signal = woke.kind === 'signal' ? woke.type : null
-	if (threadOfRun(run)) return conversation?.shared ? 'low' : 'medium'
+	if (threadOfRun(run)) {
+		return conversation?.shared || conversation?.favour ? 'low' : 'medium'
+	}
 	return signal === WEEKLY_BRIEF_SIGNAL ? 'medium' : 'low'
 }
 
@@ -85,7 +87,9 @@ export type ConversationData = {
 	// What a thread's conversation was created with before every thread's key
 	// was `thread:<root>`. Flue keeps it, so a turn it resumes reads it.
 	dm?: string
-	favour?: string
+	// The favour's note. `true`, beside `thread`, is a favour's conversation
+	// from before favours had conversations of their own kind.
+	favour?: string | true
 	// A shared room's thread, where several agents talk.
 	shared?: true
 	place?: SharedPlaceType
@@ -109,7 +113,7 @@ export function conversationData(
 
 // The run a conversation's creation data names.
 export function runOfConversation(data: ConversationData | undefined): RunKey {
-	if (data?.favour) return favourRun(data.favour)
+	if (typeof data?.favour === 'string') return favourRun(data.favour)
 	if (data?.thread) return threadRun(data.thread)
 	if (data?.dm) return threadRun(data.dm)
 	if (data?.place) return sharedRun(data.place)

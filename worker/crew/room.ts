@@ -2473,7 +2473,7 @@ export class CrewRoom extends Agent<Env, RoomStateType> {
 			row,
 			stepped.favour,
 			now(),
-			wake?.messageId ?? null
+			wake?.messageId
 		)
 		this.pushFavourRow(saved)
 		return wake ? [wake] : []

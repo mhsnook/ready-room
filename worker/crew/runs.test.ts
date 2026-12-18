@@ -210,6 +210,12 @@ describe('effortForRun', () => {
 		expect(runOfConversation(favour)).toBe(favourRun(THREAD))
 		expect(favourOfRun(favourRun(THREAD))).toBe(THREAD)
 		expect(threadOfRun(favourRun(THREAD))).toBeNull()
+		// A favour's conversation from before favours had their own kind.
+		const legacy = { thread: THREAD, favour: true as const }
+		expect(runOfConversation(legacy)).toBe(threadRun(THREAD))
+		expect(effortForRun(threadRun(THREAD), signal('crew.answer'), legacy)).toBe(
+			'low'
+		)
 		expect(placeForRun('product-1', favourRun(THREAD))).toEqual({
 			place: `thread:${THREAD}`,
 			parent: THREAD,
