@@ -6427,9 +6427,10 @@ export class CrewRoom extends Agent<Env, RoomStateType> {
 
 	// What a closed pull request left unchecked goes on the list, whatever
 	// the rituals. Each ritual on for its project is then told about the new
-	// items, as a wake that counts against AGENT_WAKES_PER_HOUR; past the
-	// limit, the agent hears at its next run instead. A pull request with
-	// nothing new to park wakes nobody. The caller delivers what this returns.
+	// items, as a wake that counts against AGENT_WAKES_PER_HOUR, in the thread
+	// under the pull request's line in its project's room; past the limit,
+	// the agent hears at its next run instead. A pull request with nothing
+	// new to park wakes nobody. The caller delivers what this returns.
 	parkPullRequest(pr: ClosedPullRequest, boxes: Array<FoundBox>) {
 		const sql = this.sql.bind(this)
 		if (!this.listsRepo(pr)) return []
@@ -6444,11 +6445,14 @@ export class CrewRoom extends Agent<Env, RoomStateType> {
 		return due.flatMap((one) => {
 			const body = pullRequestRitualText({ ...one, pr, ref, items })
 			if (this.takeAgentWake()) {
+				const root = this.followUpThread(pr, one.agent)
 				return [
 					{
 						agent: one.agent,
 						body,
 						attributes: { ritual: one.key, project: pr.project },
+						run: root ? threadRun(root) : MAIN_RUN,
+						shared: !!root,
 					},
 				]
 			}
@@ -6458,6 +6462,43 @@ export class CrewRoom extends Agent<Env, RoomStateType> {
 			)
 			return []
 		})
+	}
+
+	// The open thread under a closed pull request's line in its project's
+	// room, with `agent` in it, opened if need be. Null when the line is not
+	// there or its thread is closed: the ritual then runs in the agent's own
+	// room.
+	private followUpThread(pr: ClosedPullRequest, agent: CrewKey) {
+		const sql = this.sql.bind(this)
+		const place = projectPlace(pr.project)
+		const line = sql<{ id: string }>`
+			select id from message
+			where place = ${place} and author = ${GITHUB_AUTHOR}
+				and json_extract(github, '$.kind') = 'pr'
+				and json_extract(github, '$.number') = ${pr.number}
+				and json_extract(github, '$.action') in ('merged', 'closed')
+				and lower(json_extract(github, '$.repo')) = ${pr.repo.toLowerCase()}
+			order by at desc, id desc limit 1`[0]
+		if (!line) return null
+		const thread = threadRow(sql, line.id)
+		if (thread?.closed_at) return null
+		const at = now()
+		if (!thread) {
+			insertThread(sql, {
+				root: line.id,
+				place,
+				agent: null,
+				kind: 'message',
+				project: pr.project,
+				source: null,
+				started_by: agent,
+				at,
+			})
+		}
+		if (addMember(sql, line.id, agent, at) || !thread) {
+			this.push({ type: 'thread', thread: this.threadById(line.id, null) })
+		}
+		return line.id
 	}
 
 	parked(): Array<ParkedItemType> {

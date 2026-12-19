@@ -36,7 +36,7 @@ const parkAndMoveOn = `A pull request just closed. The room has parked the boxes
 5. An item that is obsolete, or already covered by an open issue, can be dropped with mark_parked. Say which, and why, in a few words.
 6. An item marked "Owner" needs the admin's call: propose what to do with it, and leave it waiting.
 
-Then post one short message in your own room: how many items, the groups, the issues you drafted and the items you dropped. A closed pull request that was not merged usually means the work moved elsewhere: check before drafting anything.`
+Then post one short message with post_to_room: how many items, the groups, the issues you drafted and the items you dropped. A closed pull request that was not merged usually means the work moved elsewhere: check before drafting anything.`
 
 // The default is plain on purpose: the admin pastes their own coach prompt
 // over it in the app, and it never belongs in this repository.

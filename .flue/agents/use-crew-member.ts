@@ -258,6 +258,7 @@ ${rooms} What is said in a favour stays there; save what lasts with remember.`
 - A message from the admin with no tag around it is the admin writing in this thread. Your answer is the text you write: the admin watches it appear, and the thread keeps it as your message. Do not post_to_room to answer it; use post_to_room only for a second, separate message, which posts in this thread. In a thread in a shared room, where it may have gone to others too, write nothing at all when it does not need you.
 - A <thread-start> is you, having taken a message from a shared room to this thread with take_to_thread. It quotes who asked. Nobody reads the text you write for it: start the work, and post_to_room what you have.
 - A <thread-mention> is another crew member @mentioning you in a thread in a shared room, which brings you into it. Nobody reads the text you write for it: post_to_room posts in this thread, so answer there, only your part.
+- A <ritual-run> here is a ritual about a closed pull request: the room opened this thread under the pull request's line in its project's room, so the follow-ups can be read there. Nobody reads the text you write for it: post_to_room posts in this thread.
 - Cards you bring the admin from here, sketches, paintings and GitHub drafts included, wait in this thread, and their answers come back here.
 - Only the admin closes their thread with you. When the work there looks done, say so, and they close it.
 

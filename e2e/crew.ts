@@ -14,6 +14,10 @@ import type {
 export const PORT = Number(process.env.CREW_E2E_PORT ?? 5199)
 export const ORIGIN = `http://localhost:${PORT}`
 
+// The scripted-model server's GITHUB_WEBHOOK_SECRET (vite.config.ts), which
+// no deployed Worker has.
+export const FAUX_WEBHOOK_SECRET = 'faux-webhook-secret'
+
 // The response's status and body, for a request that may be refused.
 export async function request(
 	path: string,
