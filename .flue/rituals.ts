@@ -30,8 +30,8 @@ export async function pullRequestClosed(room: Room, pr: ClosedPullRequest) {
 			boxesOf(pr, await readComments(pr))
 		)
 		await Promise.all(
-			runs.map(({ agent, body, attributes, run, shared }) =>
-				deliver(agent, 'ritual.run', body, attributes, run, shared).catch(
+			runs.map(({ agent, body, attributes, run }) =>
+				deliver(agent, 'ritual.run', body, attributes, run, true).catch(
 					(error: unknown) =>
 						console.error(`Could not run a ritual for ${agent}`, error)
 				)

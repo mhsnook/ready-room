@@ -50,11 +50,14 @@ export function useRoomThreads(
 	const messageExtra = (message: CrewMessageType) => {
 		const row = byRoot.get(message.id)
 		if (row) return <ThreadFooter row={row} />
-		return favours.has(message.id) ||
+		if (
+			favours.has(message.id) ||
 			message.receipt ||
 			message.author === GITHUB_AUTHOR
-			? null
-			: start(message)
+		) {
+			return null
+		}
+		return start(message)
 	}
 	return { rows, messageExtra }
 }

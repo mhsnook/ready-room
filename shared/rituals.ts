@@ -31,12 +31,12 @@ const parkAndMoveOn = `A pull request just closed. The room has parked the boxes
 
 1. Read them together. Group the ones that are the same piece of work.
 2. Mark an item done with mark_parked when the work is already done: in this pull request, in a later one, or in an issue you can see on GitHub.
-3. For work worth doing, draft one issue per group with draft_issue, in the pull request's repository, and name the parked ids it covers in its why. When the admin files it, you hear the number: mark those items filed with that issue.
+3. For work worth doing, find the open epic the pull request belongs to: read the pull request with read_issue for the issues it names, and list_epics for the epic whose checklist holds it or them. When there is one, draft one comment on that epic with draft_comment that lists every follow-up for it, and name the parked ids it covers in its why. Draft a new issue with draft_issue, in the pull request's repository, only for a group that belongs to no open epic or is big enough to stand alone, and name its parked ids in its why. When the admin files a draft, you hear back: mark those items filed with the epic's or the new issue's number.
 4. An item that is a one-time check for the admin after merging (a dashboard step, a permission, a secret) stays waiting: the admin ticks it.
 5. An item that is obsolete, or already covered by an open issue, can be dropped with mark_parked. Say which, and why, in a few words.
 6. An item marked "Owner" needs the admin's call: propose what to do with it, and leave it waiting.
 
-Then post one short message with post_to_room: how many items, the groups, the issues you drafted and the items you dropped. A closed pull request that was not merged usually means the work moved elsewhere: check before drafting anything.`
+Then post one short message with post_to_room: how many items, the groups, the comment and issues you drafted and the items you dropped. A closed pull request that was not merged usually means the work moved elsewhere: check before drafting anything.`
 
 // The default is plain on purpose: the admin pastes their own coach prompt
 // over it in the app, and it never belongs in this repository.

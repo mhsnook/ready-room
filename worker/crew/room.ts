@@ -6452,7 +6452,6 @@ export class CrewRoom extends Agent<Env, RoomStateType> {
 						body,
 						attributes: { ritual: one.key, project: pr.project },
 						run: root ? threadRun(root) : MAIN_RUN,
-						shared: !!root,
 					},
 				]
 			}
@@ -6482,7 +6481,6 @@ export class CrewRoom extends Agent<Env, RoomStateType> {
 		if (!line) return null
 		const thread = threadRow(sql, line.id)
 		if (thread?.closed_at) return null
-		const at = now()
 		if (!thread) {
 			insertThread(sql, {
 				root: line.id,
@@ -6492,12 +6490,10 @@ export class CrewRoom extends Agent<Env, RoomStateType> {
 				project: pr.project,
 				source: null,
 				started_by: agent,
-				at,
+				at: now(),
 			})
 		}
-		if (addMember(sql, line.id, agent, at) || !thread) {
-			this.push({ type: 'thread', thread: this.threadById(line.id, null) })
-		}
+		this.joinThread(thread ?? threadRow(sql, line.id)!, agent)
 		return line.id
 	}
 

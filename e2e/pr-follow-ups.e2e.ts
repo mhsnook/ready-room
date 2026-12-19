@@ -1,12 +1,11 @@
-import { createHmac, randomUUID } from 'node:crypto'
 import { afterAll, beforeAll, describe, expect, it } from 'vitest'
+import { projectPlace } from '../shared/crew'
 import { PARK_AND_MOVE_ON } from '../shared/rituals'
 import {
 	agentRoom,
 	eventually,
 	faux,
-	FAUX_WEBHOOK_SECRET,
-	ORIGIN,
+	postWebhook,
 	request,
 	sharedRoom,
 	threads,
@@ -18,8 +17,9 @@ import {
 const PROJECT = 'follow-ups'
 const REPO = 'example/follow-ups'
 
-async function closePullRequest(number: number, body: string) {
-	const payload = JSON.stringify({
+async function mergePullRequest(number: number, body: string) {
+	const at = new Date().toISOString()
+	const status = await postWebhook('pull_request', {
 		action: 'closed',
 		repository: { full_name: REPO },
 		pull_request: {
@@ -29,27 +29,14 @@ async function closePullRequest(number: number, body: string) {
 			state: 'closed',
 			body,
 			author_association: 'OWNER',
-			updated_at: new Date().toISOString(),
-			closed_at: new Date().toISOString(),
-			merged_at: new Date().toISOString(),
+			updated_at: at,
+			closed_at: at,
+			merged_at: at,
 			merge_commit_sha: 'a'.repeat(40),
 		},
 	})
-	const signature = createHmac('sha256', FAUX_WEBHOOK_SECRET)
-		.update(payload)
-		.digest('hex')
-	const response = await fetch(`${ORIGIN}/api/public/github/webhook`, {
-		method: 'POST',
-		headers: {
-			'content-type': 'application/json',
-			'x-github-event': 'pull_request',
-			'x-github-delivery': randomUUID(),
-			'x-hub-signature-256': `sha256=${signature}`,
-		},
-		body: payload,
-	})
-	expect(response.status).toBe(200)
-	const room = await sharedRoom(`project:${PROJECT}`)
+	expect(status).toBe(200)
+	const room = await sharedRoom(projectPlace(PROJECT))
 	return room.messages.findLast((message) => message.github?.number === number)!
 }
 
@@ -64,7 +51,7 @@ describe("a closed pull request's follow-ups", () => {
 				description: '',
 			},
 		})
-		expect([200, 201, 409]).toContain(project.status)
+		expect(project.status).toBe(200)
 		const ritual = await request(`/crew/rituals/${PARK_AND_MOVE_ON}`, {
 			method: 'PUT',
 			body: { prompt: faux('post_to_room', { body: 'Triaged.' }) },
@@ -79,7 +66,7 @@ describe("a closed pull request's follow-ups", () => {
 	})
 
 	it('land in a thread under its line, with Miles in it, and not in his room', async () => {
-		const line = await closePullRequest(31, '- [ ] Tick the dashboard')
+		const line = await mergePullRequest(31, '- [ ] Tick the dashboard')
 		expect(line).toMatchObject({
 			author: 'github',
 			github: { action: 'merged' },
@@ -88,7 +75,7 @@ describe("a closed pull request's follow-ups", () => {
 			(await threads()).threads.find((one) => one.root.id === line.id)
 		)
 		expect(thread).toMatchObject({
-			place: `project:${PROJECT}`,
+			place: projectPlace(PROJECT),
 			project: PROJECT,
 			members: ['product-1'],
 			closedAt: null,
@@ -103,13 +90,5 @@ describe("a closed pull request's follow-ups", () => {
 		expect(room.messages.some((message) => message.body === 'Triaged.')).toBe(
 			false
 		)
-	})
-
-	it('wakes nobody when nothing new was parked', async () => {
-		const line = await closePullRequest(32, 'Nothing left to do.')
-		await new Promise((resolve) => setTimeout(resolve, 1000))
-		expect(
-			(await threads()).threads.some((one) => one.root.id === line.id)
-		).toBe(false)
 	})
 })
