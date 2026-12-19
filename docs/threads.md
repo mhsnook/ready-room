@@ -31,7 +31,7 @@ The model keeps three parts apart, so their states add rather than multiply:
 
 The order is the point: a card the conversation has moved past keeps waiting, but the thread does not say "Waiting on you" while an agent works in it. Receipts and cards are not words: an answered card leaves the turn where it was.
 
-Runs come from the agents' statuses in the room's synced state, which every browser has. `in` lists the conversations running now (`conversation_run`), and `queued` those that have been sent a message or a signal no run has read yet. Every input to an agent passes `deliver` or `deliverDm` (`.flue/crew.ts`), which records it as a row of `conversation_input` before dispatching it, and removes it again if the dispatch fails. `agentContext`, which each run calls once for each input it reads, removes the oldest row for that conversation. So an agent shows as working in a room, a thread or Open threads from the moment it is sent something, not only once its run starts.
+Runs come from the agents' statuses in the room's synced state, which every browser has. `in` lists the conversations running now (`conversation_run`), and `queued` those that have been sent a message or a signal no run has read yet. Every message or signal to a crew conversation passes `deliver` or `deliverDm` (`.flue/crew.ts`), which has the room record it as a row of `conversation_input` (`queueInput`, or `queueDm` for the admin's message) before dispatching it, and removes it again if the dispatch fails. `agentContext`, which each run calls once for each input it reads, removes the oldest row for that conversation. So an agent shows as working in a room, a thread or Open threads from the moment it is sent something, not only once its run starts.
 
 ## The title
 
@@ -66,4 +66,4 @@ The chip shows `waitingOn`, one state each, as `data-state`: `you` (amber "Waiti
 - `e2e/thread-lifecycle.e2e.ts`: through the room and the scripted model, an agent is queued before it runs and the thread waits on the admin once it answers; renaming, clearing, and the refusals.
 - `worker/crew/threads.test.ts`: the migration, on old-shape rows.
 
-The model also covers the stage, the wrap-up card, its Keep working, and reopening, which the room does not have yet.
+The model also covers the stage, the wrap-up card, its Keep working, and reopening, which the room does not have yet. Those come next: the brief behind a gear with the stage chip, then the wrap-up card and the closed receipt (#110).

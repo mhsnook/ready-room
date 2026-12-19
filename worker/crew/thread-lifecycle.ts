@@ -48,12 +48,11 @@ export function step(thread: ThreadLife, event: ThreadEvent): Stepped {
 			return { ok: true, thread: { ...thread, title }, wakesMembers: false }
 		}
 		case 'close':
+			if (thread.closedAt) return refuse(CLOSED)
 			return {
 				ok: true,
 				wakesMembers: false,
-				thread: thread.closedAt
-					? thread
-					: { ...thread, closedAt: event.at, closedBy: event.by },
+				thread: { ...thread, closedAt: event.at, closedBy: event.by },
 			}
 	}
 }

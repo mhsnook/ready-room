@@ -1416,10 +1416,14 @@ export const inOwnRoom = (conversation: string) =>
 
 const NO_STATUSES: RoomStateType['statuses'] = {}
 
-// Every agent's status, which the live socket keeps current.
+// Every agent's status, which the live socket keeps current. Structural
+// sharing keeps it the same object until a status changes.
 export function useStatuses() {
-	const { data } = useQuery(roomQuery())
-	return data?.statuses ?? NO_STATUSES
+	const { data } = useQuery({
+		...roomQuery(),
+		select: (room) => room.statuses,
+	})
+	return data ?? NO_STATUSES
 }
 
 // Working, or sent something no run has read yet, in the conversation a

@@ -69,7 +69,7 @@ const rowsByList = new WeakMap<
 export function threadRows(
 	data: ThreadsType,
 	myAuthor: string,
-	statuses: Statuses = {}
+	statuses: Statuses
 ) {
 	const cached = rowsByList.get(data)
 	if (cached?.myAuthor === myAuthor && cached.statuses === statuses) {
@@ -92,7 +92,7 @@ export const threadsIn = (
 	place: PlaceType,
 	data: ThreadsType,
 	myAuthor: string,
-	statuses: Statuses = {}
+	statuses: Statuses
 ) => threadRows(data, myAuthor, statuses).filter((row) => row.place === place)
 
 function toRow(
@@ -182,7 +182,8 @@ export const matchesFilter = (
 
 // Open, or closed with a card that still waits on the admin, which the
 // sidebar's amber dot still counts.
-export const stillOpen = (row: ThreadRow) => !row.closedAt || row.waiting > 0
+export const stillOpen = (row: ThreadRow) =>
+	!row.closedAt || row.waitingOn.state === 'you'
 
 // What a filter lists: open threads, and under Waiting on you also those
 // still open for a card.

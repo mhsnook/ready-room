@@ -181,6 +181,7 @@ class Traced {
 
 	private log(name: string, args: Array<string | boolean> = []) {
 		const started = this.root !== null
+		const statuses = this.statuses
 		if (started && !this.life.closedAt && this.waiting.state !== 'working') {
 			// The spec's not_on_you_while_working, on what the app shows.
 			expect(this.running.size + this.queued.size).toBe(0)
@@ -194,7 +195,7 @@ class Traced {
 					closed: !!this.life.closedAt,
 					runs: (Object.keys(MEMBERS) as Array<Member>).map((m) => [
 						m,
-						RUN[runIn(this.statuses[MEMBERS[m]], CONVERSATION)],
+						RUN[runIn(statuses[MEMBERS[m]], CONVERSATION)],
 					]),
 					last: !started
 						? 'NoWord'
@@ -312,11 +313,8 @@ describe('what a thread waits on', () => {
 
 const life: ThreadLife = { closedAt: null, closedBy: null, title: null }
 const closed = { ...life, closedAt: AT, closedBy: ADMIN }
-const post = (
-	thread: ThreadLife,
-	author: string,
-	members = ['product-2']
-): ReturnType<typeof step> => step(thread, { type: 'post', author, members })
+const post = (thread: ThreadLife, author: string, members = ['product-2']) =>
+	step(thread, { type: 'post', author, members })
 
 describe('step', () => {
 	it("lets the admin and the members talk, and wakes members for the admin's posts", () => {
@@ -349,7 +347,7 @@ describe('step', () => {
 			by: 'admin:v',
 			at: '2026-12-02T10:00:00.000Z',
 		})
-		expect(again).toMatchObject({ ok: true, thread: closed })
+		expect(again).toMatchObject({ ok: false, status: 409 })
 	})
 
 	it('renames an open thread, and a blank title gives it back its first message', () => {

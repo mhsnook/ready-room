@@ -2624,8 +2624,8 @@ export class CrewRoom extends Agent<Env, RoomStateType> {
 		})
 	}
 
-	// A post in a thread. Who may post, and who hears it, is step's call; the admin's routing, else the thread's one agent, says which
-	// agents.
+	// A post in a thread. Who may post, and who hears it, is step's call;
+	// the admin's routing, else the thread's one agent, says which agents.
 	private postInThread(input: {
 		author: string
 		authorName: string
@@ -2785,7 +2785,6 @@ export class CrewRoom extends Agent<Env, RoomStateType> {
 	// already.
 	private endThread(row: ThreadRow, by: string): ThreadRow | null {
 		const sql = this.sql.bind(this)
-		if (row.closed_at) return null
 		const stepped = stepThread(lifeOf(row), { type: 'close', by, at: now() })
 		if (!stepped.ok) return null
 		const closed = saveThread(sql, row, stepped.thread)
@@ -3850,7 +3849,7 @@ export class CrewRoom extends Agent<Env, RoomStateType> {
 	}
 
 	// A message or a signal on its way to one of the agent's conversations
-	// (deliver and deliverDm in .flue/crew.ts), before any run reads it.
+	// (deliver and queueDm), before any run reads it.
 	queueInput(input: { agent: CrewKey; run: RunKey }) {
 		this.sql`
 			insert into conversation_input (agent, conversation, at)
@@ -3891,6 +3890,7 @@ export class CrewRoom extends Agent<Env, RoomStateType> {
 		this.sql`
 			insert or ignore into dm_turn (message_id, agent, at, conversation)
 			values (${input.messageId}, ${input.agent}, ${now()}, ${input.run})`
+		this.queueInput(input)
 	}
 
 	// Flue admitted the turn: follow the reply.

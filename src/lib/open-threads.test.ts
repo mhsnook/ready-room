@@ -114,7 +114,8 @@ describe('threadRows', () => {
 				],
 			},
 		}),
-		ME
+		ME,
+		{}
 	)
 
 	it('lists the threads, newest written-in first', () => {
@@ -182,15 +183,15 @@ describe('a thread in a shared room', () => {
 	})
 
 	it('lives in that room, and counts there', () => {
-		const rows = threadRows(data, ME)
+		const rows = threadRows(data, ME, {})
 		expect(rows[0]).toMatchObject({
 			place: 'ready',
 			faces: ['product-1', 'command-1'],
 		})
-		expect(threadsIn('ready', data, ME).map((row) => row.root.id)).toEqual([
+		expect(threadsIn('ready', data, ME, {}).map((row) => row.root.id)).toEqual([
 			'asked',
 		])
-		expect(threadsIn('room:product-1', data, ME)).toEqual([])
+		expect(threadsIn('room:product-1', data, ME, {})).toEqual([])
 		expect([...threadCounts(rows).byPlace]).toEqual([['ready', 1]])
 	})
 })
@@ -216,7 +217,8 @@ describe('quiet and closed this week', () => {
 				}),
 			],
 		}),
-		ME
+		ME,
+		{}
 	)
 
 	it('calls a thread quiet after three whole days without a message', () => {

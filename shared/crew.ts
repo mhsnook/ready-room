@@ -1222,13 +1222,11 @@ export function stageOf(input: {
 	return input.goal ? 'under-way' : 'opened'
 }
 
-export type RunInType = 'idle' | 'queued' | 'running'
-
 // An agent's run in one of its conversations, from its status.
 export function runIn(
 	status: AgentStatusType | undefined,
 	conversation: string
-): RunInType {
+): 'idle' | 'queued' | 'running' {
 	if (status?.state === 'working' && status.in?.includes(conversation)) {
 		return 'running'
 	}

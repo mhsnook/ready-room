@@ -69,7 +69,8 @@ describe('tabRows', () => {
 				later: [message('reply', '2026-12-04T09:00:00.000Z', 'product-1')],
 			},
 		},
-		ME
+		ME,
+		{}
 	)
 	const keys = (hidden: Record<string, string>, selected: string | null) =>
 		tabRows(rows, hidden, selected).map((row) => row.root.id)

@@ -23,15 +23,17 @@ import {
 
 // The room's own DDL for the thread tables, migrated, so a test never runs
 // against a copy that drifted.
-function room() {
+function room(
+	tables = ['thread', 'thread_member', 'message', 'todo'],
+	seed: (sql: Sql) => void = () => {}
+) {
 	const db = new DatabaseSync(':memory:')
-	db.exec(
-		['thread', 'thread_member', 'message', 'todo'].map(roomTable).join('\n')
-	)
+	db.exec(tables.map(roomTable).join('\n'))
 	const sql: Sql = <T>(
 		strings: TemplateStringsArray,
 		...values: Array<string | number | null>
 	) => db.prepare(strings.join('?')).all(...values) as Array<T>
+	seed(sql)
 	addThreadBriefs(sql, columnsOf(sql))
 	return sql
 }
@@ -165,20 +167,15 @@ describe('the thread store', () => {
 
 describe('addThreadBriefs', () => {
 	it('gives every thread an empty brief and to-dos a thread, and runs again safely', () => {
-		const db = new DatabaseSync(':memory:')
-		db.exec(['thread', 'todo'].map(roomTable).join('\n'))
-		const sql: Sql = <T>(
-			strings: TemplateStringsArray,
-			...values: Array<string | number | null>
-		) => db.prepare(strings.join('?')).all(...values) as Array<T>
-		sql`
-			insert into thread (root, place, agent, kind, started_by, at, closed_at)
-			values ('a', 'room:product-2', 'product-2', 'compose', 'admin:u',
-				'2026-12-01T10:00:00Z', null),
-				('b', 'ready', null, 'compose', 'admin:u',
-				'2026-12-01T11:00:00Z', '2026-12-02T10:00:00Z')`
-		sql`insert into todo (agent, text, at) values ('product-2', 'Draft it', 'x')`
-		addThreadBriefs(sql, columnsOf(sql))
+		const sql = room(['thread', 'todo'], (sql) => {
+			sql`
+				insert into thread (root, place, agent, kind, started_by, at, closed_at)
+				values ('a', 'room:product-2', 'product-2', 'compose', 'admin:u',
+					'2026-12-01T10:00:00Z', null),
+					('b', 'ready', null, 'compose', 'admin:u',
+					'2026-12-01T11:00:00Z', '2026-12-02T10:00:00Z')`
+			sql`insert into todo (agent, text, at) values ('product-2', 'Draft it', 'x')`
+		})
 		addThreadBriefs(sql, columnsOf(sql))
 		const rows = sql<ThreadRow>`select * from thread order by root`
 		expect(rows.map(lifeOf)).toEqual([
