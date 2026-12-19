@@ -67,6 +67,15 @@ const thread = (
 	at: root.at,
 	closedAt: null,
 	seenAt: null,
+	title: null,
+	brief: {
+		context: null,
+		goal: null,
+		finishedWhen: [],
+		adminTodos: [],
+		learnings: [],
+		outcome: null,
+	},
 	...extra,
 })
 
@@ -105,7 +114,8 @@ describe('threadRows', () => {
 				],
 			},
 		}),
-		ME
+		ME,
+		{}
 	)
 
 	it('lists the threads, newest written-in first', () => {
@@ -122,6 +132,29 @@ describe('threadRows', () => {
 			waiting: 1,
 			place: 'room:product-1',
 		})
+	})
+
+	it('waits on the admin while nothing runs, and on the agent while its run is queued or going (#99)', () => {
+		const now = Date.parse('2026-12-07T09:00:00.000Z')
+		expect(rows[0].waitingOn).toEqual({ state: 'you', working: [] })
+		expect(matchesFilter(rows[0], 'waiting', now)).toBe(true)
+		const data = list({
+			threads: rows.map((row) => row.thread),
+			replies: Object.fromEntries(
+				rows.map((row) => [row.root.id, row.replies])
+			),
+		})
+		for (const status of [
+			{ state: 'idle' as const, since: '', queued: ['thread:epic'] },
+			{ state: 'working' as const, since: '', in: ['thread:epic'] },
+		]) {
+			const [working] = threadRows(data, ME, { 'product-1': status })
+			expect(working.waitingOn).toEqual({
+				state: 'working',
+				working: ['product-1'],
+			})
+			expect(matchesFilter(working, 'waiting', now)).toBe(false)
+		}
 	})
 
 	it('counts open threads by room, and those with something new', () => {
@@ -150,15 +183,15 @@ describe('a thread in a shared room', () => {
 	})
 
 	it('lives in that room, and counts there', () => {
-		const rows = threadRows(data, ME)
+		const rows = threadRows(data, ME, {})
 		expect(rows[0]).toMatchObject({
 			place: 'ready',
 			faces: ['product-1', 'command-1'],
 		})
-		expect(threadsIn('ready', data, ME).map((row) => row.root.id)).toEqual([
+		expect(threadsIn('ready', data, ME, {}).map((row) => row.root.id)).toEqual([
 			'asked',
 		])
-		expect(threadsIn('room:product-1', data, ME)).toEqual([])
+		expect(threadsIn('room:product-1', data, ME, {})).toEqual([])
 		expect([...threadCounts(rows).byPlace]).toEqual([['ready', 1]])
 	})
 })
@@ -184,7 +217,8 @@ describe('quiet and closed this week', () => {
 				}),
 			],
 		}),
-		ME
+		ME,
+		{}
 	)
 
 	it('calls a thread quiet after three whole days without a message', () => {
@@ -199,7 +233,11 @@ describe('quiet and closed this week', () => {
 		expect(listedUnder(row, undefined, now)).toBe(false)
 		expect(listedUnder(row, 'quiet', now)).toBe(false)
 		expect(listedUnder(row, 'waiting', now)).toBe(false)
-		const waiting = { ...row, waiting: 1 }
+		const waiting = {
+			...row,
+			waiting: 1,
+			waitingOn: { state: 'you' as const, working: [] },
+		}
 		expect(listedUnder(waiting, 'waiting', now)).toBe(true)
 		expect(listedUnder(waiting, undefined, now)).toBe(false)
 	})

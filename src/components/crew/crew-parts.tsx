@@ -67,14 +67,16 @@ function LetterAvatar({
 	)
 }
 
+export type DotKind = 'unread' | 'waiting' | 'working'
+
 // A dot on the dark chrome: blue for something new, amber for something
-// that waits on the admin.
+// that waits on the admin, pulsing blue while an agent works on it.
 export function Dot({
 	kind,
 	title,
 	testId,
 }: {
-	kind: 'unread' | 'waiting'
+	kind: DotKind
 	title: string
 	testId: string
 }) {
@@ -82,7 +84,8 @@ export function Dot({
 		<span
 			className={cn(
 				'size-2 shrink-0 rounded-full',
-				kind === 'waiting' ? 'bg-chrome-waiting' : 'bg-chrome-accent'
+				kind === 'waiting' ? 'bg-chrome-waiting' : 'bg-chrome-accent',
+				kind === 'working' && 'animate-pulse'
 			)}
 			title={title}
 			data-testid={testId}

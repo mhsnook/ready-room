@@ -1,0 +1,2 @@
+{"action":"State::init","state":{"started":false,"closed":false,"runs":[["a","Idle"],["b","Idle"]],"last":"NoWord","cards":[]}}
+{"action":"State::open","args":[false],"state":{"started":true,"closed":false,"runs":[["a","Queued"],["b","Idle"]],"last":"AdminWord","cards":[]}}

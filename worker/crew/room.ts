@@ -41,6 +41,7 @@ import {
 	mentionsEveryone,
 	placeOf,
 	threadPlace,
+	threadTitle,
 	currentSketch,
 	isFlow,
 	stepLabel,
@@ -239,20 +240,22 @@ import {
 import {
 	addMember,
 	closedSince,
-	closeThreadRow,
+	addThreadBriefs,
+	briefOf,
 	insertThread,
+	lifeOf,
 	openThreadRows,
 	openThreadsText,
-	planPost,
+	saveThread,
 	SEED_MESSAGES,
 	sharedSource,
 	threadMembers,
 	threadRow,
 	shownThreadRows,
 	threadText,
-	threadTitle,
 	type ThreadRow,
 } from './threads'
+import { step as stepThread } from './thread-lifecycle'
 import { ELSEWHERE_DAYS, elsewhereText } from './elsewhere'
 import {
 	appendLog,
@@ -715,6 +718,8 @@ export class CrewRoom extends Agent<Env, RoomStateType> {
 				done integer not null default 0,
 				at text not null,
 				done_at text
+				-- Added later (addThreadBriefs): \`thread\`, the root of the
+				-- thread a to-do belongs to.
 			);
 			create table if not exists memory (
 				id integer primary key autoincrement,
@@ -836,6 +841,16 @@ export class CrewRoom extends Agent<Env, RoomStateType> {
 				at text not null,
 				primary key (agent, conversation)
 			);
+			-- Each message or signal sent to an agent's conversation that no run
+			-- has read yet, one row each: a run reads them one at a time, and a
+			-- busy conversation takes more while it runs.
+			create table if not exists conversation_input (
+				agent text not null,
+				conversation text not null,
+				at text not null
+			);
+			create index if not exists conversation_input_agent
+				on conversation_input (agent, conversation);
 			-- Every workspace edit, so a run's receipt lists what it changed.
 			-- \`run\` (addEditRuns) is the conversation the edit was made in.
 			create table if not exists edit_log (
@@ -1203,6 +1218,8 @@ export class CrewRoom extends Agent<Env, RoomStateType> {
 				seeded integer not null default 0,
 				closed_at text,
 				closed_by text
+				-- Columns added later (addThreadBriefs): the brief, title, context,
+				-- goal, finished_when, admin_todos, learnings and outcome.
 			);
 			create index if not exists thread_place on thread (place);
 			create index if not exists thread_agent on thread (agent);
@@ -1306,6 +1323,12 @@ export class CrewRoom extends Agent<Env, RoomStateType> {
 						this.sql.bind(this),
 						(table) => this.tableColumns(table),
 						now()
+					)
+				),
+			() =>
+				this.ctx.storage.transactionSync(() =>
+					addThreadBriefs(this.sql.bind(this), (table) =>
+						this.tableColumns(table)
 					)
 				),
 		]
@@ -2601,9 +2624,8 @@ export class CrewRoom extends Agent<Env, RoomStateType> {
 		})
 	}
 
-	// A post in a thread. Who may post, and who hears it, is planPost's
-	// call; the admin's routing, else the thread's one agent, says which
-	// agents.
+	// A post in a thread. Who may post, and who hears it, is step's call;
+	// the admin's routing, else the thread's one agent, says which agents.
 	private postInThread(input: {
 		author: string
 		authorName: string
@@ -2627,10 +2649,10 @@ export class CrewRoom extends Agent<Env, RoomStateType> {
 				error: 'There is no thread with that id.',
 			}
 		}
-		const plan = planPost({
-			thread: row,
-			members: threadMembers(sql, row.root),
+		const plan = stepThread(lifeOf(row), {
+			type: 'post',
 			author: input.author,
+			members: threadMembers(sql, row.root),
 		})
 		if (!plan.ok) return plan
 		const routing = input.routing ?? null
@@ -2736,14 +2758,36 @@ export class CrewRoom extends Agent<Env, RoomStateType> {
 		return { ok: true, thread: this.toThread(closed, input.uid)! }
 	}
 
+	// Only the admin names a thread. An empty title gives it back its first
+	// message's.
+	renameThread(input: {
+		uid: string
+		root: string
+		title: string
+	}):
+		| { ok: true; thread: ThreadType }
+		| { ok: false; status: 404 | 409; error: string } {
+		const sql = this.sql.bind(this)
+		const row = threadRow(sql, input.root)
+		if (!row) return { ok: false, status: 404, error: 'No such thread' }
+		const stepped = stepThread(lifeOf(row), {
+			type: 'rename',
+			title: input.title,
+		})
+		if (!stepped.ok) return stepped
+		const renamed = saveThread(sql, row, stepped.thread)
+		this.push({ type: 'thread', thread: this.toThread(renamed, null)! })
+		return { ok: true, thread: this.toThread(renamed, input.uid)! }
+	}
+
 	// Notes the thread's conversation had not read go to `memory`, and the
 	// favours asked in it close. The closed row, or null when it was closed
 	// already.
 	private endThread(row: ThreadRow, by: string): ThreadRow | null {
 		const sql = this.sql.bind(this)
-		const at = now()
-		if (!closeThreadRow(sql, row.root, by, at)) return null
-		const closed = { ...row, closed_at: at, closed_by: by }
+		const stepped = stepThread(lifeOf(row), { type: 'close', by, at: now() })
+		if (!stepped.ok) return null
+		const closed = saveThread(sql, row, stepped.thread)
 		this.sql`
 			update admin_change set conversation = null
 			where conversation = ${threadRun(row.root)}`
@@ -2784,6 +2828,8 @@ export class CrewRoom extends Agent<Env, RoomStateType> {
 			at: row.at,
 			closedAt: row.closed_at,
 			seenAt: uid ? this.seenAt(uid, threadPlace(row.root)) : null,
+			title: row.title,
+			brief: briefOf(row),
 		}
 	}
 
@@ -3566,6 +3612,7 @@ export class CrewRoom extends Agent<Env, RoomStateType> {
 		// recorded when it sent the turn.
 		const messageId = userTurn ? this.claimDmTurn(agent, run) : delivered
 		const joining = this.runStart(agent, run) !== null
+		this.takeInput(agent, run)
 		this.beginRun(agent, run)
 		if (messageId) {
 			this.sql`
@@ -3737,6 +3784,10 @@ export class CrewRoom extends Agent<Env, RoomStateType> {
 				const at = this.runPlace(agent, run)
 				this.recordOutcomes(agent, since, run)
 				this.postReceipt(agent, { run, since }, at)
+				// Sent before the run began, so it would have read them.
+				this.sql`
+					delete from conversation_input
+					where agent = ${agent} and conversation = ${run} and at <= ${since}`
 			}
 			this.endRun(agent, run)
 			return wakes
@@ -3753,6 +3804,10 @@ export class CrewRoom extends Agent<Env, RoomStateType> {
 		const wakes = this.endFavourTurns(agent, run, true)
 		this.sql`
 			delete from run_message
+			where agent = ${agent} and conversation = ${run}`
+		// A run that failed before it started reads nothing it was sent.
+		this.sql`
+			delete from conversation_input
 			where agent = ${agent} and conversation = ${run}`
 		this.endRun(agent, run)
 		return wakes
@@ -3787,14 +3842,43 @@ export class CrewRoom extends Agent<Env, RoomStateType> {
 		const running = this.sql<{ conversation: string; at: string }>`
 			select conversation, at from conversation_run where agent = ${agent}
 			order by conversation`
+		const queued = this.sql<{ conversation: RunKey }>`
+			select distinct conversation from conversation_input
+			where agent = ${agent} order by conversation`
 		const since = running.map((row) => row.at).toSorted()[0] ?? null
 		const status = settledStatus(
 			this.state.statuses[agent],
 			since,
 			now(),
-			running.map((row) => row.conversation)
+			running.map((row) => row.conversation),
+			queued.map((row) => row.conversation)
 		)
 		if (status) this.setStatus(agent, status)
+	}
+
+	// A message or a signal on its way to one of the agent's conversations
+	// (deliver and queueDm), before any run reads it.
+	queueInput(input: { agent: CrewKey; run: RunKey }) {
+		this.sql`
+			insert into conversation_input (agent, conversation, at)
+			values (${input.agent}, ${input.run}, ${now()})`
+		this.settleStatus(input.agent)
+	}
+
+	// An input that could not be delivered.
+	dropInput(input: { agent: CrewKey; run: RunKey }) {
+		this.takeInput(input.agent, input.run)
+		this.settleStatus(input.agent)
+	}
+
+	// Inputs carry nothing to match them by, so the oldest goes.
+	private takeInput(agent: CrewKey, run: RunKey) {
+		this.sql`
+			delete from conversation_input where rowid = (
+				select rowid from conversation_input
+				where agent = ${agent} and conversation = ${run}
+				order by at, rowid limit 1
+			)`
 	}
 
 	// ---- Streamed replies ---------------------------------------------------
@@ -3814,6 +3898,7 @@ export class CrewRoom extends Agent<Env, RoomStateType> {
 		this.sql`
 			insert or ignore into dm_turn (message_id, agent, at, conversation)
 			values (${input.messageId}, ${input.agent}, ${now()}, ${input.run})`
+		this.queueInput(input)
 	}
 
 	// Flue admitted the turn: follow the reply.

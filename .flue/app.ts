@@ -7,6 +7,7 @@ import {
 	CharterEntrySchema,
 	crewKeys,
 	ThreadStartSchema,
+	THREAD_TITLE_MAX,
 	GithubDraftSchema,
 	StepActionSchema,
 	isCrewKey,
@@ -848,6 +849,25 @@ api.post('/crew/threads/:root/close', async (c) => {
 	if (!closed.ok) return c.json({ error: closed.error }, closed.status)
 	return c.json(closed.thread)
 })
+
+api.put(
+	'/crew/threads/:root/title',
+	json(
+		z.object({ title: z.string().max(THREAD_TITLE_MAX) }),
+		`Send { title }, at most ${THREAD_TITLE_MAX} characters; an empty one gives the thread back its first message's`
+	),
+	async (c) => {
+		const renamed = await (
+			await roomFor()
+		).renameThread({
+			uid: c.get('admin').uid,
+			root: c.req.param('root'),
+			title: c.req.valid('json').title,
+		})
+		if (!renamed.ok) return c.json({ error: renamed.error }, renamed.status)
+		return c.json(renamed.thread)
+	}
+)
 
 api.post('/crew/favours/:root/close', async (c) => {
 	const closed = await (

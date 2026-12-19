@@ -1,0 +1,408 @@
+import { describe, expect, it } from 'vitest'
+import {
+	lastWord,
+	runIn,
+	stageOf,
+	threadPlace,
+	waitingOn,
+	waitsOnAdmin,
+	type AgentStatusType,
+	type CrewMessageType,
+	type WaitingOnType,
+} from '../../shared/crew'
+import { settledStatus } from './runs'
+import { step, type ThreadEvent, type ThreadLife } from './thread-lifecycle'
+
+// The spec's two members.
+const MEMBERS = { a: 'product-1', b: 'product-2' } as const
+type Member = keyof typeof MEMBERS
+const memberOf = (key: string) =>
+	(Object.keys(MEMBERS) as Array<Member>).find((m) => MEMBERS[m] === key)!
+
+const ADMIN = 'admin:u'
+const AT = '2026-12-01T10:00:00.000Z'
+const ROOT = 'root'
+const CONVERSATION = threadPlace(ROOT)
+
+const RUN = { idle: 'Idle', queued: 'Queued', running: 'Running' } as const
+
+const message = (
+	id: string,
+	author: string,
+	extra: Partial<CrewMessageType> = {}
+): CrewMessageType => ({
+	id,
+	at: AT,
+	author,
+	authorName: author,
+	body: id,
+	images: [],
+	routing: null,
+	card: null,
+	answer: null,
+	place: id === ROOT ? 'ready' : CONVERSATION,
+	corrected: null,
+	receipt: false,
+	parent: id === ROOT ? null : ROOT,
+	github: null,
+	wokenBy: null,
+	pick: null,
+	...extra,
+})
+
+// A shared room's thread with two agents in it, driven through `step` and
+// through what the room keeps beside it: each agent's status, built by
+// settledStatus as the room builds it, and the thread's replies. Each line
+// logs what waitingOn reads, as the spec's state, for `spock trace` (the
+// module_trace model) to check.
+class Traced {
+	life: ThreadLife = { closedAt: null, closedBy: null, title: null }
+	root: CrewMessageType | null = null
+	replies: Array<CrewMessageType> = []
+	private running = new Set<Member>()
+	private queued = new Set<Member>()
+	private lines: Array<string> = []
+
+	constructor() {
+		this.log('State::init')
+	}
+
+	get statuses(): Record<string, AgentStatusType> {
+		return Object.fromEntries(
+			(Object.keys(MEMBERS) as Array<Member>).map((m) => [
+				MEMBERS[m],
+				settledStatus(
+					undefined,
+					this.running.has(m) ? AT : null,
+					AT,
+					this.running.has(m) ? [CONVERSATION] : [],
+					this.queued.has(m) ? [CONVERSATION] : []
+				)!,
+			])
+		)
+	}
+
+	get waiting(): WaitingOnType {
+		return waitingOn(
+			{ root: this.root!, closedAt: this.life.closedAt },
+			this.replies,
+			this.statuses
+		)
+	}
+
+	open(byAgent: boolean, woken: Array<Member> = []) {
+		this.root = message(ROOT, byAgent ? MEMBERS.a : ADMIN)
+		this.wake(woken)
+		return this.log('State::open', [byAgent])
+	}
+
+	adminPosts(woken: Array<Member> = []) {
+		const posted = this.step({
+			type: 'post',
+			author: ADMIN,
+			members: Object.values(MEMBERS),
+		})
+		expect(posted.wakesMembers).toBe(true)
+		this.replies.push(message(`m${this.replies.length}`, ADMIN))
+		this.wake(woken)
+		return this.log('State::admin_posts')
+	}
+
+	runStarts(m: Member) {
+		this.queued.delete(m)
+		this.running.add(m)
+		return this.log('State::run_starts', [m])
+	}
+
+	wakeFails(m: Member) {
+		this.queued.delete(m)
+		return this.log('State::wake_fails', [m])
+	}
+
+	agentPosts(m: Member) {
+		const posted = this.step({
+			type: 'post',
+			author: MEMBERS[m],
+			members: Object.values(MEMBERS),
+		})
+		expect(posted.wakesMembers).toBe(false)
+		this.replies.push(message(`m${this.replies.length}`, MEMBERS[m]))
+		return this.log('State::agent_posts', [m])
+	}
+
+	agentBringsCard(m: Member) {
+		this.replies.push(
+			message(`card-${m}`, MEMBERS[m], {
+				card: {
+					kind: 'decide',
+					title: 'Which one?',
+					actions: [{ id: 'x', label: 'This one' }],
+					ref: null,
+				},
+			})
+		)
+		return this.log('State::agent_brings_card', [m])
+	}
+
+	runEnds(m: Member) {
+		this.running.delete(m)
+		return this.log('State::run_ends', [m])
+	}
+
+	// The answer goes to the conversation that brought the card, which it
+	// wakes while the thread is open, unless it is a dismissal.
+	adminAnswersCard(m: Member, dismissed = false) {
+		const card = this.replies.find((reply) => reply.id === `card-${m}`)!
+		card.answer = { actionId: 'x', label: 'This one', by: ADMIN, at: AT }
+		if (!this.life.closedAt && !dismissed) this.wake([m])
+		return this.log('State::admin_answers_card', [m, dismissed])
+	}
+
+	adminCloses() {
+		this.step({ type: 'close', by: ADMIN, at: AT })
+		return this.log('State::admin_closes')
+	}
+
+	trace() {
+		return this.lines.join('\n') + '\n'
+	}
+
+	private step(event: ThreadEvent) {
+		const result = step(this.life, event)
+		if (!result.ok) throw new Error(result.error)
+		this.life = result.thread
+		return result
+	}
+
+	// A woken member that is running reads the message in that run.
+	private wake(woken: Array<Member>) {
+		for (const m of woken) if (!this.running.has(m)) this.queued.add(m)
+	}
+
+	private log(name: string, args: Array<string | boolean> = []) {
+		const started = this.root !== null
+		const statuses = this.statuses
+		if (started && !this.life.closedAt && this.waiting.state !== 'working') {
+			// The spec's not_on_you_while_working, on what the app shows.
+			expect(this.running.size + this.queued.size).toBe(0)
+		}
+		this.lines.push(
+			JSON.stringify({
+				action: name,
+				...(args.length ? { args } : {}),
+				state: {
+					started,
+					closed: !!this.life.closedAt,
+					runs: (Object.keys(MEMBERS) as Array<Member>).map((m) => [
+						m,
+						RUN[runIn(statuses[MEMBERS[m]], CONVERSATION)],
+					]),
+					last: !started
+						? 'NoWord'
+						: lastWord(this.root!, this.replies) === 'agent'
+							? 'AgentWord'
+							: 'AdminWord',
+					cards: this.replies
+						.filter(waitsOnAdmin)
+						.map((reply) => memberOf(reply.author)),
+				},
+			})
+		)
+		return this
+	}
+}
+
+const traced = (name: string, run: Traced) =>
+	expect(run.trace()).toMatchFileSnapshot(
+		`../../spec/threads/traces/${name}.jsonl`
+	)
+
+const state = (run: Traced) => run.waiting.state
+
+describe('what a thread waits on', () => {
+	it('open: waits on the agents it woke, or has no answer when it woke nobody', async () => {
+		const woke = new Traced().open(false, ['a'])
+		expect(woke.waiting).toEqual({ state: 'working', working: ['product-1'] })
+		await traced('open', woke)
+
+		const nobody = new Traced().open(false)
+		expect(state(nobody)).toBe('no-answer')
+		await traced('open-wakes-nobody', nobody)
+	})
+
+	it('open by an agent: waits on the admin', async () => {
+		const run = new Traced().open(true)
+		expect(state(run)).toBe('you')
+		await traced('open-by-agent', run)
+	})
+
+	it('run_starts and wake_fails: working until a woken run fails to start', async () => {
+		const run = new Traced().open(false, ['a', 'b'])
+		expect(run.waiting.working).toEqual(['product-1', 'product-2'])
+		run.runStarts('a').wakeFails('b')
+		expect(run.waiting).toEqual({ state: 'working', working: ['product-1'] })
+		run.runEnds('a')
+		expect(state(run)).toBe('no-answer')
+		await traced('wake-fails', run)
+	})
+
+	it('agent_posts and run_ends: an answer in words waits on the admin', async () => {
+		const run = new Traced().open(false, ['a']).runStarts('a').agentPosts('a')
+		expect(state(run)).toBe('working')
+		run.runEnds('a')
+		expect(state(run)).toBe('you')
+		await traced('agent-answers', run)
+	})
+
+	it('admin_posts past a waiting card: working while the run goes, then on the admin (#99)', async () => {
+		const run = new Traced()
+			.open(false, ['a'])
+			.runStarts('a')
+			.agentBringsCard('a')
+		expect(state(run)).toBe('working')
+		run.runEnds('a')
+		expect(state(run)).toBe('you')
+		run.adminPosts(['a'])
+		expect(state(run)).toBe('working')
+		run.runStarts('a').runEnds('a')
+		expect(state(run)).toBe('you')
+		await traced('card-waits-while-working', run)
+	})
+
+	it('admin_answers_card: wakes the member that brought it, and a dismissal wakes nobody', async () => {
+		const run = new Traced()
+			.open(false, ['a', 'b'])
+			.runStarts('a')
+			.runStarts('b')
+			.agentBringsCard('a')
+			.agentBringsCard('b')
+			.runEnds('a')
+			.runEnds('b')
+			.adminAnswersCard('a')
+		expect(run.waiting).toEqual({ state: 'working', working: ['product-1'] })
+		run.runStarts('a').runEnds('a').adminAnswersCard('b', true)
+		expect(state(run)).toBe('no-answer')
+		await traced('answer-card', run)
+	})
+
+	it('admin_closes: waits on nobody, unless a card still waits', async () => {
+		const run = new Traced()
+			.open(false, ['a'])
+			.runStarts('a')
+			.agentBringsCard('a')
+			.adminCloses()
+		expect(state(run)).toBe('you')
+		run.runEnds('a').adminAnswersCard('a')
+		expect(run.waiting).toEqual({ state: 'none', working: [] })
+		await traced('close', run)
+	})
+
+	it('admin_posts after a quiet answer: no answer once the woken run ends without a word', async () => {
+		const run = new Traced()
+			.open(false, ['a'])
+			.runStarts('a')
+			.agentPosts('a')
+			.runEnds('a')
+			.adminPosts(['a'])
+			.runStarts('a')
+			.runEnds('a')
+		expect(state(run)).toBe('no-answer')
+		await traced('no-answer', run)
+	})
+})
+
+const life: ThreadLife = { closedAt: null, closedBy: null, title: null }
+const closed = { ...life, closedAt: AT, closedBy: ADMIN }
+const post = (thread: ThreadLife, author: string, members = ['product-2']) =>
+	step(thread, { type: 'post', author, members })
+
+describe('step', () => {
+	it("lets the admin and the members talk, and wakes members for the admin's posts", () => {
+		expect(post(life, ADMIN)).toEqual({
+			ok: true,
+			thread: life,
+			wakesMembers: true,
+		})
+		expect(post(life, 'product-1', ['product-2', 'product-1'])).toMatchObject({
+			ok: true,
+			wakesMembers: false,
+		})
+		expect(post(life, 'product-1')).toEqual({
+			ok: false,
+			status: 409,
+			error: 'You are not in that thread.',
+		})
+	})
+
+	it('takes no post once the admin closed it', () => {
+		expect(post(closed, ADMIN)).toMatchObject({ ok: false, status: 409 })
+		expect(post(closed, 'product-2')).toMatchObject({ ok: false })
+	})
+
+	it('closes once, keeping when and by whom', () => {
+		const once = step(life, { type: 'close', by: ADMIN, at: AT })
+		expect(once).toMatchObject({ ok: true, thread: closed })
+		const again = step(closed, {
+			type: 'close',
+			by: 'admin:v',
+			at: '2026-12-02T10:00:00.000Z',
+		})
+		expect(again).toMatchObject({ ok: false, status: 409 })
+	})
+
+	it('renames an open thread, and a blank title gives it back its first message', () => {
+		const named = step(life, { type: 'rename', title: '  Streak \n screen ' })
+		expect(named).toMatchObject({
+			ok: true,
+			thread: { title: 'Streak screen' },
+		})
+		expect(
+			step({ ...life, title: 'Streak' }, { type: 'rename', title: ' ' })
+		).toMatchObject({ ok: true, thread: { title: null } })
+		expect(step(closed, { type: 'rename', title: 'Late' })).toMatchObject({
+			ok: false,
+			status: 409,
+		})
+	})
+})
+
+describe('lastWord', () => {
+	const root = message(ROOT, ADMIN)
+	it('skips receipts and cards', () => {
+		expect(lastWord(root, [])).toBe('admin')
+		expect(
+			lastWord(root, [
+				message('r', 'product-1', { receipt: true }),
+				message('c', 'product-1', {
+					card: { kind: 'know', title: null, actions: [], ref: null },
+				}),
+			])
+		).toBe('admin')
+		expect(lastWord(root, [message('m', 'product-1')])).toBe('agent')
+	})
+})
+
+describe('runIn', () => {
+	it('reads a run in the conversation, going or queued', () => {
+		const status = (running: Array<string>, queued: Array<string>) =>
+			settledStatus(undefined, running.length ? AT : null, AT, running, queued)!
+		expect(runIn(status([CONVERSATION], []), CONVERSATION)).toBe('running')
+		expect(runIn(status(['memory'], [CONVERSATION]), CONVERSATION)).toBe(
+			'queued'
+		)
+		expect(runIn(status(['memory'], []), CONVERSATION)).toBe('idle')
+		expect(runIn(undefined, CONVERSATION)).toBe('idle')
+	})
+})
+
+const stage = (closedAt: string | null, goal: string | null, wrap = false) =>
+	stageOf({ closedAt, goal, wrapUpWaits: wrap })
+
+describe('stageOf', () => {
+	it('reads closed, then a waiting wrap-up, then the goal', () => {
+		expect(stage(null, null)).toBe('opened')
+		expect(stage(null, 'Ship the streak screen')).toBe('under-way')
+		expect(stage(null, null, true)).toBe('ready-to-wrap')
+		expect(stage(AT, 'Ship the streak screen', true)).toBe('closed')
+	})
+})

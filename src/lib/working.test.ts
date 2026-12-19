@@ -37,6 +37,15 @@ describe('isWorkingIn', () => {
 		expect(isWorkingIn(status, sunlo)).toBe(false)
 	})
 
+	it('shows a conversation sent something no run has read yet, before its run starts', () => {
+		const sent = { state: 'idle', queued: ['thread:root-1'] }
+		expect(isWorkingIn(sent, threadConversation('root-1'))).toBe(true)
+		expect(isWorkingIn(sent, threadConversation('root-2'))).toBe(false)
+		const busy = { ...working('memory'), queued: ['shared:ready'] }
+		expect(isWorkingIn(busy, ready)).toBe(true)
+		expect(isWorkingIn(busy, sunlo)).toBe(false)
+	})
+
 	it('shows a status from before conversations everywhere, and idle nowhere', () => {
 		const old = { state: 'working', since: '2026-12-02T11:00:00.000Z' }
 		expect(isWorkingIn(old, ownRoom)).toBe(true)

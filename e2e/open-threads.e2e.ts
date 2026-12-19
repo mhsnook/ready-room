@@ -19,7 +19,7 @@ import {
 const ME = 'admin:dev'
 
 const rowOf = async (root: string) => {
-	const rows = threadRows(await threads(), ME)
+	const rows = threadRows(await threads(), ME, {})
 	return { row: rows.find((one) => one.root.id === root), rows }
 }
 

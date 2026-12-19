@@ -91,6 +91,9 @@ export const correct = (messageId: string, to: Array<RoomKey>) =>
 export const closeThread = (root: string) =>
 	api<ThreadType>(`/crew/threads/${root}/close`, {})
 
+export const renameThread = (root: string, title: string) =>
+	request(`/crew/threads/${root}/title`, { method: 'PUT', body: { title } })
+
 export const postInShared = (
 	place: SharedPlaceType,
 	agent: RoomKey,

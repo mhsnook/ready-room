@@ -18,7 +18,7 @@ export function AddressBar({
 	children,
 }: {
 	icon: ReactNode
-	title: string
+	title: ReactNode
 	about: string
 	// The phone's button to the crew list, which a tab strip carries instead.
 	menu?: boolean

@@ -134,6 +134,20 @@ describe('settledStatus with conversations', () => {
 			in: ['memory'],
 		})
 	})
+	it('says which conversations were sent something no run has read, idle or working', () => {
+		const T2 = '2026-10-30T10:02:00.000Z'
+		const idle = { state: 'idle' as const, since: T1 }
+		const sent = settledStatus(idle, null, T3, [], ['thread:a'])
+		expect(sent).toEqual({ state: 'idle', since: T1, queued: ['thread:a'] })
+		expect(settledStatus(sent!, null, T3, [], ['thread:a'])).toBeNull()
+		expect(settledStatus(sent!, null, T3)).toEqual(idle)
+		expect(settledStatus(sent!, T2, T3, ['thread:a'], ['memory'])).toEqual({
+			state: 'working',
+			since: T2,
+			in: ['thread:a'],
+			queued: ['memory'],
+		})
+	})
 })
 
 describe('a thread', () => {

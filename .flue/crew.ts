@@ -230,18 +230,38 @@ export async function deliver(
 ) {
 	const target = crewAgents()[agent]
 	if (!target) return
-	const initialData = conversationData(run, { shared })
-	await dispatch(target, {
-		id: run,
-		...(initialData ? { initialData } : {}),
-		message: {
-			kind: 'signal',
-			type,
-			tagName: type.replace('.', '-'),
-			body,
-			attributes,
-		},
+	const room = await roomFor()
+	await room.queueInput({ agent, run })
+	await dispatchQueued(room, agent, run, target, shared, {
+		kind: 'signal',
+		type,
+		tagName: type.replace('.', '-'),
+		body,
+		attributes,
 	})
+}
+
+// The room counts the input as queued until a run reads it, so one that
+// never reaches the agent is taken back.
+async function dispatchQueued(
+	room: Awaited<ReturnType<typeof roomFor>>,
+	agent: CrewKey,
+	run: RunKey,
+	target: Parameters<typeof dispatch>[0],
+	shared: boolean,
+	message: Parameters<typeof dispatch>[1]['message']
+) {
+	const initialData = conversationData(run, { shared })
+	try {
+		return await dispatch(target, {
+			id: run,
+			...(initialData ? { initialData } : {}),
+			message,
+		})
+	} catch (error) {
+		await room.dropInput({ agent, run })
+		throw error
+	}
 }
 
 // The admin's message in an agent's own room, or in a thread there, with
@@ -258,11 +278,9 @@ export async function deliverDm(
 	if (!target) return
 	const room = await roomFor()
 	await room.queueDm({ agent, messageId, run })
-	const initialData = conversationData(run, { shared })
-	const receipt = await dispatch(target, {
-		id: run,
-		...(initialData ? { initialData } : {}),
-		message: { kind: 'user', body },
+	const receipt = await dispatchQueued(room, agent, run, target, shared, {
+		kind: 'user',
+		body,
 	})
 	await room.trackDm({
 		agent,

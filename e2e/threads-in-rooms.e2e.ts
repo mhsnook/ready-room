@@ -53,11 +53,11 @@ describe('a thread in a shared room', () => {
 		)
 		expect(reply).toMatchObject({ author: 'product-1', parent: asked.id })
 		const list = await threads()
-		expect(threadsIn('ready', list, ME).map((row) => row.root.id)).toContain(
-			asked.id
-		)
 		expect(
-			threadCounts(threadRows(list, ME)).byPlace.get('ready')
+			threadsIn('ready', list, ME, {}).map((row) => row.root.id)
+		).toContain(asked.id)
+		expect(
+			threadCounts(threadRows(list, ME, {})).byPlace.get('ready')
 		).toBeGreaterThan(0)
 	})
 
