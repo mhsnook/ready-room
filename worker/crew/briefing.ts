@@ -143,6 +143,9 @@ export type BriefingInput = {
 		thread: string | null
 		waiting: Array<CrewMessageType>
 		answered: Array<CrewMessageType>
+		// For `memory`: the cards the agent brought in favours that have
+		// closed, which wait where the favour was asked.
+		favours?: Array<CrewMessageType>
 	} | null
 	// The agent's own room's charter.
 	charter: Array<CharterEntryType>
@@ -428,10 +431,21 @@ function cardsText(room: string, cards: NonNullable<BriefingInput['cards']>) {
 				`- [from ${message.authorName}] ${message.card?.title ?? message.body}: "${message.answer?.label}"${inThread(message)}`
 		)
 		.join('\n')
+	const favours = (cards.favours ?? [])
+		.map(
+			(message) =>
+				`- [${message.card?.kind}] ${message.card?.title ?? message.body}: ${message.answer ? `"${message.answer.label}"` : 'waiting'}`
+		)
+		.join('\n')
 	return [
 		`## Cards in ${cards.thread ? 'this thread' : `${room} and its threads`}`,
 		`Waiting on the admin:\n${waiting || '(none)'}`,
 		`Recently answered:\n${answered || '(none)'}`,
+		...(favours
+			? [
+					`Yours from favours you did, which are over, so their answers come here:\n${favours}`,
+				]
+			: []),
 	].join('\n\n')
 }
 

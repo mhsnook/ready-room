@@ -2,7 +2,7 @@ import { createFileRoute } from '@tanstack/react-router'
 import { MessagesSquare } from 'lucide-react'
 import { adminAuthor, isPlace } from '../../../shared/crew'
 import { validateThreadSearch } from '@/lib/room-tabs'
-import { roomQuery, threadsQuery } from '@/lib/crew'
+import { ensureThreadListed, roomQuery, threadsQuery } from '@/lib/crew'
 import { projectsQuery } from '@/lib/projects'
 import {
 	threadFilters,
@@ -24,9 +24,12 @@ export const Route = createFileRoute('/_admin/threads')({
 		}),
 		...(isPlace(search.room) && { room: search.room }),
 	}),
-	loader: ({ context }) =>
+	loaderDeps: ({ search }) => ({ thread: search.thread }),
+	loader: ({ context, deps }) =>
 		Promise.all([
-			context.queryClient.ensureQueryData(threadsQuery()),
+			deps.thread
+				? ensureThreadListed(context.queryClient, deps.thread)
+				: context.queryClient.ensureQueryData(threadsQuery()),
 			context.queryClient.ensureQueryData(roomQuery()),
 			context.queryClient.ensureQueryData(projectsQuery()),
 		]),
@@ -68,7 +71,7 @@ function OpenThreadsPage() {
 					<div className="text-muted-foreground m-auto flex flex-col items-center gap-2 p-6 text-center text-sm">
 						<MessagesSquare className="size-6" />
 						{search.thread
-							? 'This thread is not in the list any more.'
+							? 'There is no such thread.'
 							: 'Pick a thread to read it here.'}
 					</div>
 				)}

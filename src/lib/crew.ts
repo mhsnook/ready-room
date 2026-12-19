@@ -150,13 +150,48 @@ export const agentRoomQuery = (room: RoomKey) =>
 		staleTime: Infinity,
 	})
 
+// Threads too old for the list that a link opened, by their first message.
+// Each fetch of the list asks for them, so a refetch keeps them listed.
+const openedThreads = new Set<string>()
+
 // The threads list (ThreadsSchema). The live socket keeps it current.
 export const threadsQuery = () =>
 	queryOptions({
 		queryKey: ['crew', 'threads'],
-		queryFn: async () => ThreadsSchema.parse(await adminFetch('crew/threads')),
+		queryFn: async () =>
+			ThreadsSchema.parse(
+				await adminFetch(
+					openedThreads.size
+						? `crew/threads?opened=${[...openedThreads].map(encodeURIComponent).join(',')}`
+						: 'crew/threads'
+				)
+			),
 		staleTime: Infinity,
 	})
+
+// Lists a thread a link opened, when it is too old for the list. The server
+// lists a recent thread the same whether it is asked for or not.
+export async function ensureThreadListed(
+	queryClient: QueryClient,
+	root: string
+) {
+	const listed = queryClient.getQueryData(threadsQuery().queryKey)
+	if (
+		openedThreads.has(root) ||
+		listed?.threads.some((thread) => thread.root.id === root)
+	) {
+		await queryClient.ensureQueryData(threadsQuery())
+		return
+	}
+	openedThreads.add(root)
+	// The server reads the first 50.
+	if (openedThreads.size > 50) {
+		openedThreads.delete(openedThreads.values().next().value!)
+	}
+	// A fetch already going was asked without this thread.
+	await queryClient.cancelQueries({ queryKey: threadsQuery().queryKey })
+	await queryClient.fetchQuery({ ...threadsQuery(), staleTime: 0 })
+}
 
 // The weekly meeting. The live socket keeps it current.
 export const commandQuery = () =>

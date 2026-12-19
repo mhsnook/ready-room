@@ -742,8 +742,13 @@ api.get('/crew/messages/:id/place', async (c) => {
 	return place ? c.json(place) : c.json({ error: 'No such message' }, 404)
 })
 
+// `?opened=<root>,<root>`: older threads the app opened by a link, listed too.
 api.get('/crew/threads', async (c) => {
-	return c.json(await (await roomFor()).threads(c.get('admin').uid))
+	const opened = (c.req.query('opened') ?? '')
+		.split(',')
+		.filter(Boolean)
+		.slice(0, 50)
+	return c.json(await (await roomFor()).threads(c.get('admin').uid, opened))
 })
 
 api.post(
