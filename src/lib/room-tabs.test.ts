@@ -39,6 +39,15 @@ const thread = (
 	at: root.at,
 	closedAt: null,
 	seenAt: null,
+	title: null,
+	brief: {
+		context: null,
+		goal: null,
+		finishedWhen: [],
+		adminTodos: [],
+		learnings: [],
+		outcome: null,
+	},
 	...extra,
 })
 

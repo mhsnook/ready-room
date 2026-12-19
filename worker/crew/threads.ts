@@ -1,19 +1,21 @@
-import { openingLines } from '../../shared/blocks'
 import {
 	threadHref,
+	threadTitle,
 	crewKeys,
 	crewNames,
 	displayName,
-	isAdminAuthor,
 	isCrewKey,
 	isSharedPlace,
+	ThreadBriefSchema,
 	type CrewKey,
 	type CrewMessageType,
 	type PlaceType,
 	type SharedPlaceType,
+	type ThreadBriefType,
 } from '../../shared/crew'
 import { stamp, timelineText, type UnreadTimeline } from './briefing'
 import type { Sql } from './paintings'
+import type { ThreadLife } from './thread-lifecycle'
 
 // How a thread began: from the compose bar, from a message already in the
 // room (which becomes its first), from a message in a project's room (by the
@@ -36,7 +38,36 @@ export type ThreadRow = {
 	at: string
 	closed_at: string | null
 	closed_by: string | null
+	// The brief (ThreadBriefType). The lists are JSON.
+	title: string | null
+	context: string | null
+	goal: string | null
+	finished_when: string
+	admin_todos: string
+	learnings: string
+	outcome: string | null
 }
+
+// Written only by the room's thread methods, from what step returns
+// (worker/crew/thread-lifecycle.ts).
+export type ThreadBriefColumns =
+	| 'title'
+	| 'context'
+	| 'goal'
+	| 'finished_when'
+	| 'admin_todos'
+	| 'learnings'
+	| 'outcome'
+
+export const briefOf = (row: ThreadRow): ThreadBriefType =>
+	ThreadBriefSchema.parse({
+		context: row.context,
+		goal: row.goal,
+		finishedWhen: JSON.parse(row.finished_when) as unknown,
+		adminTodos: JSON.parse(row.admin_todos) as unknown,
+		learnings: JSON.parse(row.learnings) as unknown,
+		outcome: row.outcome,
+	})
 
 // The messages before a thread's start that its first run reads as "where
 // you were".
@@ -46,7 +77,7 @@ export const CLOSED_SHOWN_DAYS = 14
 
 export function insertThread(
 	sql: Sql,
-	row: Omit<ThreadRow, 'closed_at' | 'closed_by'>
+	row: Omit<ThreadRow, 'closed_at' | 'closed_by' | ThreadBriefColumns>
 ) {
 	sql`
 		insert into thread (root, place, agent, kind, project, source, started_by, at)
@@ -99,45 +130,53 @@ export const openThreadRows = (sql: Sql, agent: CrewKey): Array<ThreadRow> =>
 		where thread_member.agent = ${agent} and closed_at is null
 		order by thread.at desc`
 
-// True when this call closed it.
-export const closeThreadRow = (
-	sql: Sql,
-	root: string,
-	by: string,
-	at: string
-) =>
-	sql`
-		update thread set closed_at = ${at}, closed_by = ${by}
-		where root = ${root} and closed_at is null
-		returning root`.length > 0
-
-export const threadTitle = (root: Pick<CrewMessageType, 'body'>) =>
-	openingLines(root.body, 80) || '(images)'
-
-const refuse = (error: string) => ({
-	ok: false as const,
-	status: 409 as const,
-	error,
+export const lifeOf = (row: ThreadRow): ThreadLife => ({
+	closedAt: row.closed_at,
+	closedBy: row.closed_by,
+	title: row.title,
 })
 
-export type PostPlan =
-	| { ok: true; wakesMembers: boolean }
-	| { ok: false; status: 409; error: string }
-
-// Who may post in a thread, and who hears it. The admin and its members
-// talk, the admin's posts go to the members (postInThread says which), and
-// only the admin closes it (closeThread).
-export function planPost(input: {
-	thread: Pick<ThreadRow, 'closed_at'>
-	members: ReadonlyArray<string>
-	author: string
-}): PostPlan {
-	const member = input.members.includes(input.author)
-	if (!member && !isAdminAuthor(input.author)) {
-		return refuse('You are not in that thread.')
+// Saves a step's result.
+export function saveThread(
+	sql: Sql,
+	before: ThreadRow,
+	life: ThreadLife
+): ThreadRow {
+	sql`
+		update thread set closed_at = ${life.closedAt}, closed_by = ${life.closedBy},
+			title = ${life.title}
+		where root = ${before.root}`
+	return {
+		...before,
+		closed_at: life.closedAt,
+		closed_by: life.closedBy,
+		title: life.title,
 	}
-	if (input.thread.closed_at) return refuse('The admin closed this thread.')
-	return { ok: true, wakesMembers: !member }
+}
+
+// Every thread gets an empty brief, so each open one starts Opened, and
+// an agent's to-dos can belong to a thread. Safe to run again.
+export function addThreadBriefs(
+	sql: Sql,
+	columns: (table: string) => Set<string>
+) {
+	const thread = columns('thread')
+	if (!thread.has('title')) sql`alter table thread add column title text`
+	if (!thread.has('context')) sql`alter table thread add column context text`
+	if (!thread.has('goal')) sql`alter table thread add column goal text`
+	if (!thread.has('finished_when')) {
+		sql`alter table thread add column finished_when text not null default '[]'`
+	}
+	if (!thread.has('admin_todos')) {
+		sql`alter table thread add column admin_todos text not null default '[]'`
+	}
+	if (!thread.has('learnings')) {
+		sql`alter table thread add column learnings text not null default '[]'`
+	}
+	if (!thread.has('outcome')) sql`alter table thread add column outcome text`
+	if (!columns('todo').has('thread')) {
+		sql`alter table todo add column thread text`
+	}
 }
 
 // The run's own thread, for its <crew-context>.
@@ -187,8 +226,9 @@ export function threadText(input: {
 	const about = thread.project
 		? ` It is about the project \`${thread.project}\`; the GitHub and database tools default to it.`
 		: ''
+	const title = thread.title ? ` Its title is "${thread.title}".` : ''
 	const sections = [
-		`## This thread\n\nThis conversation is a thread in ${input.room}, which ${opener} opened${origin} on ${stamp(thread.at)}.${about} It is a conversation of its own: you see only this thread here, with your memory, to-dos and charter, and not the room's timeline.${company} Its link is [this thread](${threadHref(thread.root)}).\n\nIts first message:\n${timelineText([root])}`,
+		`## This thread\n\nThis conversation is a thread in ${input.room}, which ${opener} opened${origin} on ${stamp(thread.at)}.${title}${about} It is a conversation of its own: you see only this thread here, with your memory, to-dos and charter, and not the room's timeline.${company} Its link is [this thread](${threadHref(thread.root)}).\n\nIts first message:\n${timelineText([root])}`,
 	]
 	if (input.seed?.length) {
 		sections.push(
@@ -211,7 +251,7 @@ export function openThreadsText(
 		threads
 			.map(
 				({ row, root }) =>
-					`- [${threadTitle(root)}](${threadHref(row.root)}), since ${stamp(row.at)}${row.project ? `, about \`${row.project}\`` : ''}`
+					`- [${threadTitle(root, row.title)}](${threadHref(row.root)}), since ${stamp(row.at)}${row.project ? `, about \`${row.project}\`` : ''}`
 			)
 			.join('\n'),
 	].join('\n\n')

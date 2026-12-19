@@ -9,7 +9,13 @@ import {
 	TooltipTrigger,
 } from '@/components/ui/tooltip'
 import { chromeIconButton, MobileSidebarButton } from './crew-sidebar'
-import { Dot } from './crew-parts'
+import { Dot, type DotKind } from './crew-parts'
+
+const dotTitle: Record<DotKind, string> = {
+	unread: 'Something new',
+	waiting: 'Waiting on you',
+	working: 'Working on it',
+}
 
 type SearchUpdate = (prev: Record<string, unknown>) => Record<string, unknown>
 
@@ -20,7 +26,7 @@ export type TabItem = {
 	title: string
 	favicon: ReactNode
 	selected: boolean
-	dot?: 'unread' | 'waiting' | null
+	dot?: DotKind | null
 	// Without it the tab is pinned.
 	onDismiss?: () => void
 }
@@ -120,11 +126,7 @@ function Tab({ tab }: { tab: TabItem }) {
 				{tab.title}
 			</ToolbarLink>
 			{tab.dot && !tab.selected && (
-				<Dot
-					kind={tab.dot}
-					title={tab.dot === 'waiting' ? 'Waiting on you' : 'Something new'}
-					testId="tab-dot"
-				/>
+				<Dot kind={tab.dot} title={dotTitle[tab.dot]} testId="tab-dot" />
 			)}
 			{tab.onDismiss && (
 				<button

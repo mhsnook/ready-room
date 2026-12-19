@@ -25,7 +25,7 @@ import {
 	threadRun,
 	type RunKey,
 } from './runs'
-import { closeThreadRow, insertThread } from './threads'
+import { insertThread } from './threads'
 
 const ROOT = 'mhw1-root'
 const SINCE = '2026-12-01T00:00:00.000Z'
@@ -119,7 +119,7 @@ describe('a card brought from a thread', () => {
 	it('sends it to memory once the thread is closed, and still counts it', () => {
 		const { sql, card } = cardsRoom()
 		card('sketches', threadRun(ROOT))
-		closeThreadRow(sql, ROOT, 'admin:u', '2026-12-01T11:00:00.000Z')
+		sql`update thread set closed_at = '2026-12-01T11:00:00.000Z' where root = ${ROOT}`
 		expect(
 			conversationOf(sql, { id: 'sketches', place: `thread:${ROOT}` })
 		).toBe(MAIN_RUN)

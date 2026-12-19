@@ -1,0 +1,381 @@
+// The admin's thread with the crew (docs/threads.md).
+// Favours are not here: they have a model of their own (spec/favours/).
+//
+// Three parts, which touch only where docs/threads.md says they do:
+// - the stage (`stage`), worked out from three stored facts: whether the
+//   thread is closed, whether a wrap-up card waits, and whether the brief has
+//   a goal;
+// - each member's run in the thread: idle, woken and not started, or running;
+// - what the thread waits on (`waiting_on`), a view of the runs, of who wrote
+//   last and of the cards that wait, which is never stored.
+
+type Member;
+
+// How many times the admin writes, answers a card, keeps a thread going or
+// reopens one. Each of those can wake a member, so an admin who never stops
+// keeps runs going for ever.
+const ACTS: Int;
+// How many times members wake each other with an @mention in a shared
+// room's thread. The hourly wake limit (takeAgentWake) bounds it in the room.
+const MENTIONS: Int;
+
+type Stage =
+    | NotStarted
+    | Opened
+    | UnderWay
+    | ReadyToWrap
+    | Closed
+
+type Run =
+    | Idle
+    | Queued
+    | Running
+
+type Word =
+    | NoWord
+    | AdminWord
+    | AgentWord
+
+// The waiting chip on an Open threads row (`waitingOn` in shared/crew.ts).
+type WaitingOn =
+    | Nothing
+    | OnYou
+    | OnAgent
+    | NoAnswer
+
+struct State {
+    started: Bool,
+    closed: Bool,
+    goal: Bool,
+    runs: Map<Member, Run>,
+    // Who wrote the latest message that is not a receipt.
+    last: Word,
+    // The members with a card that waits on the admin, other than a wrap-up.
+    cards: Set<Member>,
+    // The member whose wrap-up card waits on the admin.
+    wrap: Option<Member>,
+    acts: Int,
+    mentions: Int,
+}
+
+impl State {
+    action init() -> State {
+        State {
+            started: false,
+            closed: false,
+            goal: false,
+            runs: {m -> Idle for m: Member},
+            last: NoWord,
+            cards: {},
+            wrap: None,
+            acts: 0,
+            mentions: 0,
+        }
+    }
+
+    fn stage(self) -> Stage {
+        if !self.started {
+            NotStarted
+        } else if self.closed {
+            Closed
+        } else if self.wrap != None {
+            ReadyToWrap
+        } else if self.goal {
+            UnderWay
+        } else {
+            Opened
+        }
+    }
+
+    fn is_open(self) -> Bool {
+        self.started && !self.closed
+    }
+
+    // A woken member that is running already reads the message in that run.
+    fn wake(self, woken: Set<Member>) -> Map<Member, Run> {
+        {
+            m -> (
+                if m in woken && self.runs[m] == Idle {
+                    Queued
+                } else {
+                    self.runs[m]
+                }
+            ) for m: Member
+        }
+    }
+
+    // From the compose bar, or from a message already in the room, by the
+    // admin or by an agent (take_to_thread). A thread from a message wakes
+    // nobody unless the admin wrote something with it; in a shared room CLEF
+    // may wake any of its members, or none.
+    action open(self, by_agent: Bool) -> State {
+        require !self.started;
+        let woken = one_of({m for m: Member}.subsets());
+        Self {
+            ..self,
+            started: true,
+            last: if by_agent { AgentWord } else { AdminWord },
+            runs: self.wake(woken),
+        }
+    }
+
+    // The room answers a waiting wrap-up "Withdrawn": the thread has moved
+    // past it.
+    action admin_posts(self) -> State {
+        require self.is_open();
+        require self.acts < ACTS;
+        let woken = one_of({m for m: Member}.subsets());
+        Self {
+            ..self,
+            last: AdminWord,
+            runs: self.wake(woken),
+            wrap: None,
+            acts: self.acts + 1,
+        }
+    }
+
+    // The admin from the gear, or a member's run with edit_thread_brief.
+    action goal_changes(self, has: Bool) -> State {
+        require self.is_open();
+        require self.goal != has;
+        Self {
+            ..self,
+            goal: has,
+        }
+    }
+
+    action run_starts(self, m: Member) -> State {
+        require self.runs[m] == Queued;
+        Self {
+            ..self,
+            runs: self.runs.update(m, Running),
+        }
+    }
+
+    // A wake the agent's worker could not take.
+    action wake_fails(self, m: Member) -> State {
+        require self.runs[m] == Queued;
+        Self {
+            ..self,
+            runs: self.runs.update(m, Idle),
+        }
+    }
+
+    // A reply the run was writing when the admin closed the thread is kept,
+    // as today, so this does not need the thread open.
+    action agent_posts(self, m: Member) -> State {
+        require self.runs[m] == Running;
+        Self {
+            ..self,
+            last: AgentWord,
+        }
+    }
+
+    // In a shared room's thread, an @mention wakes the members it names.
+    action agent_mentions(self, m: Member) -> State {
+        require self.runs[m] == Running;
+        require self.is_open();
+        require self.mentions < MENTIONS;
+        let woken = one_of({o for o: Member if o != m}.subsets());
+        Self {
+            ..self,
+            last: AgentWord,
+            runs: self.wake(woken),
+            mentions: self.mentions + 1,
+        }
+    }
+
+    action agent_brings_card(self, m: Member) -> State {
+        require self.runs[m] == Running;
+        require self.is_open();
+        Self {
+            ..self,
+            cards: self.cards | {m},
+        }
+    }
+
+    // A later proposal replaces an earlier one, so one wrap-up waits at most.
+    action agent_proposes_wrap(self, m: Member) -> State {
+        require self.runs[m] == Running;
+        require self.is_open();
+        Self {
+            ..self,
+            wrap: Some(m),
+        }
+    }
+
+    // Completed or failed.
+    action run_ends(self, m: Member) -> State {
+        require self.runs[m] == Running;
+        Self {
+            ..self,
+            runs: self.runs.update(m, Idle),
+        }
+    }
+
+    // The answer goes to the conversation that brought the card, which it
+    // wakes while the thread is open. Once it has closed, the answer goes to
+    // the agent's own room instead. A dismissal wakes nobody: the
+    // conversation hears it on its next run.
+    action admin_answers_card(self, m: Member, dismissed: Bool) -> State {
+        require m in self.cards;
+        require self.acts < ACTS;
+        Self {
+            ..self,
+            cards: self.cards - {m},
+            runs: if self.is_open() && !dismissed { self.wake({m}) } else { self.runs },
+            acts: self.acts + 1,
+        }
+    }
+
+    // "Keep working" on the wrap-up card: its answer wakes the member that
+    // proposed it.
+    action admin_keeps_working(self) -> State {
+        require self.acts < ACTS;
+        require let Some(m) = self.wrap;
+        Self {
+            ..self,
+            wrap: None,
+            runs: self.wake({m}),
+            acts: self.acts + 1,
+        }
+    }
+
+    // "Close thread" on the wrap-up card, or Close in the address bar at any
+    // open stage. Nobody is woken: kept learnings and leftovers are written
+    // by the room, not by a run.
+    action admin_closes(self) -> State {
+        require self.is_open();
+        Self {
+            ..self,
+            closed: true,
+            wrap: None,
+        }
+    }
+
+    action admin_reopens(self) -> State {
+        require self.closed;
+        require self.acts < ACTS;
+        Self {
+            ..self,
+            closed: false,
+            acts: self.acts + 1,
+        }
+    }
+
+    action next(self) -> State {
+        any m: Member,
+        has: Bool {
+            self.open(has),
+            self.admin_posts(),
+            self.goal_changes(has),
+            self.run_starts(m),
+            self.wake_fails(m),
+            self.agent_posts(m),
+            self.agent_mentions(m),
+            self.agent_brings_card(m),
+            self.agent_proposes_wrap(m),
+            self.run_ends(m),
+            self.admin_answers_card(m, has),
+            self.admin_keeps_working(),
+            self.admin_closes(),
+            self.admin_reopens(),
+        }
+    }
+
+    fn owed(self) -> Bool {
+        exists m: Member {
+            self.runs[m] != Idle
+        }
+    }
+
+    fn card_waits(self) -> Bool {
+        self.cards.len() > 0 || self.wrap != None
+    }
+
+    // A run going, or about to, says so before anything else. A thread with
+    // nothing running waits on the admin when a card waits or an agent wrote
+    // last, and has had no answer when the admin wrote last.
+    fn waiting_on(self) -> WaitingOn {
+        if !self.started {
+            Nothing
+        } else if self.closed {
+            if self.card_waits() { OnYou } else { Nothing }
+        } else if self.owed() {
+            OnAgent
+        } else if self.card_waits() || self.last == AgentWord {
+            OnYou
+        } else {
+            NoAnswer
+        }
+    }
+
+    fn wrap_only_while_open(self) -> Bool {
+        self.wrap == None || self.is_open()
+    }
+
+    // Issue #99. It holds by the order of `waiting_on`'s checks, and guards
+    // that order.
+    fn not_on_you_while_working(self) -> Bool {
+        !(self.is_open() && self.owed()) || self.waiting_on() != OnYou
+    }
+
+    // A closed thread wakes nobody.
+    fn closed_wakes_nobody(self, next: State) -> Bool {
+        !next.closed
+        || (
+            all m: Member {
+                !(next.runs[m] == Queued && self.runs[m] == Idle)
+            }
+        )
+    }
+
+    // Once the admin stops, every run ends and the thread waits on the admin
+    // or on nobody.
+    fn every_thread_comes_to_rest() -> Temporal {
+        eventually(always(fn(s: State) { !s.owed() }))
+    }
+
+    // The admin can close a thread from wherever it is.
+    fn always_closable() -> Temporal {
+        always(possibly(fn(s: State) { s.stage() == Closed }))
+    }
+}
+
+model proposed {
+    type Member = {a, b};
+    const ACTS = 3;
+    const MENTIONS = 2;
+    init = State::init;
+    next = State::next;
+    invariants = [
+        State::wrap_only_while_open,
+        State::not_on_you_while_working,
+    ];
+    step_properties = [State::closed_wakes_nobody];
+    properties = [State::always_closable];
+    deadlock = false;
+}
+
+model proposed_rests {
+    ..proposed;
+    properties = [State::every_thread_comes_to_rest];
+    fairness = [
+        all m: Member {
+            weakly_fair(fn(s: State) { s.run_starts(m) })
+        },
+        all m: Member {
+            weakly_fair(fn(s: State) { s.run_ends(m) })
+        },
+    ];
+}
+
+// For `spock trace` on the logs worker/crew/thread-lifecycle.test.ts writes.
+// Nothing they log shows the brief's goal, so a change to it may come
+// between any two lines. A trace cannot check always_closable, which
+// `proposed` does.
+model module_trace {
+    ..proposed;
+    properties = [];
+    hidden = [State::goal_changes];
+}

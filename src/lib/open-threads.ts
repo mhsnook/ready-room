@@ -1,12 +1,14 @@
 import { useEffect, useState } from 'react'
 import { useQuery } from '@tanstack/react-query'
-import { openingLines } from '../../shared/blocks'
 import { plural } from '../../shared/standards'
 import {
 	crew,
 	isSharedPlace,
 	READY_ROOM,
 	roomOfPlace,
+	threadTitle,
+	waitingOn,
+	type AgentStatusType,
 	type CrewKey,
 	type CrewMessageType,
 	type FavourType,
@@ -14,8 +16,14 @@ import {
 	type ProjectType,
 	type ThreadsType,
 	type ThreadType,
+	type WaitingOnType,
 } from '../../shared/crew'
-import { threadCardsWaiting, threadsQuery, threadUnread } from './crew'
+import {
+	threadCardsWaiting,
+	threadsQuery,
+	threadUnread,
+	useStatuses,
+} from './crew'
 import { sharedRoomName } from './projects'
 
 // A thread as Open threads lists it: the admin's thread with the crew,
@@ -23,6 +31,7 @@ import { sharedRoomName } from './projects'
 export type ThreadRow = {
 	thread: ThreadType
 	root: CrewMessageType
+	title: string
 	place: PlaceType
 	// Everyone in the thread.
 	faces: Array<CrewKey>
@@ -31,12 +40,13 @@ export type ThreadRow = {
 	replyCount: number
 	lastAt: string
 	unread: number
+	// Cards that wait on the admin.
 	waiting: number
+	waitingOn: WaitingOnType
 	closedAt: string | null
 }
 
-export const threadTitle = (root: CrewMessageType) =>
-	openingLines(root.body, 80) || 'Images'
+type Statuses = Readonly<Record<string, AgentStatusType>>
 
 // "Miles's room", "Ready Room", "Sunlo's room".
 export function placeLabel(
@@ -49,21 +59,28 @@ export function placeLabel(
 	return isSharedPlace(place) ? sharedRoomName(place, projects) : place
 }
 
-// Keyed by the cached list, so rows are built once for each change to it.
+// Keyed by the cached list, so rows are built once for each change to it
+// or to the agents' statuses.
 const rowsByList = new WeakMap<
 	ThreadsType,
-	{ myAuthor: string; rows: Array<ThreadRow> }
+	{ myAuthor: string; statuses: Statuses; rows: Array<ThreadRow> }
 >()
 
-export function threadRows(data: ThreadsType, myAuthor: string) {
+export function threadRows(
+	data: ThreadsType,
+	myAuthor: string,
+	statuses: Statuses = {}
+) {
 	const cached = rowsByList.get(data)
-	if (cached?.myAuthor === myAuthor) return cached.rows
+	if (cached?.myAuthor === myAuthor && cached.statuses === statuses) {
+		return cached.rows
+	}
 	const rows = data.threads
 		.map((thread) =>
-			toRow(thread, data.replies[thread.root.id] ?? [], myAuthor)
+			toRow(thread, data.replies[thread.root.id] ?? [], myAuthor, statuses)
 		)
 		.toSorted(byLatest)
-	rowsByList.set(data, { myAuthor, rows })
+	rowsByList.set(data, { myAuthor, statuses, rows })
 	return rows
 }
 
@@ -74,17 +91,20 @@ export const byLatest = (a: ThreadRow, b: ThreadRow) =>
 export const threadsIn = (
 	place: PlaceType,
 	data: ThreadsType,
-	myAuthor: string
-) => threadRows(data, myAuthor).filter((row) => row.place === place)
+	myAuthor: string,
+	statuses: Statuses = {}
+) => threadRows(data, myAuthor, statuses).filter((row) => row.place === place)
 
 function toRow(
 	thread: ThreadType,
 	replies: Array<CrewMessageType>,
-	myAuthor: string
+	myAuthor: string,
+	statuses: Statuses
 ): ThreadRow {
 	return {
 		thread,
 		root: thread.root,
+		title: threadTitle(thread.root, thread.title),
 		place: thread.place,
 		faces: thread.members,
 		project: thread.project,
@@ -92,6 +112,7 @@ function toRow(
 		...written(thread.root, replies),
 		unread: threadUnread(thread, replies, myAuthor),
 		waiting: threadCardsWaiting(replies),
+		waitingOn: waitingOn(thread, replies, statuses),
 		closedAt: thread.closedAt,
 	}
 }
@@ -154,7 +175,7 @@ export const matchesFilter = (
 	now: number
 ) =>
 	filter === 'waiting'
-		? row.waiting > 0
+		? row.waitingOn.state === 'you'
 		: filter === 'quiet'
 			? isQuiet(row, now)
 			: true
@@ -179,7 +200,8 @@ export const cardsWaitingText = (count: number) =>
 // Every room's threads, from the one list the live socket keeps current.
 export function useThreadRows(myAuthor: string) {
 	const { data } = useQuery(threadsQuery())
-	return data ? threadRows(data, myAuthor) : []
+	const statuses = useStatuses()
+	return data ? threadRows(data, myAuthor, statuses) : []
 }
 
 // For the sidebar: threads with something new, and open threads. A room

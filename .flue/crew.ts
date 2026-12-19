@@ -230,6 +230,8 @@ export async function deliver(
 ) {
 	const target = crewAgents()[agent]
 	if (!target) return
+	const room = await roomFor()
+	await room.queueInput({ agent, run })
 	const initialData = conversationData(run, { shared })
 	await dispatch(target, {
 		id: run,
@@ -241,6 +243,9 @@ export async function deliver(
 			body,
 			attributes,
 		},
+	}).catch(async (error: unknown) => {
+		await room.dropInput({ agent, run })
+		throw error
 	})
 }
 
@@ -258,11 +263,15 @@ export async function deliverDm(
 	if (!target) return
 	const room = await roomFor()
 	await room.queueDm({ agent, messageId, run })
+	await room.queueInput({ agent, run })
 	const initialData = conversationData(run, { shared })
 	const receipt = await dispatch(target, {
 		id: run,
 		...(initialData ? { initialData } : {}),
 		message: { kind: 'user', body },
+	}).catch(async (error: unknown) => {
+		await room.dropInput({ agent, run })
+		throw error
 	})
 	await room.trackDm({
 		agent,

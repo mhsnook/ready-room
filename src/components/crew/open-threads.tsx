@@ -25,6 +25,7 @@ import {
 } from '@/components/ui/select'
 import {
 	displayName,
+	threadTitle,
 	type ThreadType,
 	type PlaceType,
 } from '../../../shared/crew'
@@ -43,7 +44,6 @@ import {
 	listedUnder,
 	quietDays,
 	placeLabel,
-	threadTitle,
 	useMinuteClock,
 	type ThreadFilter,
 	type ThreadRow,
@@ -53,6 +53,8 @@ import { AddressBar } from './address-bar'
 import { MobileSidebarButton } from './crew-sidebar'
 import { ThreadBody } from './dm-thread'
 import { FavourChip } from './favour-chip'
+import { ThreadTitle } from './thread-title'
+import { WaitingChip } from './waiting-chip'
 import { SidePanel } from './side-panel'
 
 export type OpenThreadsSearch = {
@@ -272,14 +274,14 @@ function ThreadRowItem({
 			<AgentAvatars agents={row.faces} />
 			<div className="min-w-0 flex-1">
 				<div className="flex items-baseline gap-2">
+					<WaitingChip waiting={row.waitingOn} />
 					<ToolbarLink
 						render={<Link to="." search={withThread(row.root.id)} />}
 						aria-current={selected || undefined}
 						className="min-w-0 truncate text-sm font-semibold after:absolute after:inset-0"
 					>
-						{threadTitle(row.root)}
+						{row.title}
 					</ToolbarLink>
-					{row.waiting > 0 && <WaitingChip />}
 					<span className="text-muted-foreground text-meta ms-auto shrink-0">
 						{shortWhen(row.lastAt)}
 					</span>
@@ -333,17 +335,6 @@ function CloseItButton({ root }: { root: string }) {
 	)
 }
 
-function WaitingChip() {
-	return (
-		<span
-			className="bg-waiting text-waiting-foreground text-meta shrink-0 rounded px-1.5 font-medium"
-			data-testid="open-thread-waiting"
-		>
-			Waiting on you
-		</span>
-	)
-}
-
 function ClosedThisWeek({
 	rows,
 	selected,
@@ -359,7 +350,7 @@ function ClosedThisWeek({
 					Closed this week · {rows.length}
 				</span>
 				<span className="min-w-0 flex-1 truncate">
-					{rows.map((row) => threadTitle(row.root)).join(', ')}
+					{rows.map((row) => row.title).join(', ')}
 				</span>
 				<ChevronDown className="size-3.5 shrink-0 group-data-panel-open:rotate-180" />
 			</CollapsibleTrigger>
@@ -375,9 +366,7 @@ function ClosedThisWeek({
 								data-testid="open-threads-closed-item"
 								data-key={row.root.id}
 							>
-								<span className="min-w-0 flex-1 truncate">
-									{threadTitle(row.root)}
-								</span>
+								<span className="min-w-0 flex-1 truncate">{row.title}</span>
 								<span className="shrink-0">
 									{shortWhen(row.closedAt ?? '')}
 								</span>
@@ -416,7 +405,7 @@ export function ThreadAddressBar({
 	return (
 		<AddressBar
 			icon={<AgentAvatars agents={row.faces} size="sm" />}
-			title={threadTitle(row.root)}
+			title={<ThreadTitle row={row} />}
 			about={useOpenedLine(row)}
 			menu={menu}
 		>

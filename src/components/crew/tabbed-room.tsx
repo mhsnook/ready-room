@@ -7,13 +7,8 @@ import {
 } from 'lucide-react'
 import { useSuspenseQuery } from '@tanstack/react-query'
 import type { CrewMessageType, PlaceType } from '../../../shared/crew'
-import { favoursByRoot, threadsQuery } from '@/lib/crew'
-import {
-	threadCounts,
-	threadsIn,
-	threadTitle,
-	type ThreadRow,
-} from '@/lib/open-threads'
+import { favoursByRoot, threadsQuery, useStatuses } from '@/lib/crew'
+import { threadCounts, threadsIn, type ThreadRow } from '@/lib/open-threads'
 import {
 	hideTab,
 	NEW_THREAD,
@@ -37,9 +32,10 @@ export function useRoomThreads(
 	myAuthor: string,
 	start: (message: CrewMessageType) => ReactNode
 ) {
+	const statuses = useStatuses()
 	const { data: rows } = useSuspenseQuery({
 		...threadsQuery(),
-		select: (list) => threadsIn(place, list, myAuthor),
+		select: (list) => threadsIn(place, list, myAuthor, statuses),
 	})
 	const { data: favours } = useSuspenseQuery({
 		...threadsQuery(),
@@ -120,14 +116,14 @@ export function TabbedRoom({
 			(row): TabItem => ({
 				key: row.root.id,
 				search: withThread(row.root.id),
-				title: threadTitle(row.root),
+				title: row.title,
 				favicon: row.project ? (
 					<ProjectFavicon project={row.project} />
 				) : (
 					<MessageSquare className="text-chrome-muted" />
 				),
 				selected: row.root.id === selected,
-				dot: row.waiting ? 'waiting' : row.unread ? 'unread' : null,
+				dot: tabDot(row),
 				onDismiss: () => {
 					hideTab(row)
 					if (row.root.id === selected) openThread(place, null)
@@ -231,3 +227,10 @@ export function TabbedRoom({
 
 const stripButton =
 	'text-chrome-foreground hover:bg-chrome-active hover:text-chrome-foreground aria-pressed:bg-chrome-active aria-pressed:text-chrome-accent'
+
+// The waiting chip's state as the tab's dot, else the unread dot.
+function tabDot(row: ThreadRow): TabItem['dot'] {
+	if (row.waitingOn.state === 'you') return 'waiting'
+	if (row.waitingOn.state === 'working') return 'working'
+	return row.unread ? 'unread' : null
+}

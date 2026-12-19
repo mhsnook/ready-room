@@ -121,24 +121,36 @@ export function runOfConversation(data: ConversationData | undefined): RunKey {
 }
 
 // The status an agent should show, given when the first of its running runs
-// started (null when none is running), or null when its status already
-// shows that.
+// started (null when none is running) and the conversations with input no
+// run has read, or null when its status already shows that.
 export function settledStatus(
 	status: AgentStatusType | undefined,
 	since: string | null,
 	at: string,
-	running: Array<RunKey> = []
+	running: Array<RunKey> = [],
+	queued: Array<RunKey> = []
 ): AgentStatusType | null {
+	const sameQueue = (status?.queued ?? []).join() === queued.join()
+	const waiting = queued.length ? { queued } : {}
 	if (since) {
 		const same =
 			status?.state === 'working' &&
 			status.since === since &&
-			(status.in ?? []).join() === running.join()
+			(status.in ?? []).join() === running.join() &&
+			sameQueue
 		return same
 			? null
-			: { state: 'working', since, ...(running.length ? { in: running } : {}) }
+			: {
+					state: 'working',
+					since,
+					...(running.length ? { in: running } : {}),
+					...waiting,
+				}
 	}
-	return status?.state === 'idle' ? null : { state: 'idle', since: at }
+	if (status?.state === 'idle') {
+		return sameQueue ? null : { state: 'idle', since: status.since, ...waiting }
+	}
+	return { state: 'idle', since: at, ...waiting }
 }
 
 // The conversation a woken agent hears a message in: a thread's own for

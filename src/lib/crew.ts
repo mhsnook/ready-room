@@ -1169,6 +1169,21 @@ export function useCloseThread() {
 	})
 }
 
+export function useRenameThread() {
+	const queryClient = useQueryClient()
+	return useMutation({
+		mutationFn: async (input: { root: string; title: string }) =>
+			ThreadSchema.parse(
+				await adminFetch(`crew/threads/${input.root}/title`, {
+					method: 'PUT',
+					json: { title: input.title },
+				})
+			),
+		onSuccess: (thread) => upsertThread(queryClient, thread),
+		onError: (error) => toastError(error.message),
+	})
+}
+
 export function useCloseFavour() {
 	const queryClient = useQueryClient()
 	return useMutation({
@@ -1399,9 +1414,22 @@ export const favourConversation = (root: string) => (conversation: string) =>
 export const inOwnRoom = (conversation: string) =>
 	!conversation.startsWith('shared:')
 
-// Working in the conversation a room shows. A status saved before rooms had
-// conversations of their own does not say where.
+const NO_STATUSES: RoomStateType['statuses'] = {}
+
+// Every agent's status, which the live socket keeps current.
+export function useStatuses() {
+	const { data } = useQuery(roomQuery())
+	return data?.statuses ?? NO_STATUSES
+}
+
+// Working, or sent something no run has read yet, in the conversation a
+// room shows. A status saved before rooms had conversations of their own
+// does not say where.
 export const isWorkingIn = (
-	status: { state: string; in?: Array<string> } | undefined,
+	status:
+		| { state: string; in?: Array<string>; queued?: Array<string> }
+		| undefined,
 	shown: (conversation: string) => boolean
-) => isWorking(status) && (!status?.in || status.in.some(shown))
+) =>
+	(isWorking(status) && (!status?.in || status.in.some(shown))) ||
+	!!status?.queued?.some(shown)

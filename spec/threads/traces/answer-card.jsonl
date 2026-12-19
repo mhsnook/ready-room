@@ -1,0 +1,12 @@
+{"action":"State::init","state":{"started":false,"closed":false,"runs":[["a","Idle"],["b","Idle"]],"last":"NoWord","cards":[]}}
+{"action":"State::open","args":[false],"state":{"started":true,"closed":false,"runs":[["a","Queued"],["b","Queued"]],"last":"AdminWord","cards":[]}}
+{"action":"State::run_starts","args":["a"],"state":{"started":true,"closed":false,"runs":[["a","Running"],["b","Queued"]],"last":"AdminWord","cards":[]}}
+{"action":"State::run_starts","args":["b"],"state":{"started":true,"closed":false,"runs":[["a","Running"],["b","Running"]],"last":"AdminWord","cards":[]}}
+{"action":"State::agent_brings_card","args":["a"],"state":{"started":true,"closed":false,"runs":[["a","Running"],["b","Running"]],"last":"AdminWord","cards":["a"]}}
+{"action":"State::agent_brings_card","args":["b"],"state":{"started":true,"closed":false,"runs":[["a","Running"],["b","Running"]],"last":"AdminWord","cards":["a","b"]}}
+{"action":"State::run_ends","args":["a"],"state":{"started":true,"closed":false,"runs":[["a","Idle"],["b","Running"]],"last":"AdminWord","cards":["a","b"]}}
+{"action":"State::run_ends","args":["b"],"state":{"started":true,"closed":false,"runs":[["a","Idle"],["b","Idle"]],"last":"AdminWord","cards":["a","b"]}}
+{"action":"State::admin_answers_card","args":["a",false],"state":{"started":true,"closed":false,"runs":[["a","Queued"],["b","Idle"]],"last":"AdminWord","cards":["b"]}}
+{"action":"State::run_starts","args":["a"],"state":{"started":true,"closed":false,"runs":[["a","Running"],["b","Idle"]],"last":"AdminWord","cards":["b"]}}
+{"action":"State::run_ends","args":["a"],"state":{"started":true,"closed":false,"runs":[["a","Idle"],["b","Idle"]],"last":"AdminWord","cards":["b"]}}
+{"action":"State::admin_answers_card","args":["b",true],"state":{"started":true,"closed":false,"runs":[["a","Idle"],["b","Idle"]],"last":"AdminWord","cards":[]}}

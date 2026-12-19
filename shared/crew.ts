@@ -1,4 +1,5 @@
 import { z } from 'zod'
+import { openingLines } from './blocks'
 import { COACH } from './weekly-plan'
 import { StatusLineSchema, WaitingBriefSchema } from './weekly'
 
@@ -940,6 +941,9 @@ export const AgentStatusSchema = z.object({
 	// `shared:<place>` for a shared room, `thread:<id>` for a thread.
 	// Missing on statuses saved before rooms had conversations of their own.
 	in: z.array(z.string()).optional(),
+	// The conversations it has been sent a message or a signal in that no
+	// run has read yet.
+	queued: z.array(z.string()).optional(),
 })
 export type AgentStatusType = z.infer<typeof AgentStatusSchema>
 
@@ -1125,6 +1129,37 @@ export function rulesThatFit(rules: ReadonlyArray<string>) {
 	return count
 }
 
+export const ChecklistItemSchema = z.object({
+	text: z.string(),
+	done: z.boolean(),
+})
+
+export const LearningSchema = z.object({
+	text: z.string(),
+	// The agent, or "admin:<uid>", that wrote it.
+	by: z.string(),
+	// Where it goes at close, if kept: an agent's memory, or a project's
+	// rules.
+	target: z.union([
+		z.object({ agent: z.enum(crewKeys) }),
+		z.object({ project: z.string() }),
+	]),
+	keep: z.boolean(),
+})
+
+// What a thread is for, and how it went.
+export const ThreadBriefSchema = z.object({
+	context: z.string().nullable(),
+	goal: z.string().nullable(),
+	finishedWhen: z.array(ChecklistItemSchema),
+	// What the admin owes in the thread. An agent's are rows of `todo`.
+	adminTodos: z.array(ChecklistItemSchema),
+	learnings: z.array(LearningSchema),
+	// Set at close, from the wrap-up card.
+	outcome: z.string().nullable(),
+})
+export type ThreadBriefType = z.infer<typeof ThreadBriefSchema>
+
 // A thread: a conversation of its own with the agent that owns it. The
 // admin's thread with an agent starts from the compose bar, from a message
 // in the room, or from a message in a project's room. Its first message is
@@ -1153,8 +1188,96 @@ export const ThreadSchema = z.object({
 	closedAt: z.string().nullable(),
 	// When this admin last read it, before this visit.
 	seenAt: z.string().nullable(),
+	// Null until someone names it: threadTitle falls back to the first
+	// message.
+	title: z.string().nullable(),
+	brief: ThreadBriefSchema,
 })
 export type ThreadType = z.infer<typeof ThreadSchema>
+
+export const THREAD_TITLE_MAX = 120
+
+// What a thread or a favour is called.
+export const threadTitle = (
+	root: Pick<CrewMessageType, 'body'>,
+	title: string | null = null
+) => title ?? (openingLines(root.body, 80) || 'Images')
+
+// The stage chip: `stage` in spec/threads/lifecycle.spock.
+export const threadStages = [
+	'opened',
+	'under-way',
+	'ready-to-wrap',
+	'closed',
+] as const
+export type ThreadStageType = (typeof threadStages)[number]
+
+export function stageOf(input: {
+	closedAt: string | null
+	goal: string | null
+	wrapUpWaits: boolean
+}): ThreadStageType {
+	if (input.closedAt) return 'closed'
+	if (input.wrapUpWaits) return 'ready-to-wrap'
+	return input.goal ? 'under-way' : 'opened'
+}
+
+export type RunInType = 'idle' | 'queued' | 'running'
+
+// An agent's run in one of its conversations, from its status.
+export function runIn(
+	status: AgentStatusType | undefined,
+	conversation: string
+): RunInType {
+	if (status?.state === 'working' && status.in?.includes(conversation)) {
+		return 'running'
+	}
+	return status?.queued?.includes(conversation) ? 'queued' : 'idle'
+}
+
+// Who wrote the thread's latest message. Receipts are the room's, and a
+// card is not a word to answer: an answered card leaves the turn where it
+// was.
+export function lastWord(
+	root: CrewMessageType,
+	replies: ReadonlyArray<CrewMessageType>
+): 'admin' | 'agent' {
+	const last = [root, ...replies].findLast(
+		(message) => !message.receipt && !message.card
+	)
+	return last && isCrewKey(last.author) ? 'agent' : 'admin'
+}
+
+// The waiting chip: `waiting_on` in spec/threads/lifecycle.spock.
+export const waitingStates = ['you', 'working', 'no-answer', 'none'] as const
+export type WaitingStateType = (typeof waitingStates)[number]
+
+export type WaitingOnType = {
+	state: WaitingStateType
+	// The agents whose run in the thread is queued or running.
+	working: Array<CrewKey>
+}
+
+// A run queued or going says so before a card that waits does (#99).
+export function waitingOn(
+	thread: Pick<ThreadType, 'root' | 'closedAt'>,
+	replies: ReadonlyArray<CrewMessageType>,
+	statuses: Readonly<Record<string, AgentStatusType>>
+): WaitingOnType {
+	const cardWaits = replies.some(waitsOnAdmin)
+	if (thread.closedAt) {
+		return { state: cardWaits ? 'you' : 'none', working: [] }
+	}
+	const conversation = threadPlace(thread.root.id)
+	const working = crewKeys.filter(
+		(key) => runIn(statuses[key], conversation) !== 'idle'
+	)
+	if (working.length) return { state: 'working', working }
+	if (cardWaits || lastWord(thread.root, replies) === 'agent') {
+		return { state: 'you', working }
+	}
+	return { state: 'no-answer', working }
+}
 
 // How a favour ended: closed by one of its two agents, at the reply limit,
 // by the helper's run ending with no reply (lapsed), by the asker's ending

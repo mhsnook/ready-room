@@ -2,30 +2,37 @@ import { DatabaseSync } from 'node:sqlite'
 import { describe, expect, it } from 'vitest'
 import { routesThroughClef, type CrewMessageType } from '../../shared/crew'
 import type { Sql } from './paintings'
+import { columnsOf } from './github-log.fixture'
 import { roomTable } from './rituals.fixture'
 import {
 	addMember,
-	closeThreadRow,
+	addThreadBriefs,
+	briefOf,
 	insertThread,
+	lifeOf,
 	openThreadRows,
 	openThreadsText,
-	planPost,
+	saveThread,
 	threadMembers,
 	threadRow,
 	shownThreadRows,
 	threadText,
+	type ThreadBriefColumns,
 	type ThreadRow,
 } from './threads'
 
-// The room's own DDL for the thread tables, so a test never runs against a
-// copy that drifted.
+// The room's own DDL for the thread tables, migrated, so a test never runs
+// against a copy that drifted.
 function room() {
 	const db = new DatabaseSync(':memory:')
-	db.exec(['thread', 'thread_member', 'message'].map(roomTable).join('\n'))
+	db.exec(
+		['thread', 'thread_member', 'message', 'todo'].map(roomTable).join('\n')
+	)
 	const sql: Sql = <T>(
 		strings: TemplateStringsArray,
 		...values: Array<string | number | null>
 	) => db.prepare(strings.join('?')).all(...values) as Array<T>
+	addThreadBriefs(sql, columnsOf(sql))
 	return sql
 }
 
@@ -33,7 +40,7 @@ const thread = (
 	root: string,
 	at: string,
 	extra: Partial<ThreadRow> = {}
-): Omit<ThreadRow, 'closed_at' | 'closed_by'> => ({
+): Omit<ThreadRow, 'closed_at' | 'closed_by' | ThreadBriefColumns> => ({
 	root,
 	place: 'room:product-2',
 	agent: 'product-2',
@@ -71,13 +78,20 @@ const message = (
 
 const roots = (rows: Array<ThreadRow>) => rows.map((row) => row.root)
 
+const close = (sql: Sql, root: string, at: string) =>
+	saveThread(sql, threadRow(sql, root)!, {
+		closedAt: at,
+		closedBy: 'admin:u',
+		title: null,
+	})
+
 describe('the thread store', () => {
 	it('lists every thread: open, closed lately, or kept, newest first', () => {
 		const sql = room()
 		insertThread(sql, thread('a', '2026-12-01T10:00:00Z'))
 		insertThread(sql, thread('b', '2026-12-02T10:00:00Z'))
 		insertThread(sql, thread('c', '2026-11-01T10:00:00Z'))
-		closeThreadRow(sql, 'c', 'admin:u', '2026-11-02T10:00:00Z')
+		close(sql, 'c', '2026-11-02T10:00:00Z')
 		const list = (since: string, keep?: Array<string>) =>
 			roots(shownThreadRows(sql, since, keep))
 		expect(list('2026-11-20T00:00:00Z')).toEqual(['b', 'a'])
@@ -89,20 +103,30 @@ describe('the thread store', () => {
 		const sql = room()
 		insertThread(sql, thread('a', '2026-12-01T10:00:00Z'))
 		insertThread(sql, thread('b', '2026-12-02T10:00:00Z'))
-		closeThreadRow(sql, 'a', 'admin:u', '2026-12-03T10:00:00Z')
+		close(sql, 'a', '2026-12-03T10:00:00Z')
 		expect(roots(openThreadRows(sql, 'product-2'))).toEqual(['b'])
 	})
 
-	it('closes a thread once', () => {
+	it('starts a thread with no title and an empty brief, and saves what step returns', () => {
 		const sql = room()
 		insertThread(sql, thread('a', '2026-12-01T10:00:00Z'))
-		expect(closeThreadRow(sql, 'a', 'admin:u', '2026-12-02T10:00:00Z')).toBe(
-			true
-		)
-		expect(closeThreadRow(sql, 'a', 'admin:u', '2026-12-03T10:00:00Z')).toBe(
-			false
-		)
-		expect(threadRow(sql, 'a')?.closed_at).toBe('2026-12-02T10:00:00Z')
+		const row = threadRow(sql, 'a')!
+		expect(lifeOf(row)).toEqual({ closedAt: null, closedBy: null, title: null })
+		expect(briefOf(row)).toEqual({
+			context: null,
+			goal: null,
+			finishedWhen: [],
+			adminTodos: [],
+			learnings: [],
+			outcome: null,
+		})
+		const life = {
+			closedAt: '2026-12-02T10:00:00Z',
+			closedBy: 'admin:u',
+			title: 'Streak screen',
+		}
+		expect(saveThread(sql, row, life)).toEqual(threadRow(sql, 'a'))
+		expect(lifeOf(threadRow(sql, 'a')!)).toEqual(life)
 	})
 
 	it('starts a thread with its agent as member, or with nobody, and adds each agent once', () => {
@@ -139,35 +163,30 @@ describe('the thread store', () => {
 	})
 })
 
-const post = (
-	row: Parameters<typeof planPost>[0]['thread'] & { agent: string },
-	author: string,
-	members: Array<string> = [row.agent]
-) => planPost({ thread: row, members, author })
-
-describe('planPost', () => {
-	const admins = { agent: 'product-2', closed_at: null } as const
-
-	it("lets the admin and the members talk in the admin's thread, and wakes members for the admin", () => {
-		expect(post(admins, 'admin:u')).toEqual({ ok: true, wakesMembers: true })
-		expect(post(admins, 'product-1', ['product-2', 'product-1'])).toEqual({
-			ok: true,
-			wakesMembers: false,
-		})
-		expect(post(admins, 'product-2')).toEqual({
-			ok: true,
-			wakesMembers: false,
-		})
-		expect(post(admins, 'product-1')).toMatchObject({ ok: false })
-	})
-
-	it('takes no post once the admin closed it', () => {
-		expect(
-			post({ ...admins, closed_at: '2026-12-02' }, 'admin:u')
-		).toMatchObject({
-			ok: false,
-			status: 409,
-		})
+describe('addThreadBriefs', () => {
+	it('gives every thread an empty brief and to-dos a thread, and runs again safely', () => {
+		const db = new DatabaseSync(':memory:')
+		db.exec(['thread', 'todo'].map(roomTable).join('\n'))
+		const sql: Sql = <T>(
+			strings: TemplateStringsArray,
+			...values: Array<string | number | null>
+		) => db.prepare(strings.join('?')).all(...values) as Array<T>
+		sql`
+			insert into thread (root, place, agent, kind, started_by, at, closed_at)
+			values ('a', 'room:product-2', 'product-2', 'compose', 'admin:u',
+				'2026-12-01T10:00:00Z', null),
+				('b', 'ready', null, 'compose', 'admin:u',
+				'2026-12-01T11:00:00Z', '2026-12-02T10:00:00Z')`
+		sql`insert into todo (agent, text, at) values ('product-2', 'Draft it', 'x')`
+		addThreadBriefs(sql, columnsOf(sql))
+		addThreadBriefs(sql, columnsOf(sql))
+		const rows = sql<ThreadRow>`select * from thread order by root`
+		expect(rows.map(lifeOf)).toEqual([
+			{ closedAt: null, closedBy: null, title: null },
+			{ closedAt: '2026-12-02T10:00:00Z', closedBy: null, title: null },
+		])
+		expect(rows.map((row) => briefOf(row).finishedWhen)).toEqual([[], []])
+		expect(sql`select thread from todo`).toEqual([{ thread: null }])
 	})
 })
 
@@ -176,6 +195,13 @@ describe("a thread's briefing", () => {
 		...thread('a', '2026-12-01T10:00:00Z'),
 		closed_at: null,
 		closed_by: null,
+		title: null,
+		context: null,
+		goal: null,
+		finished_when: '[]',
+		admin_todos: '[]',
+		learnings: '[]',
+		outcome: null,
 	}
 	const alone = {
 		agent: 'product-2',
@@ -198,6 +224,21 @@ describe("a thread's briefing", () => {
 		expect(text).toContain('## Where you were')
 		expect(text).toContain('Ada: We need designs')
 		expect(text).toContain('## This thread, latest messages\n\n(nothing new)')
+	})
+
+	it('gives its title, once it has one', () => {
+		const text = (title: string | null) =>
+			threadText({
+				thread: { ...row, title },
+				...alone,
+				root: message('a', 'Designs for the streak screen'),
+				room: 'your own room',
+				sourceRoom: null,
+				seed: null,
+				unread: { since: true, messages: [] },
+			})
+		expect(text('Streak screen')).toContain('Its title is "Streak screen".')
+		expect(text(null)).not.toContain('Its title is')
 	})
 
 	it('leaves "Where you were" out after the first run', () => {
@@ -244,6 +285,11 @@ describe("a thread's briefing", () => {
 				'- [Designs for the streak screen more](thread:a), since 2026-12-01 10:00 UTC, about `sunlo`',
 			].join('\n\n')
 		)
+		expect(
+			openThreadsText([
+				{ row: { ...row, title: 'Streak' }, root: message('a', 'Designs') },
+			])
+		).toContain('- [Streak](thread:a)')
 		expect(openThreadsText([])).toBeNull()
 	})
 })
