@@ -6,6 +6,7 @@ import {
 	isSharedPlace,
 	READY_ROOM,
 	roomOfPlace,
+	threadStage,
 	threadTitle,
 	waitingOn,
 	type AgentStatusType,
@@ -15,6 +16,7 @@ import {
 	type PlaceType,
 	type ProjectType,
 	type ThreadsType,
+	type ThreadStageType,
 	type ThreadType,
 	type WaitingOnType,
 } from '../../shared/crew'
@@ -43,6 +45,7 @@ export type ThreadRow = {
 	// Cards that wait on the admin.
 	waiting: number
 	waitingOn: WaitingOnType
+	stage: ThreadStageType
 	closedAt: string | null
 }
 
@@ -113,6 +116,7 @@ function toRow(
 		unread: threadUnread(thread, replies, myAuthor),
 		waiting: threadCardsWaiting(replies),
 		waitingOn: waitingOn(thread, replies, statuses),
+		stage: threadStage(thread, replies),
 		closedAt: thread.closedAt,
 	}
 }
@@ -166,7 +170,7 @@ export function useMinuteClock() {
 	return now
 }
 
-export const threadFilters = ['waiting', 'quiet'] as const
+export const threadFilters = ['waiting', 'wrap', 'quiet'] as const
 export type ThreadFilter = (typeof threadFilters)[number]
 
 export const matchesFilter = (
@@ -176,9 +180,11 @@ export const matchesFilter = (
 ) =>
 	filter === 'waiting'
 		? row.waitingOn.state === 'you'
-		: filter === 'quiet'
-			? isQuiet(row, now)
-			: true
+		: filter === 'wrap'
+			? row.stage === 'ready-to-wrap'
+			: filter === 'quiet'
+				? isQuiet(row, now)
+				: true
 
 // Open, or closed with a card that still waits on the admin, which the
 // sidebar's amber dot still counts.

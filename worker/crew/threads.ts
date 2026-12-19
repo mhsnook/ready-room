@@ -6,8 +6,12 @@ import {
 	displayName,
 	isCrewKey,
 	isSharedPlace,
+	learningTargetName,
+	stageNames,
 	ThreadBriefSchema,
+	type ChecklistItemType,
 	type CrewKey,
+	type ThreadStageType,
 	type CrewMessageType,
 	type PlaceType,
 	type SharedPlaceType,
@@ -134,6 +138,7 @@ export const lifeOf = (row: ThreadRow): ThreadLife => ({
 	closedAt: row.closed_at,
 	closedBy: row.closed_by,
 	title: row.title,
+	brief: briefOf(row),
 })
 
 // Saves a step's result.
@@ -142,16 +147,25 @@ export function saveThread(
 	before: ThreadRow,
 	life: ThreadLife
 ): ThreadRow {
-	sql`
-		update thread set closed_at = ${life.closedAt}, closed_by = ${life.closedBy},
-			title = ${life.title}
-		where root = ${before.root}`
-	return {
+	const saved: ThreadRow = {
 		...before,
 		closed_at: life.closedAt,
 		closed_by: life.closedBy,
 		title: life.title,
+		context: life.brief.context,
+		goal: life.brief.goal,
+		finished_when: JSON.stringify(life.brief.finishedWhen),
+		admin_todos: JSON.stringify(life.brief.adminTodos),
+		learnings: JSON.stringify(life.brief.learnings),
+		outcome: life.brief.outcome,
 	}
+	sql`
+		update thread set closed_at = ${saved.closed_at}, closed_by = ${saved.closed_by},
+			title = ${saved.title}, context = ${saved.context}, goal = ${saved.goal},
+			finished_when = ${saved.finished_when}, admin_todos = ${saved.admin_todos},
+			learnings = ${saved.learnings}, outcome = ${saved.outcome}
+		where root = ${before.root}`
+	return saved
 }
 
 // Every thread gets an empty brief, so each open one starts Opened, and
@@ -182,6 +196,7 @@ export function addThreadBriefs(
 // The run's own thread, for its <crew-context>.
 export function threadText(input: {
 	thread: ThreadRow
+	stage: ThreadStageType
 	// The agent whose run it is, and everyone in the thread with it.
 	agent: CrewKey
 	members: ReadonlyArray<CrewKey>
@@ -230,6 +245,7 @@ export function threadText(input: {
 	const sections = [
 		`## This thread\n\nThis conversation is a thread in ${input.room}, which ${opener} opened${origin} on ${stamp(thread.at)}.${title}${about} It is a conversation of its own: you see only this thread here, with your memory, to-dos and charter, and not the room's timeline.${company} Its link is [this thread](${threadHref(thread.root)}).\n\nIts first message:\n${timelineText([root])}`,
 	]
+	sections.push(briefText(briefOf(thread), input.stage))
 	if (input.seed?.length) {
 		sections.push(
 			`## Where you were\n\nThe messages up to where this thread began:\n\n${timelineText(input.seed)}`
@@ -237,6 +253,37 @@ export function threadText(input: {
 	}
 	sections.push(latest)
 	return sections.join('\n\n')
+}
+
+const checklist = (items: ReadonlyArray<ChecklistItemType>) =>
+	items.map((item) => `  - [${item.done ? 'x' : ' '}] ${item.text}`)
+
+// What the thread is for, as its members keep it with edit_thread_brief.
+export function briefText(brief: ThreadBriefType, stage: ThreadStageType) {
+	const lines = [
+		...(brief.context ? [`- Context: ${brief.context}`] : []),
+		...(brief.goal ? [`- Goal: ${brief.goal}`] : []),
+		...(brief.finishedWhen.length
+			? ['- Finished when:', ...checklist(brief.finishedWhen)]
+			: []),
+		...(brief.adminTodos.length
+			? ["- The admin's to-dos:", ...checklist(brief.adminTodos)]
+			: []),
+		...(brief.learnings.length
+			? [
+					'- Learnings, which go where each points when the thread closes, if the admin keeps them:',
+					...brief.learnings.map(
+						(learning) =>
+							`  - ${learning.text} (for ${learningTargetName(learning.target)}${learning.keep ? '' : ', set aside'})`
+					),
+				]
+			: []),
+	]
+	const intro = `## Its brief\n\nIts stage is ${stageNames[stage]}.`
+	if (!lines.length) {
+		return `${intro} Its brief is empty. Once you see what the thread is for, write its context, goal and what finished looks like with edit_thread_brief.`
+	}
+	return `${intro} You keep its brief with edit_thread_brief, and the admin from the thread's gear:\n\n${lines.join('\n')}`
 }
 
 // The open threads in the agent's room, a line each, for its `memory`

@@ -826,6 +826,9 @@ export const CardSchema = z.object({
 		'paintings',
 		'svgs',
 		'verification',
+		// A member's proposal to close its thread (docs/threads.md). Nothing
+		// brings one yet.
+		'wrap-up',
 	]),
 	title: z.string().nullable(),
 	// Empty for a card with nothing to answer.
@@ -986,6 +989,8 @@ export const TodoSchema = z.object({
 	done: z.boolean(),
 	at: z.string(),
 	doneAt: z.string().nullable(),
+	// The thread's root, for a to-do the agent added in a thread.
+	thread: z.string().nullable(),
 })
 export type TodoType = z.infer<typeof TodoSchema>
 
@@ -1159,6 +1164,41 @@ export const ThreadBriefSchema = z.object({
 	outcome: z.string().nullable(),
 })
 export type ThreadBriefType = z.infer<typeof ThreadBriefSchema>
+export type ChecklistItemType = z.infer<typeof ChecklistItemSchema>
+export type LearningType = z.infer<typeof LearningSchema>
+
+export const learningTargetName = (target: LearningType['target']) =>
+	'agent' in target
+		? `${displayName(target.agent)}'s memory`
+		: `the rules of ${target.project}`
+
+export const BRIEF_TEXT_MAX = 2000
+export const BRIEF_LINE_MAX = 300
+export const BRIEF_ITEMS_MAX = 20
+
+const BriefLine = z.string().trim().min(1).max(BRIEF_LINE_MAX)
+const BriefList = <T extends z.ZodType>(item: T) =>
+	z.array(item).max(BRIEF_ITEMS_MAX)
+
+// A change to a thread's brief, from the gear or edit_thread_brief: each
+// field given replaces the brief's, and an empty context or goal clears it.
+// The outcome is the wrap-up card's, so neither edits it.
+export const BriefEditSchema = z
+	.object({
+		context: z.string().trim().max(BRIEF_TEXT_MAX),
+		goal: z.string().trim().max(BRIEF_LINE_MAX),
+		finishedWhen: BriefList(ChecklistItemSchema.extend({ text: BriefLine })),
+		adminTodos: BriefList(ChecklistItemSchema.extend({ text: BriefLine })),
+		// `by` is the editor's for a new learning. `keep` is the admin's to
+		// set, and starts ticked.
+		learnings: BriefList(
+			LearningSchema.pick({ target: true })
+				.extend({ text: BriefLine })
+				.extend({ keep: z.boolean().optional() })
+		),
+	})
+	.partial()
+export type BriefEditType = z.infer<typeof BriefEditSchema>
 
 // A thread: a conversation of its own with the agent that owns it. The
 // admin's thread with an agent starts from the compose bar, from a message
@@ -1221,6 +1261,26 @@ export function stageOf(input: {
 	if (input.wrapUpWaits) return 'ready-to-wrap'
 	return input.goal ? 'under-way' : 'opened'
 }
+
+export const stageNames: Record<ThreadStageType, string> = {
+	opened: 'Opened',
+	'under-way': 'Under way',
+	'ready-to-wrap': 'Ready to wrap',
+	closed: 'Closed',
+}
+
+export const isWaitingWrapUp = (message: CrewMessageType) =>
+	message.card?.kind === 'wrap-up' && !message.answer
+
+export const threadStage = (
+	thread: Pick<ThreadType, 'closedAt' | 'brief'>,
+	replies: ReadonlyArray<CrewMessageType>
+) =>
+	stageOf({
+		closedAt: thread.closedAt,
+		goal: thread.brief.goal,
+		wrapUpWaits: replies.some(isWaitingWrapUp),
+	})
 
 // An agent's run in one of its conversations, from its status.
 export function runIn(

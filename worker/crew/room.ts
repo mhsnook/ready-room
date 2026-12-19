@@ -33,6 +33,9 @@ import {
 	replyTo,
 	routesThroughClef,
 	isCrewKey,
+	isWaitingWrapUp,
+	stageOf,
+	type BriefEditType,
 	roomKeys,
 	roomNames,
 	roomOfPlace,
@@ -306,6 +309,8 @@ import {
 	rootOfRun,
 	sharedRun,
 	settledStatus,
+	INPUT_QUEUED_MS,
+	queuedConversations,
 	threadOfRun,
 	threadRun,
 	type RunKey,
@@ -2780,6 +2785,58 @@ export class CrewRoom extends Agent<Env, RoomStateType> {
 		return { ok: true, thread: this.toThread(renamed, input.uid)! }
 	}
 
+	// The admin's edit from the gear, or a member's with edit_thread_brief,
+	// which adds a receipt to the thread saying what it changed.
+	editThreadBrief(input: {
+		root: string
+		by: string
+		edit: BriefEditType & { title?: string }
+	}):
+		| { ok: true; thread: ThreadType }
+		| { ok: false; status: 400 | 404 | 409; error: string } {
+		const sql = this.sql.bind(this)
+		const row = threadRow(sql, input.root)
+		if (!row) return { ok: false, status: 404, error: 'No such thread' }
+		const projects = new Set(this.projects().map((project) => project.key))
+		const unknown = input.edit.learnings?.find(
+			(learning) =>
+				'project' in learning.target && !projects.has(learning.target.project)
+		)
+		if (unknown && 'project' in unknown.target) {
+			return {
+				ok: false,
+				status: 400,
+				error: `No project "${unknown.target.project}"`,
+			}
+		}
+		const stepped = stepThread(lifeOf(row), {
+			type: 'editBrief',
+			by: input.by,
+			members: threadMembers(sql, row.root),
+			edit: input.edit,
+		})
+		if (!stepped.ok) return stepped
+		const edited = saveThread(sql, row, stepped.thread)
+		if (isCrewKey(input.by) && stepped.changes.length) {
+			this.insert({
+				author: input.by,
+				authorName: displayName(input.by),
+				body: [
+					'Edited the brief:',
+					...stepped.changes.map((c) => `- ${c}`),
+				].join('\n'),
+				routing: null,
+				card: null,
+				place: threadPlace(row.root),
+				receipt: true,
+				parent: row.root,
+			})
+		}
+		const thread = this.toThread(edited, null)!
+		this.push({ type: 'thread', thread })
+		return { ok: true, thread }
+	}
+
 	// Notes the thread's conversation had not read go to `memory`, and the
 	// favours asked in it close. The closed row, or null when it was closed
 	// already.
@@ -3109,6 +3166,11 @@ export class CrewRoom extends Agent<Env, RoomStateType> {
 			unread.since || joining ? null : this.seedOf(row, rootMessage, source)
 		return threadText({
 			thread: row,
+			stage: stageOf({
+				closedAt: row.closed_at,
+				goal: row.goal,
+				wrapUpWaits: this.openCards(threadPlace(root)).some(isWaitingWrapUp),
+			}),
 			agent,
 			members: threadMembers(sql, root),
 			root: rootMessage,
@@ -3842,27 +3904,30 @@ export class CrewRoom extends Agent<Env, RoomStateType> {
 		const running = this.sql<{ conversation: string; at: string }>`
 			select conversation, at from conversation_run where agent = ${agent}
 			order by conversation`
-		const queued = this.sql<{ conversation: RunKey }>`
-			select distinct conversation from conversation_input
-			where agent = ${agent} order by conversation`
 		const since = running.map((row) => row.at).toSorted()[0] ?? null
 		const status = settledStatus(
 			this.state.statuses[agent],
 			since,
 			now(),
 			running.map((row) => row.conversation),
-			queued.map((row) => row.conversation)
+			queuedConversations(this.sql.bind(this), agent)
 		)
 		if (status) this.setStatus(agent, status)
 	}
 
 	// A message or a signal on its way to one of the agent's conversations
-	// (deliver and queueDm), before any run reads it.
-	queueInput(input: { agent: CrewKey; run: RunKey }) {
+	// (deliver and queueDm), before any run reads it. The row stays for a run
+	// to take, but stops counting as queued after INPUT_QUEUED_MS.
+	async queueInput(input: { agent: CrewKey; run: RunKey }) {
 		this.sql`
 			insert into conversation_input (agent, conversation, at)
 			values (${input.agent}, ${input.run}, ${now()})`
 		this.settleStatus(input.agent)
+		await this.schedule(INPUT_QUEUED_MS / 1000 + 1, 'inputLapsed', input.agent)
+	}
+
+	inputLapsed(agent: CrewKey) {
+		this.settleStatus(agent)
 	}
 
 	// An input that could not be delivered.
@@ -3894,11 +3959,11 @@ export class CrewRoom extends Agent<Env, RoomStateType> {
 
 	// The admin's message is about to go to the agent as a user turn, in its
 	// `memory` or in a thread's conversation.
-	queueDm(input: { agent: CrewKey; messageId: string; run: RunKey }) {
+	async queueDm(input: { agent: CrewKey; messageId: string; run: RunKey }) {
 		this.sql`
 			insert or ignore into dm_turn (message_id, agent, at, conversation)
 			values (${input.messageId}, ${input.agent}, ${now()}, ${input.run})`
-		this.queueInput(input)
+		await this.queueInput(input)
 	}
 
 	// Flue admitted the turn: follow the reply.
@@ -4243,6 +4308,7 @@ export class CrewRoom extends Agent<Env, RoomStateType> {
 			done: number
 			at: string
 			done_at: string | null
+			thread: string | null
 		}>`select * from todo where agent = ${agent} and (done = 0 or done_at > ${twoWeeksAgo()})
 				order by done, id`.map((row) => ({
 			id: row.id,
@@ -4251,6 +4317,7 @@ export class CrewRoom extends Agent<Env, RoomStateType> {
 			done: row.done === 1,
 			at: row.at,
 			doneAt: row.done_at,
+			thread: row.thread,
 		}))
 		const memory = this.sql<MemoryType>`
 			select id, kind, domain, text, at from memory
@@ -4403,7 +4470,7 @@ export class CrewRoom extends Agent<Env, RoomStateType> {
 	}
 
 	addTodo(agent: CrewKey, text: string, note: string | null, run: RunKey) {
-		const id = this.saveTodo(agent, text, note)
+		const id = this.saveTodo(agent, text, note, threadOfRun(run))
 		this.workspaceEdited(agent, `added to-do "${text}"`, run)
 		return id
 	}
@@ -6849,10 +6916,15 @@ export class CrewRoom extends Agent<Env, RoomStateType> {
 		}
 	}
 
-	private saveTodo(agent: CrewKey, text: string, note: string | null) {
+	private saveTodo(
+		agent: CrewKey,
+		text: string,
+		note: string | null,
+		thread: string | null = null
+	) {
 		const { id } = this.sql<{ id: number }>`
-			insert into todo (agent, text, note, at)
-			values (${agent}, ${text}, ${note}, ${now()})
+			insert into todo (agent, text, note, at, thread)
+			values (${agent}, ${text}, ${note}, ${now()}, ${thread})
 			returning id`[0]
 		return id
 	}

@@ -62,6 +62,7 @@ export function readKept(sql: Sql): KeptType {
 				done: number
 				at: string
 				done_at: string | null
+				thread: string | null
 			}>`select * from todo order by done, at desc, id desc`
 		).map((row) => ({
 			id: row.id,
@@ -71,6 +72,7 @@ export function readKept(sql: Sql): KeptType {
 			done: row.done === 1,
 			at: row.at,
 			doneAt: row.done_at,
+			thread: row.thread,
 		})),
 		openItems: mine(
 			sql<KeptType['openItems'][number]>`

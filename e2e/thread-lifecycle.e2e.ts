@@ -8,7 +8,9 @@ import {
 import { threadRows } from '../src/lib/open-threads'
 import {
 	closeThread,
+	editBrief,
 	eventually,
+	faux,
 	listen,
 	renameThread,
 	startThread,
@@ -113,5 +115,86 @@ describe("a thread's title", () => {
 		await closeThread(root)
 		expect((await renameThread(root, 'Late')).status).toBe(409)
 		expect((await renameThread('no-such-root', 'Late')).status).toBe(404)
+	})
+})
+
+describe("a thread's brief", () => {
+	it("takes an agent's edit with a receipt line for each change, and moves the stage", async () => {
+		const thread = await startThread(
+			'product-1',
+			`Plan the streak screen\n${faux('edit_thread_brief', {
+				title: 'Streak screen',
+				goal: 'Ship the new streak screen',
+				finishedWhen: [{ text: 'Layouts picked' }, { text: 'Shipped' }],
+				learnings: [{ text: 'Ask for two layouts', target: 'sunlo' }],
+			})}`
+		)
+		const root = thread.root.id
+		expect((await rowOf(root))?.stage).toBe('opened')
+		const row = await eventually(async () => {
+			const found = await rowOf(root)
+			return found?.stage === 'under-way' ? found : null
+		})
+		expect(row.title).toBe('Streak screen')
+		expect(row.thread.brief).toMatchObject({
+			goal: 'Ship the new streak screen',
+			finishedWhen: [
+				{ text: 'Layouts picked', done: false },
+				{ text: 'Shipped', done: false },
+			],
+			learnings: [
+				{
+					text: 'Ask for two layouts',
+					by: 'product-1',
+					target: { project: 'sunlo' },
+					keep: true,
+				},
+			],
+		})
+		const receipt = row.replies.find(
+			(reply) => reply.receipt && reply.body.startsWith('Edited the brief:')
+		)
+		expect(receipt?.author).toBe('product-1')
+		expect(receipt?.body.split('\n')).toEqual([
+			'Edited the brief:',
+			'- named the thread "Streak screen"',
+			'- set the goal: Ship the new streak screen',
+			'- added "Layouts picked" to Finished when',
+			'- added "Shipped" to Finished when',
+			'- added a learning for the rules of sunlo: "Ask for two layouts"',
+		])
+	})
+
+	it("takes the admin's edit from the gear with no receipt, and none once it is closed", async () => {
+		const thread = await startThread('product-2', 'Which palette?')
+		const root = thread.root.id
+		const edited = await editBrief(root, {
+			goal: 'Pick a palette',
+			adminTodos: [{ text: 'Send the brand colours', done: false }],
+		})
+		expect(edited.status).toBe(200)
+		const saved = JSON.parse(edited.text) as ThreadType
+		expect(saved.brief.goal).toBe('Pick a palette')
+		expect(saved.brief.adminTodos).toEqual([
+			{ text: 'Send the brand colours', done: false },
+		])
+		const row = await rowOf(root)
+		expect(row?.stage).toBe('under-way')
+		expect(row?.replies.some((reply) => reply.body.startsWith('Edited'))).toBe(
+			false
+		)
+
+		expect(
+			(
+				await editBrief(root, {
+					learnings: [{ text: 'x', target: { project: 'no-such' } }],
+				})
+			).status
+		).toBe(400)
+		expect((await editBrief(root, { goal: 'x'.repeat(301) })).status).toBe(400)
+		expect((await editBrief('no-such-root', { goal: 'x' })).status).toBe(404)
+		await closeThread(root)
+		expect((await editBrief(root, { goal: '' })).status).toBe(409)
+		expect((await rowOf(root))?.stage).toBe('closed')
 	})
 })

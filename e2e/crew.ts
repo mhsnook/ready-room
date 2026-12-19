@@ -1,4 +1,5 @@
 import type {
+	BriefEditType,
 	CrewMessageType,
 	ThreadType,
 	RoomEvent,
@@ -93,6 +94,9 @@ export const closeThread = (root: string) =>
 
 export const renameThread = (root: string, title: string) =>
 	request(`/crew/threads/${root}/title`, { method: 'PUT', body: { title } })
+
+export const editBrief = (root: string, edit: BriefEditType) =>
+	request(`/crew/threads/${root}/brief`, { method: 'PUT', body: edit })
 
 export const postInShared = (
 	place: SharedPlaceType,
