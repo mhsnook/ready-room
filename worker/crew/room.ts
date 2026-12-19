@@ -3784,6 +3784,10 @@ export class CrewRoom extends Agent<Env, RoomStateType> {
 				const at = this.runPlace(agent, run)
 				this.recordOutcomes(agent, since, run)
 				this.postReceipt(agent, { run, since }, at)
+				// Sent before the run began, so it would have read them.
+				this.sql`
+					delete from conversation_input
+					where agent = ${agent} and conversation = ${run} and at <= ${since}`
 			}
 			this.endRun(agent, run)
 			return wakes
@@ -3800,6 +3804,10 @@ export class CrewRoom extends Agent<Env, RoomStateType> {
 		const wakes = this.endFavourTurns(agent, run, true)
 		this.sql`
 			delete from run_message
+			where agent = ${agent} and conversation = ${run}`
+		// A run that failed before it started reads nothing it was sent.
+		this.sql`
+			delete from conversation_input
 			where agent = ${agent} and conversation = ${run}`
 		this.endRun(agent, run)
 		return wakes

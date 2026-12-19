@@ -57,6 +57,40 @@ describe('what a thread waits on', () => {
 			socket.close()
 		}
 	})
+
+	it('has no answer once a run fails, and nothing left queued', async () => {
+		const socket = await listen()
+		try {
+			const thread = await startThread(
+				'product-2',
+				'This fails: faux post_to_room {not json}'
+			)
+			const conversation = `thread:${thread.root.id}`
+			const sent = () =>
+				socket.events.flatMap((event) =>
+					event.type === 'cf_agent_state'
+						? [(event.state as RoomStateType).statuses['product-2']]
+						: []
+				)
+			const failed = await eventually(async () => {
+				if (!sent().some((status) => status?.queued?.includes(conversation))) {
+					return null
+				}
+				const status = sent().at(-1)
+				if (!status || status.queued?.includes(conversation)) return null
+				if (status.state === 'working' && status.in?.includes(conversation)) {
+					return null
+				}
+				const row = await rowOf(thread.root.id, { 'product-2': status })
+				return row?.waitingOn.state === 'no-answer' ? row : null
+			})
+			expect(
+				failed.replies.filter((reply) => reply.author === 'product-2')
+			).toEqual(failed.replies.filter((reply) => reply.receipt))
+		} finally {
+			socket.close()
+		}
+	})
 })
 
 describe("a thread's title", () => {
