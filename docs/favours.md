@@ -70,7 +70,7 @@ The chip shows the spec's `view`, one state each, as `data-state`: `working` (th
 
 ## How it is checked
 
-- `scripts/check-spec.sh`: spock checks every model in `spec/`, then checks each trace in `spec/favours/traces/` against `proposed.spock`'s `module_trace` model, which hides the steps the module never sees (a run starting, the hour's wakes changing). spock is fetched at a pinned version and is not a dependency of the app.
+- `scripts/check-spec.sh`, meant as a step of CI's check job: spock checks every model in `spec/`, then checks each trace in `spec/favours/traces/` against `proposed.spock`'s `module_trace` model, which hides the steps the module never sees (a run starting, the hour's wakes changing). spock is fetched at a pinned version and is not a dependency of the app.
 - `worker/crew/favours.test.ts`: one test for each action of the spec. Each writes its trace as a file snapshot, so a change to `step` that changes a trace shows in the diff and is checked against the model.
 - `e2e/favours.e2e.ts`: the lifecycle through the room and the scripted model: a reply heard where it was asked, a lapse, a failed run, an answered favour, a follow-up, closing with the thread, and the admin closing one.
 - `worker/crew/conversations.test.ts`: the migration, on old-shape rows.
@@ -78,3 +78,9 @@ The chip shows the spec's `view`, one state each, as `data-state`: `working` (th
 ## The tools
 
 spock (leostera/spock, 0.18) writes and checks the model. It checks every reachable state, prints the shortest path to a failure, checks liveness without Java, and checks logs of real runs against the model (`spock trace`), which is how the module's tests are tied to it. It does not draw a graph; the diagram above is drawn by hand from the model.
+
+## Working with Keiko
+
+1. The flow document starts with a table: each state the reader can tell apart, each event, and who causes it. The model is written from that table, and what the check finds comes back as plain questions.
+2. One mockup for each state of the model's `view`, named after it (`favour-chip.working.html`), which the component renders as `data-state`.
+3. For each change between two of those states that the reader watches or causes, one line: the model's action, what the reader sees change, and timing or focus where it matters.
