@@ -10,7 +10,7 @@ import {
 	type WrapUpStateType,
 	type WrapUpType,
 } from '../../../shared/crew'
-import { WrapUpCardFace } from './wrap-up-card'
+import { WrapUpBody, wrapUpOutcome } from './wrap-up-card'
 
 const AT = '2026-12-01T10:00:00.000Z'
 
@@ -72,47 +72,20 @@ const card = (answer: WrapUpAnswerType | null): CrewMessageType => ({
 const render = (answer: WrapUpAnswerType | null) =>
 	renderToStaticMarkup(
 		<QueryClientProvider client={new QueryClient()}>
-			<WrapUpCardFace
-				message={card(answer)}
-				wrapUp={wrapUp}
-				members={['product-2', 'product-1']}
-				projects={[{ key: 'sunlo', name: 'Sunlo' }]}
-				choices={{
-					keep: [true, false],
-					leftovers: wrapUp.leftovers.map((leftover) => leftover.to),
-				}}
-				onChoices={() => {}}
-				onAnswer={() => {}}
-				busy={false}
-			/>
+			<WrapUpBody message={card(answer)} wrapUp={wrapUp} />
 		</QueryClientProvider>
 	)
 
 const text = (html: string) =>
 	html.replace(/<[^>]+>/g, '').replaceAll('&#x27;', "'")
 
-// One answer for each state, and what its line says.
-const shown: Record<WrapUpStateType, [WrapUpAnswerType | null, Array<string>]> =
+// One answer for each state, and what its folded line says.
+const shown: Record<WrapUpStateType, [WrapUpAnswerType | null, RegExp | null]> =
 	{
-		waiting: [
-			null,
-			[
-				'Ready to wrap',
-				'The streak screen shipped.',
-				'Layouts picked',
-				"Keiko's memory",
-				'the rules of sunlo',
-				'Announce it',
-				'Close thread',
-				'Keep working',
-			],
-		],
-		'kept-working': ['keep-working', ['Kept working, ']],
-		closed: [
-			'close',
-			['Closed, ', ' · 2 learnings kept · 1 leftover to Miles'],
-		],
-		withdrawn: ['withdrawn', ['Withdrawn: the thread went on']],
+		waiting: [null, null],
+		'kept-working': ['keep-working', /^Kept working, .+$/],
+		closed: ['close', /^Closed, .+ · 2 learnings kept · 1 leftover to Miles$/],
+		withdrawn: ['withdrawn', /^Withdrawn: the thread went on$/],
 	}
 
 describe('the wrap-up card', () => {
@@ -129,15 +102,34 @@ describe('the wrap-up card', () => {
 	})
 
 	it.each(wrapUpStates)('renders %s', (state) => {
-		const [answer, says] = shown[state]
+		const [answer, folded] = shown[state]
 		const html = render(answer)
 		expect(html).toContain(`data-state="${state}"`)
-		for (const words of says) expect(text(html)).toContain(words)
+		for (const words of [
+			'The streak screen shipped.',
+			'Layouts picked',
+			"Keiko's memory",
+			"sunlo's rules",
+			'Announce it',
+		]) {
+			expect(text(html)).toContain(words)
+		}
+		const message = card(answer)
+		if (folded) {
+			expect(wrapUpOutcome(message.answer!, wrapUp)).toMatch(folded)
+		}
 	})
 
-	it("shows the ticks the admin set, and the room's answers as their own line", () => {
-		expect(render(null).match(/checked=""/g)).toHaveLength(1)
-		expect(text(render('replaced'))).toBe('Replaced by a later wrap-up')
-		expect(text(render('closed'))).toMatch(/^Closed, .+, without this wrap-up$/)
+	it('offers its answers and its ticks only while it waits', () => {
+		const waiting = text(render(null))
+		expect(waiting).toContain('Close thread')
+		expect(waiting).toContain('Keep working')
+		expect(render(null).match(/checked=""/g)).toHaveLength(2)
+		expect(wrapUpOutcome(card('closed').answer!, wrapUp)).toMatch(
+			/^Closed, .+, without this wrap-up$/
+		)
+		expect(wrapUpOutcome(card('replaced').answer!, wrapUp)).toBe(
+			'Replaced by a later wrap-up'
+		)
 	})
 })

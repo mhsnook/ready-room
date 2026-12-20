@@ -10,14 +10,15 @@ import { FlowCard } from './flow-card'
 import { SketchesCard } from './sketches-card'
 import { WrapUpCard } from './wrap-up-card'
 import { MermaidBlock } from './mermaid-block'
+import { answerOutcome, CardFrame } from './card-fold'
 import { remarkCrew } from './remark-crew'
 import { useState, type ReactNode } from 'react'
-import { Check, Copy, X } from 'lucide-react'
+import { X } from 'lucide-react'
 import { cn } from '@/lib/utils'
 import { Button } from '@/components/ui/button'
 import { Textarea } from '@/components/ui/textarea'
 import { MessageMarker } from '@/components/ui/message'
-import { toastError, toastSuccess } from '@/components/ui/sonner'
+import { toastError } from '@/components/ui/sonner'
 import {
 	crew,
 	displayName,
@@ -29,7 +30,6 @@ import {
 	type ProjectType,
 } from '../../../shared/crew'
 import { crewTints, useAnswerCard, useOlderBriefs } from '@/lib/crew'
-import { RETIRED } from '../../../shared/weekly'
 import { RefLink } from './ref-links'
 import { parseRef } from '@/lib/refs'
 import { projectName, projectTint, projectsQuery } from '@/lib/projects'
@@ -343,28 +343,24 @@ export function CardActions({
 	const [clearOlder, setClearOlder] = useState(true)
 	if (!message.card) return null
 	if (message.answer) {
+		const { what, who } = answerOutcome(message.answer)
 		return (
 			<p className="text-muted-foreground px-1 text-xs">
-				{message.answer.actionId === 'dismiss' ? (
-					`${message.answer.by} dismissed this`
-				) : message.answer.actionId === RETIRED.id ? (
-					RETIRED.label
-				) : message.answer.url ? (
-					<>
-						{message.answer.by}:{' '}
-						<a
-							href={message.answer.url}
-							target="_blank"
-							rel="noreferrer"
-							className="text-primary-700 underline"
-							data-testid="crew-card-filed"
-						>
-							{message.answer.label}
-						</a>
-					</>
+				{message.answer.url ? (
+					<a
+						href={message.answer.url}
+						target="_blank"
+						rel="noreferrer"
+						className="text-primary-700 underline"
+						data-testid="crew-card-filed"
+					>
+						{what}
+					</a>
 				) : (
-					`${message.answer.by} chose “${message.answer.label}”`
+					what
 				)}
+				{' · '}
+				{who}
 			</p>
 		)
 	}
@@ -462,24 +458,9 @@ export function CardActions({
 	)
 }
 
-// A proposed change to an agent's plan.
-export function ChangeCard({ message }: { message: CrewMessageType }) {
-	return (
-		<div className="bg-card w-full max-w-sm space-y-2 rounded-lg border p-3">
-			<p className="text-muted-foreground text-xs font-medium">
-				Change to the plan
-			</p>
-			<p className="text-sm font-semibold">{message.card?.title}</p>
-			<div className="text-sm">
-				<CrewText text={message.body} />
-			</div>
-			<CardActions message={message} />
-		</div>
-	)
-}
-
 const cardLabels: Partial<Record<CardType['kind'], string>> = {
 	question: 'A question for you',
+	change: 'Change to the plan',
 	decide: 'Your call · on hold',
 	confirm: 'Done in your stead · confirm',
 	escalate: 'For you or a Claude Code session',
@@ -490,18 +471,11 @@ const cardLabels: Partial<Record<CardType['kind'], string>> = {
 	brief: 'Weekly brief',
 	report: 'Pre-meeting report',
 	github: 'For GitHub',
+	'wrap-up': 'Ready to wrap',
 }
 
-const folds: Partial<Record<CardType['kind'], string>> = {
-	brief: `${displayName('command-1')} posts the weekly brief`,
-	report: `${displayName('command-2')} submits the pre-meeting report`,
-}
-
-// A card an agent brings the admin in its room. A brief or a report arrives
-// folded, like a link preview: its title and opening lines, and the whole of
-// it a click away.
+// A card an agent brings the admin.
 export function RoomCard({ message }: { message: CrewMessageType }) {
-	const [unfolded, setUnfolded] = useState(false)
 	const card = message.card
 	if (!card) return null
 	if (card.kind === 'github' && card.draft) {
@@ -523,47 +497,17 @@ export function RoomCard({ message }: { message: CrewMessageType }) {
 	if (card.kind === 'wrap-up' && card.wrapUp) {
 		return <WrapUpCard message={message} wrapUp={card.wrapUp} />
 	}
-	const fold = folds[card.kind]
-	if (fold && !unfolded) {
-		return (
-			<div className="w-full max-w-xl space-y-1">
-				<p className="text-muted-foreground text-sm italic">{fold}</p>
-				<Button
-					variant="neutral"
-					className="bg-card hover:bg-primary-50 border-border h-auto w-full flex-col items-start gap-1 rounded-lg p-3 text-start whitespace-normal shadow-none"
-					data-testid="room-card"
-					data-key={card.kind}
-					aria-expanded={false}
-					onClick={() => setUnfolded(true)}
-				>
-					{card.title && (
-						<span className="block text-sm font-semibold">{card.title}</span>
-					)}
-					<span className="text-muted-foreground line-clamp-3 block text-sm">
-						{openingLines(message.body, 220)}
-					</span>
-					<span className="text-primary-700 block text-xs font-medium">
-						Open the {card.kind}
-						{message.answer && (
-							<span className="text-muted-foreground font-normal">
-								{' · '}
-								{message.answer.actionId === RETIRED.id
-									? RETIRED.label
-									: message.answer.actionId === 'dismiss'
-										? 'Dismissed'
-										: message.answer.label}
-							</span>
-						)}
-					</span>
-				</Button>
-			</div>
-		)
-	}
+	const long = card.kind === 'brief' || card.kind === 'report'
 	return (
 		<CardFrame
-			kind={card.kind}
+			message={message}
 			label={cardLabels[card.kind]}
 			brief={[card.title, message.body, message.answer?.url]}
+			summary={
+				long
+					? { excerpt: openingLines(message.body, 220), arrivesFolded: true }
+					: undefined
+			}
 			session={
 				card.kind === 'escalate' && (
 					<ClaudeSessionLink
@@ -579,62 +523,5 @@ export function RoomCard({ message }: { message: CrewMessageType }) {
 			</div>
 			<CardActions message={message} />
 		</CardFrame>
-	)
-}
-
-// Every unfolded card's frame: its label, and the Copy brief button, which
-// copies the parts of `brief` it has.
-export function CardFrame({
-	kind,
-	label,
-	brief,
-	session,
-	children,
-}: {
-	kind: CardType['kind']
-	label: string | undefined
-	brief: Array<string | null | undefined>
-	session?: ReactNode
-	children: ReactNode
-}) {
-	return (
-		<div
-			className="bg-card w-full max-w-xl space-y-2 rounded-lg border p-3"
-			data-testid="room-card"
-			data-key={kind}
-		>
-			<div className="flex items-center gap-2">
-				<p className="text-muted-foreground me-auto text-xs font-medium">
-					{label}
-				</p>
-				{session}
-				<CopyBrief text={brief.filter(Boolean).join('\n\n')} />
-			</div>
-			{children}
-		</div>
-	)
-}
-
-// Copies a card's text, for pasting into a Claude Code session.
-function CopyBrief({ text }: { text: string }) {
-	const [copied, setCopied] = useState(false)
-	return (
-		<Button
-			variant="ghost"
-			size="sm"
-			className="text-muted-foreground h-7 px-2 shadow-none"
-			data-testid="crew-card-copy"
-			onClick={() =>
-				void navigator.clipboard.writeText(text).then(
-					() => {
-						setCopied(true)
-						toastSuccess('Brief copied')
-					},
-					(error: Error) => toastError(error.message)
-				)
-			}
-		>
-			{copied ? <Check /> : <Copy />} Copy brief
-		</Button>
 	)
 }

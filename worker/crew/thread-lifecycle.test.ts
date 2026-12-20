@@ -11,6 +11,7 @@ import {
 	wrapUpState,
 	type AgentStatusType,
 	type CrewMessageType,
+	type LeftoverToType,
 	type ThreadBriefType,
 	type WaitingOnType,
 } from '../../shared/crew'
@@ -220,6 +221,7 @@ class Traced {
 			id,
 			by: MEMBERS[m],
 			members: Object.values(MEMBERS),
+			leftovers: [],
 		})
 		this.replies.push(
 			message(id, MEMBERS[m], {
@@ -255,7 +257,13 @@ class Traced {
 			type: 'close',
 			by: ADMIN,
 			at: AT,
-			wrapUp: { id: wrapUp.id, outcome: card.body, learnings: [] },
+			wrapUp: {
+				id: wrapUp.id,
+				outcome: card.body,
+				learnings: [],
+				leftovers: [],
+				members: Object.values(MEMBERS),
+			},
 		})
 		this.answer(closed.answers)
 		return this.log('State::admin_wraps_up')
@@ -578,12 +586,18 @@ describe('step', () => {
 	})
 })
 
-const wrapUp = (thread: ThreadLife, id: string, by = 'product-2') =>
+const wrapUp = (
+	thread: ThreadLife,
+	id: string,
+	by = 'product-2',
+	leftovers: Array<LeftoverToType> = []
+) =>
 	step(thread, {
 		type: 'proposeWrapUp',
 		id,
 		by,
 		members: ['product-2'],
+		leftovers,
 	})
 const waiting = { ...life, wrapUp: { id: 'w1', by: 'product-2' as const } }
 
@@ -600,6 +614,17 @@ describe('a wrap-up', () => {
 			answers: { id: 'w1', by: 'product-2', as: 'replaced' },
 		})
 		expect(wrapUp(life, 'w1', 'product-1')).toMatchObject({ ok: false })
+		expect(
+			wrapUp(life, 'w1', 'product-2', [{ agent: 'product-1', as: 'todo' }])
+		).toEqual({
+			ok: false,
+			status: 409,
+			error:
+				'Miles is not in this thread: send that leftover to a member, or drop it.',
+		})
+		expect(wrapUp(life, 'w1', 'product-2', [{ dropped: true }])).toMatchObject({
+			ok: true,
+		})
 		expect(wrapUp(life, 'w1', ADMIN)).toMatchObject({ ok: false })
 		expect(wrapUp(closed, 'w1')).toMatchObject({
 			ok: false,
@@ -657,6 +682,8 @@ describe('a wrap-up', () => {
 				id: 'w1',
 				outcome: 'Shipped \n it',
 				learnings: [{ text: 'Ask for two layouts', keep: false }],
+				leftovers: [{ agent: 'product-2', as: 'todo' }],
+				members: ['product-2'],
 			},
 		})
 		expect(fromCard).toMatchObject({
@@ -681,7 +708,13 @@ describe('a wrap-up', () => {
 				type: 'close',
 				by: ADMIN,
 				at: AT,
-				wrapUp: { id: 'w1', outcome: 'x', learnings: [] },
+				wrapUp: {
+					id: 'w1',
+					outcome: 'x',
+					learnings: [],
+					leftovers: [],
+					members: ['product-2'],
+				},
 			})
 		).toMatchObject({ ok: false, error: 'That wrap-up no longer waits.' })
 	})

@@ -14,26 +14,26 @@ import { cn } from '@/lib/utils'
 import { timeOrDay } from '@/lib/format'
 import { projectName, projectsQuery } from '@/lib/projects'
 import { threadsQuery, useAnswerCard } from '@/lib/crew'
+import { openingLines } from '../../../shared/blocks'
 import { plural } from '../../../shared/standards'
 import {
 	displayName,
 	isCrewKey,
 	learningTargetName,
 	wrapUpAnswers,
+	wrapUpChoices,
 	wrapUpState,
 	type CrewKey,
 	type CrewMessageType,
 	type LeftoverToType,
-	type ProjectType,
-	type WrapUpChoicesType,
 	type WrapUpType,
 } from '../../../shared/crew'
+import { CardFrame, useCardResolved } from './card-fold'
 import { AgentAvatar, ProjectAvatar, CrewText } from './crew-parts'
+import { tick } from './thread-brief'
 
-type Projects = ReadonlyArray<Pick<ProjectType, 'key' | 'name'>>
-
-// A member's proposal to close its thread, with the admin's ticks on it
-// until they answer.
+// A member's proposal to close its thread. Folded once answered, to one
+// line saying how.
 export function WrapUpCard({
 	message,
 	wrapUp,
@@ -41,38 +41,18 @@ export function WrapUpCard({
 	message: CrewMessageType
 	wrapUp: WrapUpType
 }) {
-	const answer = useAnswerCard()
-	const { data: projects = [] } = useQuery(projectsQuery())
-	const { data: members = [] } = useQuery({
-		...threadsQuery(),
-		select: (list) =>
-			list.threads.find((thread) => thread.root.id === message.parent)
-				?.members ?? [],
-	})
-	const [choices, setChoices] = useState<WrapUpChoicesType>(() => ({
-		keep: wrapUp.learnings.map((learning) => learning.keep),
-		leftovers: wrapUp.leftovers.map((leftover) => leftover.to),
-	}))
 	return (
-		<WrapUpCardFace
+		<CardFrame
 			message={message}
-			wrapUp={wrapUp}
-			members={members}
-			projects={projects}
-			choices={choices}
-			onChoices={setChoices}
-			busy={answer.isPending}
-			onAnswer={(actionId) =>
-				answer.mutate(
-					{
-						messageId: message.id,
-						actionId,
-						wrapUp: actionId === 'close' ? choices : undefined,
-					},
-					{ onError: (error) => toastError(error.message) }
-				)
-			}
-		/>
+			label="Ready to wrap"
+			brief={[message.body]}
+			summary={{
+				title: openingLines(message.body, 120),
+				outcome: message.answer && wrapUpOutcome(message.answer, wrapUp),
+			}}
+		>
+			<WrapUpBody message={message} wrapUp={wrapUp} />
+		</CardFrame>
 	)
 }
 
@@ -84,102 +64,87 @@ const leftoverName = (to: LeftoverToType) =>
 		? `${displayName(to.agent)}'s ${to.as === 'todo' ? 'to-dos' : 'open items'}`
 		: 'Dropped'
 
-// "2 learnings kept · 1 leftover to Miles", as the admin closed it.
-export function wrapUpSummary(wrapUp: WrapUpType) {
-	const kept = wrapUp.learnings.filter((learning) => learning.keep).length
-	const sent = new Map<CrewKey, number>()
-	for (const { to } of wrapUp.leftovers) {
-		if ('agent' in to) sent.set(to.agent, (sent.get(to.agent) ?? 0) + 1)
-	}
-	return [
-		...(kept ? [`${plural(kept, 'learning', 'learnings')} kept`] : []),
-		...[...sent].map(
-			([agent, count]) =>
-				`${plural(count, 'leftover', 'leftovers')} to ${displayName(agent)}`
-		),
-	]
-}
-
-// The card's one line once it is answered, by `data-state`.
-function answeredLine(message: CrewMessageType, wrapUp: WrapUpType) {
-	const answer = message.answer!
+// The folded card's line: "Closed, 10:42 · 2 learnings kept · 1 leftover
+// to Miles", from the choices the room saved on the card at close.
+export function wrapUpOutcome(
+	answer: NonNullable<CrewMessageType['answer']>,
+	wrapUp: WrapUpType
+) {
+	const when = timeOrDay(answer.at)
 	switch (answer.actionId) {
 		case 'keep-working':
-			return `Kept working, ${timeOrDay(answer.at)}`
-		case 'close':
-			return [`Closed, ${timeOrDay(answer.at)}`, ...wrapUpSummary(wrapUp)].join(
-				' · '
-			)
+			return `Kept working, ${when}`
 		case 'closed':
-			return `Closed, ${timeOrDay(answer.at)}, without this wrap-up`
+			return `Closed, ${when}, without this wrap-up`
+		case 'close': {
+			const kept = wrapUp.learnings.filter((learning) => learning.keep).length
+			const sent = new Map<CrewKey, number>()
+			for (const { to } of wrapUp.leftovers) {
+				if ('agent' in to) sent.set(to.agent, (sent.get(to.agent) ?? 0) + 1)
+			}
+			return [
+				`Closed, ${when}`,
+				...(kept ? [`${plural(kept, 'learning', 'learnings')} kept`] : []),
+				...[...sent].map(
+					([agent, count]) =>
+						`${plural(count, 'leftover', 'leftovers')} to ${displayName(agent)}`
+				),
+			].join(' · ')
+		}
 		default:
 			return answer.label
 	}
 }
 
-export function WrapUpCardFace({
+// The card's body, with the admin's ticks until they answer; read-only
+// after, showing what the room saved.
+export function WrapUpBody({
 	message,
 	wrapUp,
-	members,
-	projects,
-	choices,
-	onChoices,
-	onAnswer,
-	busy,
 }: {
 	message: CrewMessageType
 	wrapUp: WrapUpType
-	members: ReadonlyArray<CrewKey>
-	projects: Projects
-	choices: WrapUpChoicesType
-	onChoices: (choices: WrapUpChoicesType) => void
-	onAnswer: (actionId: 'close' | 'keep-working') => void
-	busy: boolean
 }) {
-	const state = wrapUpState(message.answer)
-	if (state !== 'waiting') {
-		return (
-			<p
-				className={cn(
-					'text-muted-foreground flex items-center gap-1.5 px-1 text-xs',
-					state === 'withdrawn' && 'italic opacity-75'
-				)}
-				data-testid="thread-wrap-up"
-				data-state={state}
-				data-key={message.id}
-			>
-				{state === 'closed' && <Check className="size-3.5" />}
-				{answeredLine(message, wrapUp)}
-			</p>
+	const resolved = useCardResolved()
+	const answer = useAnswerCard()
+	const { data: projects = [] } = useQuery(projectsQuery())
+	const { data: members = [] } = useQuery({
+		...threadsQuery(),
+		select: (list) =>
+			list.threads.find((thread) => thread.root.id === message.parent)?.members,
+	})
+	const [picked, setPicked] = useState(() => wrapUpChoices(wrapUp))
+	const choices = resolved ? wrapUpChoices(wrapUp) : picked
+	const send = (actionId: 'close' | 'keep-working') =>
+		answer.mutate(
+			{
+				messageId: message.id,
+				actionId,
+				wrapUp: actionId === 'close' ? choices : undefined,
+			},
+			{ onError: (error) => toastError(error.message) }
 		)
-	}
-	const destinations = [
+	const options = [
 		...new Set([
 			...members,
 			...(isCrewKey(message.author) ? [message.author] : []),
-			...wrapUp.leftovers.flatMap(({ to }) =>
-				'agent' in to ? [to.agent] : []
-			),
 		]),
-	].flatMap(
-		(agent): Array<LeftoverToType> => [
-			{ agent, as: 'todo' },
-			{ agent, as: 'open-item' },
-		]
-	)
-	const options = [...destinations, { dropped: true as const }].map((to) => ({
-		value: leftoverKey(to),
-		label: leftoverName(to),
-		to,
-	}))
+	]
+		.flatMap(
+			(agent): Array<LeftoverToType> => [
+				{ agent, as: 'todo' },
+				{ agent, as: 'open-item' },
+			]
+		)
+		.concat({ dropped: true })
+		.map((to) => ({ value: leftoverKey(to), label: leftoverName(to), to }))
 	return (
 		<div
-			className="bg-card w-full max-w-xl space-y-3 rounded-lg border p-3"
+			className="space-y-3"
 			data-testid="thread-wrap-up"
-			data-state={state}
+			data-state={wrapUpState(message.answer)}
 			data-key={message.id}
 		>
-			<p className="text-primary-800 text-xs font-semibold">Ready to wrap</p>
 			<div className="text-sm">
 				<CrewText text={message.body} />
 			</div>
@@ -213,13 +178,14 @@ export function WrapUpCardFace({
 						>
 							<input
 								type="checkbox"
-								className="mt-0.5 size-4 shrink-0 accent-current"
+								className={cn(tick, 'mt-0.5')}
 								checked={choices.keep[index]}
+								disabled={resolved}
 								aria-label={`Keep "${learning.text}"`}
 								onChange={(event) =>
-									onChoices({
-										...choices,
-										keep: choices.keep.with(index, event.target.checked),
+									setPicked({
+										...picked,
+										keep: picked.keep.with(index, event.target.checked),
 									})
 								}
 							/>
@@ -236,7 +202,9 @@ export function WrapUpCardFace({
 										size="xs"
 									/>
 								)}
-								{learningTargetName(learning.target)}
+								{'agent' in learning.target
+									? learningTargetName(learning.target)
+									: `${projectName(projects, learning.target.project)}'s rules`}
 							</span>
 						</li>
 					))}
@@ -252,58 +220,66 @@ export function WrapUpCardFace({
 							data-testid="thread-wrap-up-leftover"
 						>
 							<span className="flex-1">{leftover.text}</span>
-							<Select
-								value={leftoverKey(choices.leftovers[index])}
-								items={options}
-								onValueChange={(value) => {
-									const to = options.find(
-										(option) => option.value === value
-									)?.to
-									if (to) {
-										onChoices({
-											...choices,
-											leftovers: choices.leftovers.with(index, to),
-										})
-									}
-								}}
-							>
-								<SelectTrigger
-									className="text-meta h-8 w-auto gap-1"
-									aria-label={`Where "${leftover.text}" goes`}
+							{resolved ? (
+								<span className="text-muted-foreground text-meta">
+									{leftoverName(choices.leftovers[index])}
+								</span>
+							) : (
+								<Select
+									value={leftoverKey(choices.leftovers[index])}
+									items={options}
+									onValueChange={(value) => {
+										const to = options.find(
+											(option) => option.value === value
+										)?.to
+										if (to) {
+											setPicked({
+												...picked,
+												leftovers: picked.leftovers.with(index, to),
+											})
+										}
+									}}
 								>
-									<SelectValue />
-								</SelectTrigger>
-								<SelectContent>
-									{options.map((option) => (
-										<SelectItem key={option.value} value={option.value}>
-											{option.label}
-										</SelectItem>
-									))}
-								</SelectContent>
-							</Select>
+									<SelectTrigger
+										className="text-meta h-8 w-auto gap-1"
+										aria-label={`Where "${leftover.text}" goes`}
+									>
+										<SelectValue />
+									</SelectTrigger>
+									<SelectContent>
+										{options.map((option) => (
+											<SelectItem key={option.value} value={option.value}>
+												{option.label}
+											</SelectItem>
+										))}
+									</SelectContent>
+								</Select>
+							)}
 						</li>
 					))}
 				</Part>
 			)}
-			<div className="flex flex-wrap gap-1">
-				<Button
-					size="sm"
-					disabled={busy}
-					data-testid="thread-wrap-up-close"
-					onClick={() => onAnswer('close')}
-				>
-					{wrapUpAnswers.close}
-				</Button>
-				<Button
-					size="sm"
-					variant="ghost"
-					disabled={busy}
-					data-testid="thread-wrap-up-keep"
-					onClick={() => onAnswer('keep-working')}
-				>
-					{wrapUpAnswers['keep-working']}
-				</Button>
-			</div>
+			{!resolved && (
+				<div className="flex flex-wrap gap-1">
+					<Button
+						size="sm"
+						disabled={answer.isPending}
+						data-testid="thread-wrap-up-close"
+						onClick={() => send('close')}
+					>
+						{wrapUpAnswers.close}
+					</Button>
+					<Button
+						size="sm"
+						variant="ghost"
+						disabled={answer.isPending}
+						data-testid="thread-wrap-up-keep"
+						onClick={() => send('keep-working')}
+					>
+						{wrapUpAnswers['keep-working']}
+					</Button>
+				</div>
+			)}
 		</div>
 	)
 }

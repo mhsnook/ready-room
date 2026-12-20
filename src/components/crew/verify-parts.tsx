@@ -44,6 +44,7 @@ import {
 	verificationsQuery,
 } from '@/lib/verify'
 import { MessageImages } from './images'
+import { CardFrame } from './card-fold'
 
 // The pull request's title and every step are anyone's text, through a
 // model: everything here renders them as React text, never as Markdown.
@@ -266,26 +267,23 @@ export function CheckReport({ check }: { check: VerificationType }) {
 
 // The card a failed check posts in its project's room.
 export function CheckCard({ message }: { message: CrewMessageType }) {
+	return (
+		<CardFrame message={message} label="Browser check failed" danger>
+			<p className="text-sm font-semibold">{message.card?.title}</p>
+			<CheckCardBody message={message} />
+		</CardFrame>
+	)
+}
+
+function CheckCardBody({ message }: { message: CrewMessageType }) {
 	const { data: checks } = useQuery(verificationsQuery())
 	const check = checks?.find((item) => item.id === message.card?.verification)
-	return (
-		<div
-			className="bg-card border-danger-200 w-full max-w-xl space-y-2 rounded-lg border p-3"
-			data-testid="room-card"
-			data-key="verification"
-		>
-			<p className="text-danger-700 text-xs font-medium">
-				Browser check failed
-			</p>
-			<p className="text-sm font-semibold">{message.card?.title}</p>
-			{check ? (
-				<>
-					<p className="text-sm">{check.title}</p>
-					<CheckReport check={check} />
-				</>
-			) : (
-				<p className="text-sm">{message.body}</p>
-			)}
-		</div>
+	return check ? (
+		<>
+			<p className="text-sm">{check.title}</p>
+			<CheckReport check={check} />
+		</>
+	) : (
+		<p className="text-sm">{message.body}</p>
 	)
 }

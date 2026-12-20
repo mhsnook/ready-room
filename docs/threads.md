@@ -4,7 +4,7 @@ A thread is a conversation the admin has with the crew, in the room it lives in:
 
 - `worker/crew/thread-lifecycle.ts`: the lifecycle (`step`).
 - `worker/crew/threads.ts`: the `thread` table's queries, and its brief.
-- `shared/crew.ts`: what a thread waits on (`waitingOn`), its stage (`stageOf`), its title (`threadTitle`), and the wrap-up card's and the closed receipt's states (`wrapUpState`, `receiptState`).
+- `shared/crew.ts`: what a thread waits on (`waitingOn`), its stage (`stageOf`), its title (`threadTitle`), and the wrap-up card's state (`wrapUpState`).
 - `src/components/crew/wrap-up-card.tsx` and `closed-receipt.tsx`: the wrap-up card and the closed receipt.
 - `spec/threads/lifecycle.spock`: the model.
 - `spec/threads/traces/`: runs of the module's tests, checked against the model.
@@ -73,7 +73,7 @@ A member's run proposes closing its thread with `propose_wrap_up` (`proposeWrapU
 
 A wrap-up describes the thread as it stood, so the admin's message withdraws it; a member's message does not, and other cards keep waiting. Keep working wakes the member that proposed it, through the card's answer, as any card's answer wakes the conversation that brought it. A wrap-up cannot be dismissed. The card is answered through the cards' answer path (`POST /api/crew/messages/:id/answer`), with Close thread's ticks as `wrapUp: { keep, leftovers }`, one tick for each learning and a place for each leftover, which must be a member of the thread.
 
-The card shows "Ready to wrap", the outcome, the finished-when list, the learnings with their targets and boxes, and the leftovers with a picker each, then Close thread and Keep working (`waiting`). Answered, it is one line: "Kept working, 10:42", "Closed, 10:42 · 2 learnings kept · 1 leftover to Miles", "Closed, 10:42, without this wrap-up", or, muted, its answer's label. `src/components/crew/wrap-up-card.test.tsx` checks that every answer gives one of the card's four states, and renders each.
+The card is in the frame every card has (`CardFrame`, `src/components/crew/card-fold.tsx`), labelled "Ready to wrap", with its own `data-state` on its body. Waiting, it shows the outcome, the finished-when list, the learnings with their targets and boxes, and the leftovers with a picker each, then Close thread and Keep working. Answered, the frame folds it to one line, which opens again: "Kept working, 10:42", "Closed, 10:42 · 2 learnings kept · 1 leftover to Miles", "Closed, 10:42, without this wrap-up", or its answer's label, with the boxes and leftovers read-only as the room saved them. `src/components/crew/wrap-up-card.test.tsx` checks that every answer gives one of the body's four states, and renders each.
 
 ## Closing and reopening
 
@@ -94,7 +94,7 @@ The admin reopens a closed thread from its receipt (`POST /api/crew/threads/:roo
 
 ## The closed receipt
 
-A closed thread shows the receipt under its first message in its room, in place of the thread's footer, and at its end in place of the compose bar. Its `data-state` is `wrapped` when the thread was last closed from a wrap-up card, which left an outcome, and `closed` otherwise (`receiptState`). It shows a check, the title, how long the thread was open, its messages, cards and the documents linked in it, and the outcome, or, muted, "Closed without a wrap-up", then Read the thread (under the first message only) and Reopen. Under a GitHub line, where a pull request's follow-ups run (README, "Rituals"), the title is the line's own. `src/components/crew/closed-receipt.test.tsx` renders both states.
+A closed thread shows the receipt under its first message in its room, in place of the thread's footer, and at its end in place of the compose bar. Its `data-state` is `wrapped` when the thread was last closed from a wrap-up card, which left an outcome, and `closed` otherwise. It shows a check, the title, how long the thread was open, its messages, cards and the documents linked in it, and the outcome, or, muted, "Closed without a wrap-up", then Read the thread (under the first message only) and Reopen. Under a GitHub line, where a pull request's follow-ups run (README, "Rituals"), the title is the line's own. `src/components/crew/closed-receipt.test.tsx` renders both states.
 
 ## The boundary
 
@@ -133,7 +133,3 @@ The chip shows `waitingOn`, one state each, as `data-state`: `you` (amber "Waiti
 - `worker/crew/threads.test.ts`: reading the wrap-up that waits.
 - `worker/crew/runs.test.ts`: an input stops counting as queued after `INPUT_QUEUED_MS`.
 - `worker/crew/threads.test.ts`: the migration, on old-shape rows.
-
-## Where it is headed
-
-The wrap-up card's answered states are one-line summaries of their own. Folding any card that no longer waits to a one-line summary, which opens again, is #60; the wrap-up card's answered states should move onto it.

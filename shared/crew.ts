@@ -836,6 +836,12 @@ export const WrapUpChoicesSchema = z.object({
 })
 export type WrapUpChoicesType = z.infer<typeof WrapUpChoicesSchema>
 
+// The card's ticks as the member proposed them.
+export const wrapUpChoices = (wrapUp: WrapUpType): WrapUpChoicesType => ({
+	keep: wrapUp.learnings.map((learning) => learning.keep),
+	leftovers: wrapUp.leftovers.map((leftover) => leftover.to),
+})
+
 // Something an agent brings the admin, with the buttons they answer with.
 // - question: a question in a shared room; change: a proposed change to
 //   the agent's plan
@@ -1339,14 +1345,6 @@ export function wrapUpState(
 			return 'withdrawn'
 	}
 }
-
-// The closed receipt's `data-state`: closed from a wrap-up card, which left
-// an outcome, or from anywhere else.
-export const receiptStates = ['wrapped', 'closed'] as const
-export type ReceiptStateType = (typeof receiptStates)[number]
-export const receiptState = (
-	brief: Pick<ThreadBriefType, 'outcome'>
-): ReceiptStateType => (brief.outcome === null ? 'closed' : 'wrapped')
 
 export const threadStage = (
 	thread: Pick<ThreadType, 'closedAt' | 'brief'>,

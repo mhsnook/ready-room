@@ -1,10 +1,12 @@
 import {
+	displayName,
 	isAdminAuthor,
 	isCrewKey,
 	learningTargetName,
 	type BriefEditType,
 	type ChecklistItemType,
 	type CrewKey,
+	type LeftoverToType,
 	type LearningType,
 	type ThreadBriefType,
 	type WrapUpAnswerType,
@@ -46,10 +48,11 @@ export type ThreadEvent =
 			id: string
 			by: string
 			members: ReadonlyArray<string>
+			leftovers: ReadonlyArray<LeftoverToType>
 	  }
 	| { type: 'keepWorking'; id: string }
 	// `wrapUp` when the admin closes from the wrap-up card: its outcome,
-	// and the learnings they left ticked or not.
+	// the learnings they left ticked or not, and where the leftovers go.
 	| {
 			type: 'close'
 			by: string
@@ -58,9 +61,14 @@ export type ThreadEvent =
 				id: string
 				outcome: string
 				learnings: ReadonlyArray<{ text: string; keep: boolean }>
+				leftovers: ReadonlyArray<LeftoverToType>
+				members: ReadonlyArray<string>
 			}
 	  }
 	| { type: 'reopen' }
+
+// The wrap-up card a step answers, and how.
+export type WrapUpAnswer = { id: string; by: CrewKey; as: WrapUpAnswerType }
 
 export type Stepped =
 	| {
@@ -69,8 +77,7 @@ export type Stepped =
 			wakesMembers: boolean
 			// What a brief edit changed, a line each, for its receipt.
 			changes: Array<string>
-			// The wrap-up card this step answers, and how.
-			answers: { id: string; by: CrewKey; as: WrapUpAnswerType } | null
+			answers: WrapUpAnswer | null
 	  }
 	| { ok: false; status: 409; error: string }
 
@@ -84,21 +91,38 @@ const CLOSED = 'The admin closed this thread.'
 const NOT_IN = 'You are not in that thread.'
 const GONE = 'That wrap-up no longer waits.'
 
-const moved = (
-	thread: ThreadLife,
-	wakesMembers = false,
-	answers: Extract<Stepped, { ok: true }>['answers'] = null
-) => ({
+const moved = (thread: ThreadLife, wakesMembers = false) => ({
 	ok: true as const,
 	thread,
 	wakesMembers,
 	changes: [],
-	answers,
+	answers: null,
 })
 
-// The waiting wrap-up, answered `as`, and the thread without it.
-const settle = (thread: ThreadLife, as: WrapUpAnswerType) =>
-	thread.wrapUp ? { ...thread.wrapUp, as } : null
+// The waiting wrap-up, if any, answered `as`, and `thread` without it.
+const settled = (
+	before: ThreadLife,
+	as: WrapUpAnswerType,
+	thread: ThreadLife = before,
+	wakesMembers = false
+) => ({
+	...moved({ ...thread, wrapUp: null }, wakesMembers),
+	answers: before.wrapUp ? { ...before.wrapUp, as } : null,
+})
+
+const strayLeftover = (
+	leftovers: ReadonlyArray<LeftoverToType>,
+	members: ReadonlyArray<string>
+) => {
+	const stray = leftovers.find(
+		(to) => 'agent' in to && !members.includes(to.agent)
+	)
+	return stray && 'agent' in stray
+		? refuse(
+				`${displayName(stray.agent)} is not in this thread: send that leftover to a member, or drop it.`
+			)
+		: null
+}
 
 // The admin and the members talk, and the admin's posts go to the members
 // (postInThread says which). A wrap-up describes the thread as it stood, so
@@ -111,11 +135,7 @@ export function step(thread: ThreadLife, event: ThreadEvent): Stepped {
 			if (!member && !isAdminAuthor(event.author)) return refuse(NOT_IN)
 			if (thread.closedAt) return refuse(CLOSED)
 			if (member) return moved(thread)
-			return moved(
-				{ ...thread, wrapUp: null },
-				true,
-				settle(thread, 'withdrawn')
-			)
+			return settled(thread, 'withdrawn', thread, true)
 		}
 		case 'rename': {
 			if (thread.closedAt) return refuse(CLOSED)
@@ -128,44 +148,39 @@ export function step(thread: ThreadLife, event: ThreadEvent): Stepped {
 				return refuse(NOT_IN)
 			}
 			if (thread.closedAt) return refuse(CLOSED)
-			return moved(
-				{ ...thread, wrapUp: { id: event.id, by: event.by } },
-				false,
-				settle(thread, 'replaced')
-			)
+			const stray = strayLeftover(event.leftovers, event.members)
+			if (stray) return stray
+			const proposed = settled(thread, 'replaced')
+			return {
+				...proposed,
+				thread: { ...thread, wrapUp: { id: event.id, by: event.by } },
+			}
 		}
 		case 'keepWorking':
 			if (thread.wrapUp?.id !== event.id) return refuse(GONE)
-			return moved(
-				{ ...thread, wrapUp: null },
-				false,
-				settle(thread, 'keep-working')
-			)
+			return settled(thread, 'keep-working')
 		case 'close': {
 			if (thread.closedAt) return refuse(CLOSED)
 			const { wrapUp } = event
 			if (wrapUp && thread.wrapUp?.id !== wrapUp.id) return refuse(GONE)
+			const stray = wrapUp && strayLeftover(wrapUp.leftovers, wrapUp.members)
+			if (stray) return stray
 			const kept = new Map(
 				wrapUp?.learnings.map((learning) => [learning.text, learning.keep])
 			)
-			return moved(
-				{
-					...thread,
-					closedAt: event.at,
-					closedBy: event.by,
-					wrapUp: null,
-					brief: {
-						...thread.brief,
-						outcome: wrapUp ? oneLine(wrapUp.outcome) : null,
-						learnings: thread.brief.learnings.map((learning) => ({
-							...learning,
-							keep: kept.get(learning.text) ?? learning.keep,
-						})),
-					},
+			return settled(thread, wrapUp ? 'close' : 'closed', {
+				...thread,
+				closedAt: event.at,
+				closedBy: event.by,
+				brief: {
+					...thread.brief,
+					outcome: wrapUp ? oneLine(wrapUp.outcome) : null,
+					learnings: thread.brief.learnings.map((learning) => ({
+						...learning,
+						keep: kept.get(learning.text) ?? learning.keep,
+					})),
 				},
-				false,
-				settle(thread, wrapUp ? 'close' : 'closed')
-			)
+			})
 		}
 		case 'reopen':
 			if (!thread.closedAt) return refuse('This thread is open.')
