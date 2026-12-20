@@ -91,4 +91,15 @@ describe("a closed pull request's follow-ups", () => {
 			false
 		)
 	})
+
+	it('is the only thread a line can have', async () => {
+		const line = await mergePullRequest(32, '')
+		const started = await request('/crew/threads', {
+			body: {
+				place: projectPlace(PROJECT),
+				start: { from: 'message', messageId: line.id },
+			},
+		})
+		expect(started.status).toBe(409)
+	})
 })

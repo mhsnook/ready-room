@@ -7,7 +7,7 @@ import {
 } from 'lucide-react'
 import { useSuspenseQuery } from '@tanstack/react-query'
 import {
-	GITHUB_AUTHOR,
+	startsNoThread,
 	type CrewMessageType,
 	type PlaceType,
 } from '../../../shared/crew'
@@ -50,13 +50,7 @@ export function useRoomThreads(
 	const messageExtra = (message: CrewMessageType) => {
 		const row = byRoot.get(message.id)
 		if (row) return <ThreadFooter row={row} />
-		if (
-			favours.has(message.id) ||
-			message.receipt ||
-			message.author === GITHUB_AUTHOR
-		) {
-			return null
-		}
+		if (favours.has(message.id) || startsNoThread(message)) return null
 		return start(message)
 	}
 	return { rows, messageExtra }

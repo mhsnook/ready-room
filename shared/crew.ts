@@ -991,6 +991,12 @@ export type CrewMessageType = z.infer<typeof CrewMessageSchema>
 export const speakerOf = (message: CrewMessageType): CrewKey | null =>
 	isCrewKey(message.author) && !message.receipt ? message.author : null
 
+// A receipt or a GitHub line starts no thread, by the admin or by an agent.
+// A closed pull request's ritual opens the one under its line itself.
+export const startsNoThread = (
+	message: Pick<CrewMessageType, 'author' | 'receipt'>
+) => message.receipt || message.author === GITHUB_AUTHOR
+
 export const AgentStatusSchema = z.object({
 	state: z.enum(['idle', 'working']),
 	since: z.string(),
