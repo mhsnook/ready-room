@@ -1,7 +1,9 @@
 import { describe, expect, it } from 'vitest'
 import {
 	displayName,
+	projectOfPlace,
 	PROJECT_RULES_MAX,
+	READY_ROOM,
 	type CrewKey,
 	type CrewMessageType,
 	type GithubItemType,
@@ -195,6 +197,49 @@ describe('briefingText', () => {
 		expect(focus).toBeLessThan(text.indexOf('## Projects'))
 		expect(focus).toBeLessThan(text.indexOf('## The Situation Report'))
 		expect(text).toContain('the admin has parked Tide')
+	})
+
+	it("keeps a run in a project's room on that project, and leads its Projects with it; the Ready Room and an agent's own room answer across projects", () => {
+		const project = (key: string, name: string) => ({
+			key,
+			name,
+			repos: [],
+			url: null,
+			description: '',
+			rules: [],
+		})
+		const projects = [project('sunlo', 'Sunlo'), project('tide', 'Tide')]
+		const focus = projects.map((item) => ({
+			project: item.key,
+			name: item.name,
+			state: 'active' as const,
+			stance: '',
+			milestone: null,
+			updatedAt: '2026-12-01T09:00:00Z',
+		}))
+		const tideRoom = briefingText(
+			input('product-1', { projects, focus, wokenIn: 'tide' })
+		)
+		expect(tideRoom).toContain(
+			"This run was woken in Tide's room.\nAnswer about Tide only."
+		)
+		expect(tideRoom.indexOf('### Tide')).toBeLessThan(
+			tideRoom.indexOf('### Sunlo')
+		)
+
+		for (const place of [READY_ROOM, 'room:product-1']) {
+			const elsewhere = briefingText(
+				input('product-1', {
+					projects,
+					focus,
+					wokenIn: projectOfPlace(place),
+				})
+			)
+			expect(elsewhere).not.toContain('Answer about')
+			expect(elsewhere.indexOf('### Sunlo')).toBeLessThan(
+				elsewhere.indexOf('### Tide')
+			)
+		}
 	})
 
 	it('adds a line for each image, so the agent knows to look', () => {
