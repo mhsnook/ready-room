@@ -184,6 +184,14 @@ const adminChangesText = (changes: Array<AdminChangeType>) =>
 			]
 		: []
 
+const hereFirst = (
+	projects: Array<BriefedProjectType>,
+	wokenIn: string | null
+) => [
+	...projects.filter((project) => project.key === wokenIn),
+	...projects.filter((project) => project.key !== wokenIn),
+]
+
 // The <crew-context> every run starts with.
 export function briefingText(input: BriefingInput) {
 	const room = 'your own room'
@@ -192,7 +200,7 @@ export function briefingText(input: BriefingInput) {
 		...adminChangesText(input.adminChanges),
 		commonKnowledgeText(input.commonKnowledge),
 		focusText(input.focus, input.wokenIn),
-		projectsText(input.projects),
+		projectsText(hereFirst(input.projects, input.wokenIn)),
 		standardsText(input.standards, input.agent, input.wokenIn),
 		sitrepText(input.sitrep),
 		...planText(input.plan),

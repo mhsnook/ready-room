@@ -25,6 +25,7 @@ import {
 	type FavourType,
 	type ThreadType,
 	type ThreadsType,
+	type BriefEditType,
 	type MessagePlaceType,
 	MessagePlaceSchema,
 	DocumentSchema,
@@ -1177,6 +1178,21 @@ export function useRenameThread() {
 				await adminFetch(`crew/threads/${input.root}/title`, {
 					method: 'PUT',
 					json: { title: input.title },
+				})
+			),
+		onSuccess: (thread) => upsertThread(queryClient, thread),
+		onError: (error) => toastError(error.message),
+	})
+}
+
+export function useEditThreadBrief() {
+	const queryClient = useQueryClient()
+	return useMutation({
+		mutationFn: async (input: { root: string; edit: BriefEditType }) =>
+			ThreadSchema.parse(
+				await adminFetch(`crew/threads/${input.root}/brief`, {
+					method: 'PUT',
+					json: input.edit,
 				})
 			),
 		onSuccess: (thread) => upsertThread(queryClient, thread),

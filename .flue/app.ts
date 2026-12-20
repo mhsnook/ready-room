@@ -8,6 +8,7 @@ import {
 	crewKeys,
 	ThreadStartSchema,
 	THREAD_TITLE_MAX,
+	BriefEditSchema,
 	GithubDraftSchema,
 	StepActionSchema,
 	isCrewKey,
@@ -866,6 +867,25 @@ api.put(
 		})
 		if (!renamed.ok) return c.json({ error: renamed.error }, renamed.status)
 		return c.json(renamed.thread)
+	}
+)
+
+api.put(
+	'/crew/threads/:root/brief',
+	json(
+		BriefEditSchema,
+		'Send any of { title, context, goal, finishedWhen, adminTodos, learnings }'
+	),
+	async (c) => {
+		const edited = await (
+			await roomFor()
+		).editThreadBrief({
+			root: c.req.param('root'),
+			by: adminAuthor(c.get('admin').uid),
+			edit: c.req.valid('json'),
+		})
+		if (!edited.ok) return c.json({ error: edited.error }, edited.status)
+		return c.json(edited.thread)
 	}
 )
 

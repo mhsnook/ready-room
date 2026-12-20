@@ -1,4 +1,6 @@
+import { createHmac, randomUUID } from 'node:crypto'
 import type {
+	BriefEditType,
 	CrewMessageType,
 	ThreadType,
 	RoomEvent,
@@ -13,6 +15,29 @@ import type {
 
 export const PORT = Number(process.env.CREW_E2E_PORT ?? 5199)
 export const ORIGIN = `http://localhost:${PORT}`
+
+// The scripted-model server's GITHUB_WEBHOOK_SECRET (vite.config.ts), which
+// no deployed Worker has.
+export const FAUX_WEBHOOK_SECRET = 'faux-webhook-secret'
+
+// A delivery of GitHub's webhook, signed as GitHub signs it.
+export async function postWebhook(event: string, payload: unknown) {
+	const body = JSON.stringify(payload)
+	const signature = createHmac('sha256', FAUX_WEBHOOK_SECRET)
+		.update(body)
+		.digest('hex')
+	const response = await fetch(`${ORIGIN}/api/public/github/webhook`, {
+		method: 'POST',
+		headers: {
+			'content-type': 'application/json',
+			'x-github-event': event,
+			'x-github-delivery': randomUUID(),
+			'x-hub-signature-256': `sha256=${signature}`,
+		},
+		body,
+	})
+	return response.status
+}
 
 // The response's status and body, for a request that may be refused.
 export async function request(
@@ -93,6 +118,9 @@ export const closeThread = (root: string) =>
 
 export const renameThread = (root: string, title: string) =>
 	request(`/crew/threads/${root}/title`, { method: 'PUT', body: { title } })
+
+export const editBrief = (root: string, edit: BriefEditType) =>
+	request(`/crew/threads/${root}/brief`, { method: 'PUT', body: edit })
 
 export const postInShared = (
 	place: SharedPlaceType,

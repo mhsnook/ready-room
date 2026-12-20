@@ -54,6 +54,8 @@ import { MobileSidebarButton } from './crew-sidebar'
 import { ThreadBody } from './dm-thread'
 import { FavourChip } from './favour-chip'
 import { ThreadTitle } from './thread-title'
+import { StageChip } from './stage-chip'
+import { ThreadBriefButton } from './thread-brief'
 import { WaitingChip } from './waiting-chip'
 import { SidePanel } from './side-panel'
 
@@ -67,11 +69,13 @@ export type OpenThreadsSearch = {
 const filters: Array<{ key: ThreadFilter | undefined; label: string }> = [
 	{ key: undefined, label: 'All' },
 	{ key: 'waiting', label: 'Waiting on you' },
+	{ key: 'wrap', label: 'Ready to wrap' },
 	{ key: 'quiet', label: 'Quiet' },
 ]
 
-const emptyText = {
+const emptyText: Record<ThreadFilter, string> = {
 	waiting: 'Nothing waits on you.',
+	wrap: 'No thread is ready to wrap.',
 	quiet: 'No thread has gone quiet.',
 }
 
@@ -115,7 +119,7 @@ export function OpenThreadsList({
 				<p className="text-muted-foreground text-meta">
 					Every thread you have going, newest activity first
 				</p>
-				<div className="flex items-center gap-1">
+				<div className="flex flex-wrap items-center gap-1">
 					{filters.map((filter) => (
 						<Link
 							key={filter.label}
@@ -289,10 +293,13 @@ function ThreadRowItem({
 				<div className="text-muted-foreground text-meta mt-0.5 flex min-w-0 items-center gap-1.5">
 					{room && <span className="truncate">{room}</span>}
 					{row.project && <ProjectChip project={row.project} />}
+					<StageChip
+						stage={row.stage}
+						finishedWhen={row.thread.brief.finishedWhen}
+						segments
+					/>
 					{row.closedAt && (
-						<span className="shrink-0" data-testid="open-thread-closed">
-							Closed {shortWhen(row.closedAt)}
-						</span>
+						<span className="shrink-0">{shortWhen(row.closedAt)}</span>
 					)}
 					{quiet && (
 						<span
@@ -414,6 +421,11 @@ export function ThreadAddressBar({
 					<ProjectChip project={row.project} />
 				</span>
 			)}
+			<StageChip
+				stage={row.stage}
+				finishedWhen={row.thread.brief.finishedWhen}
+			/>
+			<ThreadBriefButton row={row} />
 			{row.thread.source && <SourceLink source={row.thread.source} />}
 			{children}
 			{!row.closedAt && (

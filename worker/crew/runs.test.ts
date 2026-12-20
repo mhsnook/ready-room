@@ -1,5 +1,10 @@
+import { DatabaseSync } from 'node:sqlite'
 import { describe, expect, it } from 'vitest'
+import type { Sql } from './paintings'
+import { roomTable } from './rituals.fixture'
 import {
+	INPUT_QUEUED_MS,
+	queuedConversations,
 	conversationData,
 	effortForRun,
 	favourOfRun,
@@ -261,5 +266,30 @@ describe('effortForRun', () => {
 				signal('feedback.triage')
 			)
 		).toBe('low')
+	})
+})
+
+describe('queuedConversations', () => {
+	it('counts an unread input as queued for INPUT_QUEUED_MS, and no longer', () => {
+		const db = new DatabaseSync(':memory:')
+		db.exec(roomTable('conversation_input'))
+		const sql: Sql = <T>(
+			strings: TemplateStringsArray,
+			...values: Array<string | number | null>
+		) => db.prepare(strings.join('?')).all(...values) as Array<T>
+		const at = Date.parse('2026-12-01T10:00:00.000Z')
+		const sent = (conversation: string, ago: number) =>
+			sql`
+				insert into conversation_input (agent, conversation, at)
+				values ('product-1', ${conversation}, ${new Date(at - ago).toISOString()})`
+		sent('thread:lost', INPUT_QUEUED_MS + 1)
+		sent('thread:b', INPUT_QUEUED_MS)
+		sent('thread:b', 0)
+		sent('memory', 1000)
+		expect(queuedConversations(sql, 'product-1', at)).toEqual([
+			'memory',
+			'thread:b',
+		])
+		expect(queuedConversations(sql, 'product-2', at)).toEqual([])
 	})
 })

@@ -20,8 +20,9 @@ type Room = Awaited<ReturnType<typeof roomFor>>
 
 // A pull request closed: the room parks what it left unchecked, in its
 // description and its comments, then tells each ritual on for it about
-// what is new. Runs after the webhook has answered, for every delivery of
-// the close, so a failure is logged and GitHub's redelivery tries again.
+// what is new, in the thread under the pull request's line. Runs after the
+// webhook has answered, for every delivery of the close, so a failure is
+// logged and GitHub's redelivery tries again.
 export async function pullRequestClosed(room: Room, pr: ClosedPullRequest) {
 	try {
 		const runs = await room.parkPullRequest(
@@ -29,9 +30,10 @@ export async function pullRequestClosed(room: Room, pr: ClosedPullRequest) {
 			boxesOf(pr, await readComments(pr))
 		)
 		await Promise.all(
-			runs.map(({ agent, body, attributes }) =>
-				deliver(agent, 'ritual.run', body, attributes).catch((error: unknown) =>
-					console.error(`Could not run a ritual for ${agent}`, error)
+			runs.map(({ agent, body, attributes, run }) =>
+				deliver(agent, 'ritual.run', body, attributes, run, true).catch(
+					(error: unknown) =>
+						console.error(`Could not run a ritual for ${agent}`, error)
 				)
 			)
 		)

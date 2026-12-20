@@ -470,6 +470,7 @@ const cardLabels: Partial<Record<CardType['kind'], string>> = {
 	brief: 'Weekly brief',
 	report: 'Pre-meeting report',
 	github: 'For GitHub',
+	'wrap-up': 'Ready to wrap',
 }
 
 // A card an agent brings the admin.

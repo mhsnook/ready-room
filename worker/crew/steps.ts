@@ -202,6 +202,8 @@ export function describeTool(
 			return args.done === true
 				? step(['Ticking off', 'Ticked off', 'tick off', 'a to-do'])
 				: step(['Updating', 'Updated', 'update', 'a to-do'])
+		case 'edit_thread_brief':
+			return step(['Editing', 'Edited', 'edit', "the thread's brief"])
 		case 'remember':
 			return step(['Saving', 'Saved', 'save', 'a memory'], detail('text'))
 		case 'forget':
