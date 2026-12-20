@@ -173,18 +173,22 @@ export function useMinuteClock() {
 export const threadFilters = ['waiting', 'wrap', 'quiet'] as const
 export type ThreadFilter = (typeof threadFilters)[number]
 
-export const matchesFilter = (
+export function matchesFilter(
 	row: ThreadRow,
 	filter: ThreadFilter | undefined,
 	now: number
-) =>
-	filter === 'waiting'
-		? row.waitingOn.state === 'you'
-		: filter === 'wrap'
-			? row.stage === 'ready-to-wrap'
-			: filter === 'quiet'
-				? isQuiet(row, now)
-				: true
+) {
+	switch (filter) {
+		case 'waiting':
+			return row.waitingOn.state === 'you'
+		case 'wrap':
+			return row.stage === 'ready-to-wrap'
+		case 'quiet':
+			return isQuiet(row, now)
+		case undefined:
+			return true
+	}
+}
 
 // Open, or closed with a card that still waits on the admin, which the
 // sidebar's amber dot still counts.

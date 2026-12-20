@@ -151,18 +151,19 @@ describe("a thread's brief", () => {
 				},
 			],
 		})
-		const receipt = row.replies.find(
-			(reply) => reply.receipt && reply.body.startsWith('Edited the brief:')
+		const receipt = await eventually(async () =>
+			(await rowOf(root))?.replies.find((reply) => reply.receipt)
 		)
-		expect(receipt?.author).toBe('product-1')
-		expect(receipt?.body.split('\n')).toEqual([
-			'Edited the brief:',
-			'- named the thread "Streak screen"',
-			'- set the goal: Ship the new streak screen',
-			'- added "Layouts picked" to Finished when',
-			'- added "Shipped" to Finished when',
-			'- added a learning for the rules of sunlo: "Ask for two layouts"',
-		])
+		expect(receipt.author).toBe('product-1')
+		expect(receipt.body).toBe(
+			[
+				'👍 5 edits: named the thread "Streak screen"',
+				'set the goal: Ship the new streak screen',
+				'added "Layouts picked" to Finished when',
+				'added "Shipped" to Finished when',
+				'added a learning for the rules of sunlo: "Ask for two layouts"',
+			].join('; ')
+		)
 	})
 
 	it("takes the admin's edit from the gear with no receipt, and none once it is closed", async () => {
@@ -180,17 +181,17 @@ describe("a thread's brief", () => {
 		])
 		const row = await rowOf(root)
 		expect(row?.stage).toBe('under-way')
-		expect(row?.replies.some((reply) => reply.body.startsWith('Edited'))).toBe(
+		expect(row?.replies.some((reply) => reply.body.includes('edit'))).toBe(
 			false
 		)
 
-		expect(
-			(
-				await editBrief(root, {
-					learnings: [{ text: 'x', target: { project: 'no-such' } }],
-				})
-			).status
-		).toBe(400)
+		const unknown = await editBrief(root, {
+			learnings: [{ text: 'x', target: { project: 'no-such' } }],
+		})
+		expect(unknown).toEqual({
+			status: 409,
+			text: JSON.stringify({ error: 'No project "no-such"' }),
+		})
 		expect((await editBrief(root, { goal: 'x'.repeat(301) })).status).toBe(400)
 		expect((await editBrief('no-such-root', { goal: 'x' })).status).toBe(404)
 		await closeThread(root)

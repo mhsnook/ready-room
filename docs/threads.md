@@ -48,7 +48,7 @@ The admin edits the brief from the gear in the thread's address bar (`PUT /api/c
 - **To-dos**: the admin's own are a checklist in the brief (`adminTodos`). An agent's are rows of `todo`: `add_todo` in a thread's run files the to-do under it (`todo.thread`), and the brief lists them beside the admin's, read-only.
 - **Learnings**: each with its text, who wrote it, its target, an agent (for its `memory`) or a project (for its rules), and `keep`, ticked to start. Only the admin changes `keep`; an agent's edit leaves it as it was. Nothing is written to a target yet: that is closing's work (#110).
 
-An agent names the thread only while it has no title; the admin renames it from the address bar or in the brief. Each edit from a run adds one receipt to the thread, by the agent, with a line for each change ("set the goal: …", "ticked "…" in Finished when"). A receipt is not a word, so an edit leaves whose move it is where it was. The admin's own edits add no receipt. Each member's run reads the brief and the stage in its `<crew-context>`.
+An agent names the thread only while it has no title; the admin renames it from the address bar or in the brief. A run's edits are in the receipt that ends the run in the thread, with its other workspace edits, an entry for each change ("set the goal: …", "ticked "…" in Finished when"). A receipt is not a word, so an edit leaves whose move it is where it was. The admin's own edits add no receipt. `step` refuses an edit from outside the thread, to a closed thread, or with a learning for a project the room does not have, and the room checks every edit against `BriefEditSchema`, whichever way it came. Each member's run reads the brief and the stage in its `<crew-context>`.
 
 ## The stage chip
 
@@ -70,7 +70,7 @@ A thread is Ready to wrap while a card of kind `wrap-up` waits in it. Nothing br
 | Event out                                             | Received by                         |
 | ----------------------------------------------------- | ----------------------------------- |
 | whether the post wakes the members                    | `postInThread`, which says whom     |
-| a receipt for a member's brief edit                   | the thread                          |
+| what a member's brief edit changed                    | the receipt that ends its run       |
 | `{ type: 'thread', thread }` with the title and brief | the app, over the room's socket     |
 | the agent's status, with `in` and `queued`            | the app, in the room's synced state |
 

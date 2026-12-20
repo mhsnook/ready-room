@@ -33,8 +33,8 @@ import {
 	replyTo,
 	routesThroughClef,
 	isCrewKey,
-	isWaitingWrapUp,
-	stageOf,
+	BriefEditSchema,
+	threadStage,
 	type BriefEditType,
 	roomKeys,
 	roomNames,
@@ -2787,50 +2787,35 @@ export class CrewRoom extends Agent<Env, RoomStateType> {
 
 	// The admin's edit from the gear, or a member's with edit_thread_brief,
 	// which adds a receipt to the thread saying what it changed.
+	// A member's edit is in the receipt that ends its run in the thread,
+	// a line for each change.
 	editThreadBrief(input: {
 		root: string
 		by: string
-		edit: BriefEditType & { title?: string }
+		edit: BriefEditType
 	}):
 		| { ok: true; thread: ThreadType }
 		| { ok: false; status: 400 | 404 | 409; error: string } {
 		const sql = this.sql.bind(this)
 		const row = threadRow(sql, input.root)
 		if (!row) return { ok: false, status: 404, error: 'No such thread' }
-		const projects = new Set(this.projects().map((project) => project.key))
-		const unknown = input.edit.learnings?.find(
-			(learning) =>
-				'project' in learning.target && !projects.has(learning.target.project)
-		)
-		if (unknown && 'project' in unknown.target) {
-			return {
-				ok: false,
-				status: 400,
-				error: `No project "${unknown.target.project}"`,
-			}
+		const edit = BriefEditSchema.safeParse(input.edit)
+		if (!edit.success) {
+			return { ok: false, status: 400, error: edit.error.issues[0].message }
 		}
 		const stepped = stepThread(lifeOf(row), {
 			type: 'editBrief',
 			by: input.by,
 			members: threadMembers(sql, row.root),
-			edit: input.edit,
+			projects: this.projects().map((project) => project.key),
+			edit: edit.data,
 		})
 		if (!stepped.ok) return stepped
 		const edited = saveThread(sql, row, stepped.thread)
-		if (isCrewKey(input.by) && stepped.changes.length) {
-			this.insert({
-				author: input.by,
-				authorName: displayName(input.by),
-				body: [
-					'Edited the brief:',
-					...stepped.changes.map((c) => `- ${c}`),
-				].join('\n'),
-				routing: null,
-				card: null,
-				place: threadPlace(row.root),
-				receipt: true,
-				parent: row.root,
-			})
+		if (isCrewKey(input.by)) {
+			for (const change of stepped.changes) {
+				this.workspaceEdited(input.by, change, threadRun(row.root))
+			}
 		}
 		const thread = this.toThread(edited, null)!
 		this.push({ type: 'thread', thread })
@@ -3166,11 +3151,7 @@ export class CrewRoom extends Agent<Env, RoomStateType> {
 			unread.since || joining ? null : this.seedOf(row, rootMessage, source)
 		return threadText({
 			thread: row,
-			stage: stageOf({
-				closedAt: row.closed_at,
-				goal: row.goal,
-				wrapUpWaits: this.openCards(threadPlace(root)).some(isWaitingWrapUp),
-			}),
+			stage: threadStage(lifeOf(row), this.openCards(threadPlace(root))),
 			agent,
 			members: threadMembers(sql, root),
 			root: rootMessage,

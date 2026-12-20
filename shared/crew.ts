@@ -1172,6 +1172,7 @@ export const learningTargetName = (target: LearningType['target']) =>
 		? `${displayName(target.agent)}'s memory`
 		: `the rules of ${target.project}`
 
+export const THREAD_TITLE_MAX = 120
 export const BRIEF_TEXT_MAX = 2000
 export const BRIEF_LINE_MAX = 300
 export const BRIEF_ITEMS_MAX = 20
@@ -1181,10 +1182,11 @@ const BriefList = <T extends z.ZodType>(item: T) =>
 	z.array(item).max(BRIEF_ITEMS_MAX)
 
 // A change to a thread's brief, from the gear or edit_thread_brief: each
-// field given replaces the brief's, and an empty context or goal clears it.
-// The outcome is the wrap-up card's, so neither edits it.
+// field given replaces the brief's, and an empty title, context or goal
+// clears it. The outcome is the wrap-up card's, so neither edits it.
 export const BriefEditSchema = z
 	.object({
+		title: z.string().max(THREAD_TITLE_MAX),
 		context: z.string().trim().max(BRIEF_TEXT_MAX),
 		goal: z.string().trim().max(BRIEF_LINE_MAX),
 		finishedWhen: BriefList(ChecklistItemSchema.extend({ text: BriefLine })),
@@ -1234,8 +1236,6 @@ export const ThreadSchema = z.object({
 	brief: ThreadBriefSchema,
 })
 export type ThreadType = z.infer<typeof ThreadSchema>
-
-export const THREAD_TITLE_MAX = 120
 
 // What a thread or a favour is called.
 export const threadTitle = (

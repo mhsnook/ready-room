@@ -1,5 +1,5 @@
 import { type ReactNode, useState } from 'react'
-import { useQueries } from '@tanstack/react-query'
+import { useQueries, useQuery } from '@tanstack/react-query'
 import { Plus, Settings, X } from 'lucide-react'
 import { cn } from '@/lib/utils'
 import { Button } from '@/components/ui/button'
@@ -35,6 +35,7 @@ import {
 	type ThreadBriefType,
 } from '../../../shared/crew'
 import { useEditThreadBrief, workspaceQuery } from '@/lib/crew'
+import { projectName, projectsQuery } from '@/lib/projects'
 import type { ThreadRow } from '@/lib/open-threads'
 import { AgentAvatar } from './crew-parts'
 
@@ -92,7 +93,7 @@ const draftOf = (brief: ThreadBriefType): Draft => ({
 	learnings: brief.learnings.map(keyed),
 })
 
-// Blank rows are dropped, and `by` is the room's to keep.
+// Blank rows are dropped.
 const filled = <T extends { text: string }>(items: Array<Keyed<T>>) =>
 	items
 		.map(({ key: _key, ...item }) => ({ ...item, text: item.text.trim() }))
@@ -103,11 +104,7 @@ const toEdit = (draft: Draft) => ({
 	goal: draft.goal,
 	finishedWhen: filled(draft.finishedWhen),
 	adminTodos: filled(draft.adminTodos),
-	learnings: filled(draft.learnings).map(({ text, target, keep }) => ({
-		text,
-		target,
-		keep,
-	})),
+	learnings: filled(draft.learnings),
 })
 
 function BriefDialog({
@@ -240,6 +237,60 @@ function Field({ label, children }: { label: string; children: ReactNode }) {
 	)
 }
 
+const tick = 'size-4 shrink-0 accent-current'
+
+// A list the dialog edits a row at a time, each row with its own controls
+// and a Remove, and an Add at its foot.
+function EditableRows<T extends object>({
+	items,
+	onChange,
+	newItem,
+	testId,
+	children,
+}: {
+	items: Array<Keyed<T>>
+	onChange: (items: Array<Keyed<T>>) => void
+	// Null when there is nothing to add.
+	newItem: (() => T) | null
+	testId: string
+	children: (item: Keyed<T>, change: (part: Partial<T>) => void) => ReactNode
+}) {
+	return (
+		<ul className="space-y-1.5" data-testid={testId}>
+			{items.map((item) => (
+				<li key={item.key} className="flex flex-wrap items-center gap-2">
+					{children(item, (part) =>
+						onChange(
+							items.map((old) => (old === item ? { ...old, ...part } : old))
+						)
+					)}
+					<Button
+						variant="ghost"
+						size="icon"
+						className="size-7 shrink-0"
+						aria-label="Remove"
+						onClick={() => onChange(items.filter((old) => old !== item))}
+					>
+						<X />
+					</Button>
+				</li>
+			))}
+			{newItem && items.length < BRIEF_ITEMS_MAX && (
+				<li>
+					<Button
+						variant="ghost"
+						size="sm"
+						className="h-7 px-1.5"
+						onClick={() => onChange([...items, keyed(newItem())])}
+					>
+						<Plus /> Add
+					</Button>
+				</li>
+			)}
+		</ul>
+	)
+}
+
 function Checklist({
 	label,
 	items,
@@ -251,42 +302,32 @@ function Checklist({
 	onChange: (items: Array<Keyed<ChecklistItemType>>) => void
 	testId: string
 }) {
-	const change = (key: string, item: Partial<ChecklistItemType>) =>
-		onChange(items.map((old) => (old.key === key ? { ...old, ...item } : old)))
 	return (
-		<ul className="space-y-1" data-testid={testId}>
-			{items.map((item) => (
-				<li key={item.key} className="flex items-center gap-2">
+		<EditableRows
+			items={items}
+			onChange={onChange}
+			newItem={() => ({ text: '', done: false })}
+			testId={testId}
+		>
+			{(item, change) => (
+				<>
 					<input
 						type="checkbox"
+						className={tick}
 						checked={item.done}
 						aria-label={`${item.text || 'This item'} is done`}
-						onChange={(event) =>
-							change(item.key, { done: event.target.checked })
-						}
+						onChange={(event) => change({ done: event.target.checked })}
 					/>
 					<Input
 						value={item.text}
 						maxLength={BRIEF_LINE_MAX}
 						aria-label={label}
-						className="h-8"
-						onChange={(event) => change(item.key, { text: event.target.value })}
+						className="h-8 flex-1"
+						onChange={(event) => change({ text: event.target.value })}
 					/>
-					<RemoveButton
-						onClick={() => onChange(items.filter((old) => old !== item))}
-					/>
-				</li>
-			))}
-			{items.length < BRIEF_ITEMS_MAX && (
-				<li>
-					<AddButton
-						onClick={() =>
-							onChange([...items, keyed({ text: '', done: false })])
-						}
-					/>
-				</li>
+				</>
 			)}
-		</ul>
+		</EditableRows>
 	)
 }
 
@@ -345,42 +386,47 @@ function Learnings({
 	targets: Array<Target>
 	onChange: (learnings: Array<Keyed<LearningType>>) => void
 }) {
-	const change = (key: string, learning: Partial<LearningType>) =>
-		onChange(
-			learnings.map((old) => (old.key === key ? { ...old, ...learning } : old))
-		)
+	const { data: projects = [] } = useQuery(projectsQuery())
 	const items = targets.map((target) => ({
 		value: targetKey(target),
-		label: learningTargetName(target),
+		label:
+			'agent' in target
+				? learningTargetName(target)
+				: `${projectName(projects, target.project)}'s rules`,
 	}))
 	const first = targets[0]
 	return (
-		<ul className="space-y-1.5" data-testid="thread-brief-learnings">
-			{learnings.map((learning) => (
-				<li key={learning.key} className="flex flex-wrap items-center gap-2">
+		<EditableRows
+			items={learnings}
+			onChange={onChange}
+			// The room fills in `by` for a new one.
+			newItem={
+				first ? () => ({ text: '', by: '', target: first, keep: true }) : null
+			}
+			testId="thread-brief-learnings"
+		>
+			{(learning, change) => (
+				<>
 					<input
 						type="checkbox"
+						className={tick}
 						checked={learning.keep}
 						aria-label={`Keep "${learning.text}"`}
-						onChange={(event) =>
-							change(learning.key, { keep: event.target.checked })
-						}
+						onChange={(event) => change({ keep: event.target.checked })}
 					/>
 					<Input
 						value={learning.text}
 						maxLength={BRIEF_LINE_MAX}
 						aria-label="Learning"
 						className="h-8 min-w-48 flex-1"
-						onChange={(event) =>
-							change(learning.key, { text: event.target.value })
-						}
+						onChange={(event) => change({ text: event.target.value })}
 					/>
 					<Select
 						value={targetKey(learning.target)}
 						items={items}
 						onValueChange={(value) => {
 							const target = targets.find((one) => targetKey(one) === value)
-							if (target) change(learning.key, { target })
+							if (target) change({ target })
 						}}
 					>
 						<SelectTrigger
@@ -402,50 +448,10 @@ function Learnings({
 							by {byName(learning.by)}
 						</span>
 					)}
-					<RemoveButton
-						onClick={() =>
-							onChange(learnings.filter((old) => old !== learning))
-						}
-					/>
-				</li>
-			))}
-			{first && learnings.length < BRIEF_ITEMS_MAX && (
-				<li>
-					<AddButton
-						onClick={() =>
-							onChange([
-								...learnings,
-								// The room fills in `by` for a new one.
-								keyed({ text: '', by: '', target: first, keep: true }),
-							])
-						}
-					/>
-				</li>
+				</>
 			)}
-		</ul>
+		</EditableRows>
 	)
 }
 
 const byName = (by: string) => (isCrewKey(by) ? displayName(by) : 'you')
-
-function AddButton({ onClick }: { onClick: () => void }) {
-	return (
-		<Button variant="ghost" size="sm" className="h-7 px-1.5" onClick={onClick}>
-			<Plus /> Add
-		</Button>
-	)
-}
-
-function RemoveButton({ onClick }: { onClick: () => void }) {
-	return (
-		<Button
-			variant="ghost"
-			size="icon"
-			className="size-7 shrink-0"
-			aria-label="Remove"
-			onClick={onClick}
-		>
-			<X />
-		</Button>
-	)
-}

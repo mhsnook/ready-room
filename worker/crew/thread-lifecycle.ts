@@ -25,12 +25,14 @@ export type ThreadEvent =
 	// An empty title clears it, and the first message names the thread again.
 	| { type: 'rename'; title: string }
 	// The admin from the gear, or a member's run with edit_thread_brief. An
-	// agent names the thread only while it has no title.
+	// agent names the thread only while it has no title. `projects`: the
+	// keys a learning can target.
 	| {
 			type: 'editBrief'
 			by: string
 			members: ReadonlyArray<string>
-			edit: BriefEditType & { title?: string }
+			projects: ReadonlyArray<string>
+			edit: BriefEditType
 	  }
 	| { type: 'close'; by: string; at: string }
 
@@ -99,6 +101,10 @@ function editBrief(
 			`The thread is already called "${thread.title}"; only the admin renames it.`
 		)
 	}
+	const unknown = edit.learnings
+		?.map(({ target }) => ('project' in target ? target.project : null))
+		.find((project) => project !== null && !event.projects.includes(project))
+	if (unknown) return refuse(`No project "${unknown}"`)
 	const before = thread.brief
 	const brief: ThreadBriefType = {
 		...before,
@@ -148,57 +154,58 @@ function textChange(
 	return [quote ? `${verb} ${what}: ${after}` : `${verb} ${what}`]
 }
 
-function listChanges(
-	list: string,
-	before: ReadonlyArray<ChecklistItemType>,
-	after: ReadonlyArray<ChecklistItemType>
+// Each list's items are matched by their text: an edited text is one item
+// removed and another added.
+function diffByText<T extends { text: string }>(
+	before: ReadonlyArray<T>,
+	after: ReadonlyArray<T>,
+	say: {
+		added: (item: T) => string
+		changed: (was: T, item: T) => Array<string>
+		removed: (item: T) => string
+	}
 ) {
-	const old = new Map(before.map((item) => [item.text, item.done]))
+	const old = new Map(before.map((item) => [item.text, item]))
 	const now = new Set(after.map((item) => item.text))
 	return [
 		...after.flatMap((item) => {
-			const done = old.get(item.text)
-			if (done === undefined) return [`added "${item.text}" to ${list}`]
-			if (done === item.done) return []
-			return [`${item.done ? 'ticked' : 'unticked'} "${item.text}" in ${list}`]
+			const was = old.get(item.text)
+			return was ? say.changed(was, item) : [say.added(item)]
 		}),
-		...before
-			.filter((item) => !now.has(item.text))
-			.map((item) => `removed "${item.text}" from ${list}`),
+		...before.filter((item) => !now.has(item.text)).map(say.removed),
 	]
 }
 
-function learningChanges(
+const listChanges = (
+	list: string,
+	before: ReadonlyArray<ChecklistItemType>,
+	after: ReadonlyArray<ChecklistItemType>
+) =>
+	diffByText(before, after, {
+		added: (item) => `added "${item.text}" to ${list}`,
+		changed: (was, item) =>
+			was.done === item.done
+				? []
+				: [`${item.done ? 'ticked' : 'unticked'} "${item.text}" in ${list}`],
+		removed: (item) => `removed "${item.text}" from ${list}`,
+	})
+
+const learningChanges = (
 	before: ReadonlyArray<LearningType>,
 	after: ReadonlyArray<LearningType>
-) {
-	const old = new Map(before.map((learning) => [learning.text, learning]))
-	const now = new Set(after.map((learning) => learning.text))
-	return [
-		...after.flatMap((learning) => {
-			const was = old.get(learning.text)
-			if (!was) {
-				return [
-					`added a learning for ${learningTargetName(learning.target)}: "${learning.text}"`,
-				]
-			}
-			const lines = []
-			if (
-				learningTargetName(was.target) !== learningTargetName(learning.target)
-			) {
-				lines.push(
-					`sent "${learning.text}" to ${learningTargetName(learning.target)}`
-				)
-			}
-			if (was.keep !== learning.keep) {
-				lines.push(
-					`${learning.keep ? 'kept' : 'set aside'} the learning "${learning.text}"`
-				)
-			}
-			return lines
-		}),
-		...before
-			.filter((learning) => !now.has(learning.text))
-			.map((learning) => `removed the learning "${learning.text}"`),
-	]
-}
+) =>
+	diffByText(before, after, {
+		added: (learning) =>
+			`added a learning for ${learningTargetName(learning.target)}: "${learning.text}"`,
+		changed: (was, learning) => [
+			...(learningTargetName(was.target) !== learningTargetName(learning.target)
+				? [`sent "${learning.text}" to ${learningTargetName(learning.target)}`]
+				: []),
+			...(was.keep !== learning.keep
+				? [
+						`${learning.keep ? 'kept' : 'set aside'} the learning "${learning.text}"`,
+					]
+				: []),
+		],
+		removed: (learning) => `removed the learning "${learning.text}"`,
+	})

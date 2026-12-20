@@ -874,7 +874,7 @@ api.put(
 	'/crew/threads/:root/brief',
 	json(
 		BriefEditSchema,
-		'Send any of { context, goal, finishedWhen, adminTodos, learnings }'
+		'Send any of { title, context, goal, finishedWhen, adminTodos, learnings }'
 	),
 	async (c) => {
 		const edited = await (

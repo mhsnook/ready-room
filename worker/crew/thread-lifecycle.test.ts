@@ -220,6 +220,7 @@ class Traced {
 			type: 'editBrief',
 			by,
 			members: Object.values(MEMBERS),
+			projects: [],
 			edit: { goal: has ? 'Ship the streak screen' : '' },
 		})
 	}
@@ -445,7 +446,13 @@ const edit = (
 	by: string,
 	change: Extract<ThreadEvent, { type: 'editBrief' }>['edit']
 ) =>
-	step(thread, { type: 'editBrief', by, members: ['product-2'], edit: change })
+	step(thread, {
+		type: 'editBrief',
+		by,
+		members: ['product-2'],
+		projects: ['sunlo'],
+		edit: change,
+	})
 
 const learning = (keep?: boolean) => ({
 	text: 'Ask for two layouts',
@@ -558,6 +565,11 @@ describe('editBrief', () => {
 		expect(edit(after, ADMIN, { learnings: [] })).toMatchObject({
 			changes: ['removed the learning "Ask for two layouts"'],
 		})
+		expect(
+			edit(after, ADMIN, {
+				learnings: [{ ...learning(), target: { project: 'gone' } }],
+			})
+		).toEqual({ ok: false, status: 409, error: 'No project "gone"' })
 	})
 })
 
