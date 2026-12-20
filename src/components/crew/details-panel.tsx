@@ -45,7 +45,7 @@ import { DocumentLink } from './document-link'
 import { FocusPanel, ProjectFocusPanel } from './focus-panel'
 import { HandbookPanel } from './handbook-panel'
 import { ProjectStandardsPanel, StandardsPanel } from './standards-panel'
-import { AgentAvatar, ChangeCard, RoomCard } from './crew-parts'
+import { AgentAvatar, RoomCard } from './crew-parts'
 import { EditableEntry } from './editable-entry'
 import { GithubLogSection, GithubLogsByProject } from './github-log'
 import { MemoryList } from './memory-list'
@@ -487,13 +487,9 @@ function MemberLog({ agent }: { agent: CrewKey }) {
 			<Section title={`Open with you · ${openCount}`}>
 				{openCount ? (
 					<div className="space-y-3">
-						{waiting.map((card) =>
-							card.card?.kind === 'change' ? (
-								<ChangeCard key={card.id} message={card} />
-							) : (
-								<RoomCard key={card.id} message={card} />
-							)
-						)}
+						{waiting.map((card) => (
+							<RoomCard key={card.id} message={card} />
+						))}
 						{workspace.openItems.length > 0 && (
 							<OpenItems agent={agent} items={workspace.openItems} />
 						)}

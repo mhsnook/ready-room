@@ -2,9 +2,15 @@ import { crewNames, type WaitingOnType } from '../../../shared/crew'
 
 // Whose move it is in a thread: `waiting_on` in spec/threads/lifecycle.spock.
 // Apart from "N new", which is about what the admin has read.
-export function WaitingChip({ waiting }: { waiting: WaitingOnType }) {
+export function WaitingChip({
+	waiting,
+	testId = 'thread-waiting',
+}: {
+	waiting: WaitingOnType
+	testId?: string
+}) {
 	const props = {
-		'data-testid': 'thread-waiting',
+		'data-testid': testId,
 		'data-state': waiting.state,
 	}
 	switch (waiting.state) {

@@ -4,22 +4,19 @@ import { ClipboardCopy, Download, ImageIcon, Maximize2 } from 'lucide-react'
 import { cn } from '@/lib/utils'
 import { Button } from '@/components/ui/button'
 import { toastError, toastSuccess } from '@/components/ui/sonner'
-import type {
-	CardType,
-	CrewMessageType,
-	SketchType,
-} from '../../../shared/crew'
+import type { CrewMessageType, SketchType } from '../../../shared/crew'
 import { sketchImageQuery } from '@/lib/crew'
 import { asPng } from '@/lib/images'
-import { CardActions, CardFrame, CrewText } from './crew-parts'
+import { CardActions, CrewText } from './crew-parts'
+import { CardFrame, type CardSummaryType } from './card-fold'
 
 // A card of pictures: sketches, paintings or SVGs. The tiles are its
 // children, side by side in a grid unless `grid` is false.
 export function GalleryCard({
 	message,
-	kind,
 	label,
 	brief,
+	summary,
 	wide = false,
 	grid = true,
 	above,
@@ -27,9 +24,9 @@ export function GalleryCard({
 	children,
 }: {
 	message: CrewMessageType
-	kind: CardType['kind']
 	label: string
 	brief: Array<string | null | undefined>
+	summary?: CardSummaryType
 	// Three columns on a wide card, not two.
 	wide?: boolean
 	grid?: boolean
@@ -40,7 +37,7 @@ export function GalleryCard({
 	children: ReactNode
 }) {
 	return (
-		<CardFrame kind={kind} label={label} brief={brief}>
+		<CardFrame message={message} label={label} brief={brief} summary={summary}>
 			{above}
 			{message.card?.title && (
 				<p className="text-sm font-semibold">{message.card.title}</p>

@@ -17,8 +17,10 @@ import { filedPrompt } from '@/lib/claude-session'
 import { useFileDraft } from '@/lib/crew'
 import { projectsQuery } from '@/lib/projects'
 import { ClaudeSessionLink } from './claude-session-link'
-import { CardActions, CardFrame, CrewText } from './crew-parts'
+import { CardActions, CrewText } from './crew-parts'
+import { CardFrame } from './card-fold'
 import { RefScope } from './ref-links'
+import { openingLines } from '../../../shared/blocks'
 
 const draftLabel = (draft: GithubDraftType) =>
 	draft.type === 'issue'
@@ -63,8 +65,9 @@ export function GithubCard({
 
 	return (
 		<CardFrame
-			kind="github"
+			message={message}
 			label={draftLabel(shown)}
+			summary={{ title: title ?? openingLines(draftBody(shown), 120) }}
 			brief={[title, draftBody(shown), filed]}
 			session={
 				filed &&
