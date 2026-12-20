@@ -187,6 +187,7 @@ import {
 	liveCommit,
 	markGithubDeployLive,
 	pruneGithubLog,
+	quotedGithubLine,
 	removeGithubItem,
 	takeDelivery,
 	workersAwaitingLive,
@@ -3098,8 +3099,11 @@ export class CrewRoom extends Agent<Env, RoomStateType> {
 	) {
 		const sql = this.sql.bind(this)
 		const row = threadRow(sql, root)
-		const rootMessage = this.messageById(root)
-		if (!row || !rootMessage) return '## This thread\n\n(This thread is gone.)'
+		const found = this.messageById(root)
+		if (!row || !found) return '## This thread\n\n(This thread is gone.)'
+		const rootMessage = found.github
+			? { ...found, body: quotedGithubLine(found.github) }
+			: found
 		const source = row.source ? this.messageById(row.source) : null
 		const sourcePlace = sharedSource(source?.place)
 		const unread = this.unread(agent, threadPlace(root))
@@ -3137,7 +3141,7 @@ export class CrewRoom extends Agent<Env, RoomStateType> {
 		return this.sql<MessageRow>`
 			select * from (
 				select * from message
-				where place = ${from.place} and receipt = 0
+				where place = ${from.place} and receipt = 0 and author != ${GITHUB_AUTHOR}
 					and (at < ${from.at} or (${including} = 1 and id = ${from.id}))
 					and id not in (select root from thread where kind != 'message')
 				order by at desc, id desc limit ${SEED_MESSAGES}

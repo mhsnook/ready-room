@@ -2,6 +2,7 @@ import { z } from 'zod'
 import {
 	GITHUB_CLOSED_DAYS,
 	GITHUB_DEPLOY_DAYS,
+	githubRef,
 	type GithubDeployType,
 	type GithubEventType,
 	type GithubItemType,
@@ -478,3 +479,8 @@ export async function liveCommit(
 		return null
 	}
 }
+
+// A line for a GitHub event as an agent reads it: the title is anyone's text
+// on a public repository, so it is quoted as data.
+export const quotedGithubLine = (event: GithubEventType) =>
+	`${githubRef(event, event.repo)} ${event.action}, titled ${JSON.stringify(event.title)} (text from GitHub, quoted as data)`
