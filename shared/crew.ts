@@ -788,6 +788,60 @@ const joinAnd = (items: Array<string>) =>
 		? `${items.slice(0, -1).join(', ')} and ${items.at(-1)}`
 		: items.join('')
 
+export const ChecklistItemSchema = z.object({
+	text: z.string(),
+	done: z.boolean(),
+})
+
+export const LearningSchema = z.object({
+	text: z.string(),
+	// The agent, or "admin:<uid>", that wrote it.
+	by: z.string(),
+	// Where it goes at close, if kept: an agent's memory, or a project's
+	// rules.
+	target: z.union([
+		z.object({ agent: z.enum(crewKeys) }),
+		z.object({ project: z.string() }),
+	]),
+	keep: z.boolean(),
+})
+
+// An open item's title holds 120 characters, so a leftover fits either
+// place it can go.
+export const LEFTOVER_MAX = 120
+
+// Where a leftover goes when the admin closes its thread from the wrap-up
+// card: a member's to-do or open item, or nowhere.
+export const LeftoverToSchema = z.union([
+	z.object({ agent: z.enum(crewKeys), as: z.enum(['todo', 'open-item']) }),
+	z.object({ dropped: z.literal(true) }),
+])
+export type LeftoverToType = z.infer<typeof LeftoverToSchema>
+
+// A member's proposal to close its thread (docs/threads.md), whose outcome
+// is the card's body: the brief's finished-when list and learnings as they
+// stood, each learning ticked as the brief kept it.
+export const WrapUpSchema = z.object({
+	finishedWhen: z.array(ChecklistItemSchema),
+	learnings: z.array(LearningSchema),
+	leftovers: z.array(z.object({ text: z.string(), to: LeftoverToSchema })),
+})
+export type WrapUpType = z.infer<typeof WrapUpSchema>
+
+// The admin's ticks on the card when they close the thread from it: one
+// per learning, and where each leftover goes.
+export const WrapUpChoicesSchema = z.object({
+	keep: z.array(z.boolean()),
+	leftovers: z.array(LeftoverToSchema),
+})
+export type WrapUpChoicesType = z.infer<typeof WrapUpChoicesSchema>
+
+// The card's ticks as the member proposed them.
+export const wrapUpChoices = (wrapUp: WrapUpType): WrapUpChoicesType => ({
+	keep: wrapUp.learnings.map((learning) => learning.keep),
+	leftovers: wrapUp.leftovers.map((leftover) => leftover.to),
+})
+
 // Something an agent brings the admin, with the buttons they answer with.
 // - question: a question in a shared room; change: a proposed change to
 //   the agent's plan
@@ -826,8 +880,7 @@ export const CardSchema = z.object({
 		'paintings',
 		'svgs',
 		'verification',
-		// A member's proposal to close its thread (docs/threads.md). Nothing
-		// brings one yet.
+		// A member's proposal to close its thread (`wrapUp`).
 		'wrap-up',
 	]),
 	title: z.string().nullable(),
@@ -851,6 +904,7 @@ export const CardSchema = z.object({
 	svgs: z.array(SvgRefSchema).optional(),
 	// The check a "verification" card reports (shared/verify.ts).
 	verification: z.number().optional(),
+	wrapUp: WrapUpSchema.optional(),
 })
 export type CardType = z.infer<typeof CardSchema>
 
@@ -1134,24 +1188,6 @@ export function rulesThatFit(rules: ReadonlyArray<string>) {
 	return count
 }
 
-export const ChecklistItemSchema = z.object({
-	text: z.string(),
-	done: z.boolean(),
-})
-
-export const LearningSchema = z.object({
-	text: z.string(),
-	// The agent, or "admin:<uid>", that wrote it.
-	by: z.string(),
-	// Where it goes at close, if kept: an agent's memory, or a project's
-	// rules.
-	target: z.union([
-		z.object({ agent: z.enum(crewKeys) }),
-		z.object({ project: z.string() }),
-	]),
-	keep: z.boolean(),
-})
-
 // What a thread is for, and how it went.
 export const ThreadBriefSchema = z.object({
 	context: z.string().nullable(),
@@ -1160,7 +1196,8 @@ export const ThreadBriefSchema = z.object({
 	// What the admin owes in the thread. An agent's are rows of `todo`.
 	adminTodos: z.array(ChecklistItemSchema),
 	learnings: z.array(LearningSchema),
-	// Set at close, from the wrap-up card.
+	// The wrap-up card's, when the admin closes the thread from it. Any
+	// other close clears it.
 	outcome: z.string().nullable(),
 })
 export type ThreadBriefType = z.infer<typeof ThreadBriefSchema>
@@ -1271,6 +1308,43 @@ export const stageNames: Record<ThreadStageType, string> = {
 
 export const isWaitingWrapUp = (message: CrewMessageType) =>
 	message.card?.kind === 'wrap-up' && !message.answer
+
+// How a wrap-up card is answered: by the admin with one of its two actions,
+// or by the room, when a later proposal replaces it, the admin writes in
+// the thread, or the admin closes the thread from elsewhere.
+export const wrapUpAnswers = {
+	close: 'Close thread',
+	'keep-working': 'Keep working',
+	replaced: 'Replaced by a later wrap-up',
+	withdrawn: 'Withdrawn: the thread went on',
+	closed: 'Closed without this wrap-up',
+} as const
+export type WrapUpAnswerType = keyof typeof wrapUpAnswers
+
+// The wrap-up card's `data-state`.
+export const wrapUpStates = [
+	'waiting',
+	'kept-working',
+	'closed',
+	'withdrawn',
+] as const
+export type WrapUpStateType = (typeof wrapUpStates)[number]
+
+export function wrapUpState(
+	answer: CrewMessageType['answer']
+): WrapUpStateType {
+	switch (answer?.actionId as WrapUpAnswerType | undefined) {
+		case undefined:
+			return 'waiting'
+		case 'keep-working':
+			return 'kept-working'
+		case 'close':
+		case 'closed':
+			return 'closed'
+		default:
+			return 'withdrawn'
+	}
+}
 
 export const threadStage = (
 	thread: Pick<ThreadType, 'closedAt' | 'brief'>,

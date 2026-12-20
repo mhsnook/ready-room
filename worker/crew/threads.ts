@@ -1,5 +1,6 @@
 import {
 	threadHref,
+	threadPlace,
 	threadTitle,
 	crewKeys,
 	crewNames,
@@ -140,12 +141,21 @@ export const openThreadRows = (sql: Sql, agent: CrewKey): Array<ThreadRow> =>
 export const projectRoomOf = (row: Pick<ThreadRow, 'place'>) =>
 	projectOfPlace(row.place)
 
-export const lifeOf = (row: ThreadRow): ThreadLife => ({
+export const lifeOf = (sql: Sql, row: ThreadRow): ThreadLife => ({
 	closedAt: row.closed_at,
 	closedBy: row.closed_by,
 	title: row.title,
 	brief: briefOf(row),
+	wrapUp: waitingWrapUp(sql, row.root),
 })
+
+// step keeps one at most.
+const waitingWrapUp = (sql: Sql, root: string) =>
+	sql<{ id: string; by: CrewKey }>`
+		select id, author as by from message
+		where place = ${threadPlace(root)} and answer is null
+			and json_extract(card, '$.kind') = 'wrap-up'
+		order by at desc limit 1`[0] ?? null
 
 // Saves a step's result.
 export function saveThread(
@@ -277,7 +287,7 @@ export function briefText(brief: ThreadBriefType, stage: ThreadStageType) {
 			: []),
 		...(brief.learnings.length
 			? [
-					'- Learnings, which go where each points when the thread closes, if the admin keeps them:',
+					'- Learnings, which go where each points if the admin keeps them on a wrap-up card (propose_wrap_up) when the thread closes:',
 					...brief.learnings.map(
 						(learning) =>
 							`  - ${learning.text} (for ${learningTargetName(learning.target)}${learning.keep ? '' : ', set aside'})`

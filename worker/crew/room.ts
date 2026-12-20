@@ -36,6 +36,16 @@ import {
 	BriefEditSchema,
 	threadStage,
 	type BriefEditType,
+	type LeftoverToType,
+	type LearningType,
+	type WrapUpAnswerType,
+	type WrapUpChoicesType,
+	type WrapUpType,
+	learningTargetName,
+	LEFTOVER_MAX,
+	rulesThatFit,
+	wrapUpAnswers,
+	wrapUpChoices,
 	roomKeys,
 	roomNames,
 	roomOfPlace,
@@ -260,7 +270,13 @@ import {
 	threadText,
 	type ThreadRow,
 } from './threads'
-import { step as stepThread } from './thread-lifecycle'
+import {
+	step as stepThread,
+	type Stepped as ThreadStepped,
+	type ThreadEvent,
+} from './thread-lifecycle'
+
+type CloseEvent = Extract<ThreadEvent, { type: 'close' }>
 import { ELSEWHERE_DAYS, elsewhereText } from './elsewhere'
 import {
 	appendLog,
@@ -2656,7 +2672,7 @@ export class CrewRoom extends Agent<Env, RoomStateType> {
 				error: 'There is no thread with that id.',
 			}
 		}
-		const plan = stepThread(lifeOf(row), {
+		const plan = stepThread(lifeOf(sql, row), {
 			type: 'post',
 			author: input.author,
 			members: threadMembers(sql, row.root),
@@ -2667,6 +2683,7 @@ export class CrewRoom extends Agent<Env, RoomStateType> {
 			? this.stackedBodies(input.author, threadPlace(row.root))
 			: []
 		const message = this.insertReply({ ...input, routing, root: row.root })
+		this.applyStep(row, plan, input.authorName)
 		const text = withImageLines(input.body, input.images ?? [])
 		const wake: Array<Wake> = []
 		if (plan.wakesMembers) {
@@ -2751,8 +2768,29 @@ export class CrewRoom extends Agent<Env, RoomStateType> {
 	}
 
 	// Only the admin closes their thread with an agent. It turns read-only,
-	// and its conversation is left as it is.
+	// and its conversation is left as it is. A wrap-up that waits is
+	// answered "Closed" with nothing written from it: only Close thread on
+	// the card itself keeps its learnings and sends its leftovers.
 	closeThread(input: {
+		uid: string
+		name: string
+		root: string
+	}):
+		| { ok: true; thread: ThreadType }
+		| { ok: false; status: 404 | 409; error: string } {
+		const sql = this.sql.bind(this)
+		const row = threadRow(sql, input.root)
+		if (!row) return { ok: false, status: 404, error: 'No such thread' }
+		const ended = this.endThread(row, input)
+		return {
+			ok: true,
+			thread: ended.ok ? ended.thread : this.toThread(row, input.uid)!,
+		}
+	}
+
+	// Only the admin reopens a thread, and it wakes nobody: the thread is as
+	// it was, open to whoever writes next.
+	reopenThread(input: {
 		uid: string
 		root: string
 	}):
@@ -2761,8 +2799,276 @@ export class CrewRoom extends Agent<Env, RoomStateType> {
 		const sql = this.sql.bind(this)
 		const row = threadRow(sql, input.root)
 		if (!row) return { ok: false, status: 404, error: 'No such thread' }
-		const closed = this.endThread(row, adminAuthor(input.uid)) ?? row
-		return { ok: true, thread: this.toThread(closed, input.uid)! }
+		const stepped = stepThread(lifeOf(sql, row), { type: 'reopen' })
+		if (!stepped.ok) return stepped
+		const thread = this.pushThread(this.applyStep(row, stepped, ''), input.uid)
+		this.push({ type: 'command' })
+		return { ok: true, thread }
+	}
+
+	// A member's propose_wrap_up, in the thread its run is in: the outcome,
+	// the brief's finished-when list and learnings as they stand, and the
+	// leftovers, with the admin's open to-dos among them. An earlier wrap-up
+	// that waits is answered "Replaced".
+	proposeWrapUp(input: {
+		agent: CrewKey
+		run: RunKey
+		outcome: string
+		leftovers: Array<{ text: string; to: LeftoverToType }>
+	}): { ok: true; messageId: string } | { ok: false; error: string } {
+		const sql = this.sql.bind(this)
+		const root = threadOfRun(input.run)
+		const row = root ? threadRow(sql, root) : null
+		if (!row) {
+			return { ok: false, error: 'propose_wrap_up works only in a thread.' }
+		}
+		const id = newMessageId()
+		const stepped = stepThread(lifeOf(sql, row), {
+			type: 'proposeWrapUp',
+			id,
+			by: input.agent,
+			members: threadMembers(sql, row.root),
+			leftovers: input.leftovers.map((leftover) => leftover.to),
+		})
+		if (!stepped.ok) return stepped
+		const brief = briefOf(row)
+		const owed = brief.adminTodos
+			.filter((todo) => !todo.done)
+			.map((todo) => clip(todo.text, LEFTOVER_MAX))
+			.filter((text) => !input.leftovers.some((left) => left.text === text))
+		this.postCard({
+			id,
+			author: input.agent,
+			kind: 'wrap-up',
+			title: 'Ready to wrap',
+			body: input.outcome,
+			actions: [
+				{ id: 'close', label: wrapUpAnswers.close },
+				{ id: 'keep-working', label: wrapUpAnswers['keep-working'] },
+			],
+			wrapUp: {
+				finishedWhen: brief.finishedWhen,
+				learnings: brief.learnings,
+				leftovers: [
+					...input.leftovers,
+					...owed.map((text) => ({
+						text,
+						to: { agent: input.agent, as: 'open-item' as const },
+					})),
+				],
+			},
+			place: threadPlace(row.root),
+			parent: row.root,
+			run: input.run,
+		})
+		this.applyStep(row, stepped, displayName(input.agent))
+		return { ok: true, messageId: id }
+	}
+
+	// Saves what step returned, and answers the wrap-up card it settled, in
+	// `name`. `card` is the wrap-up as the admin closed it.
+	private applyStep(
+		row: ThreadRow,
+		stepped: Extract<ThreadStepped, { ok: true }>,
+		name: string,
+		card?: CardType
+	) {
+		const saved = saveThread(this.sql.bind(this), row, stepped.thread)
+		const { answers } = stepped
+		if (answers) {
+			const told = wrapUpTold[answers.as]
+			if (told) this.adminChanged(answers.by, told, threadRun(row.root))
+			this.recordAnswer(
+				{ id: answers.id, author: answers.by },
+				{
+					actionId: answers.as,
+					label: wrapUpAnswers[answers.as],
+					by: name,
+					at: now(),
+				},
+				card
+			)
+		}
+		return saved
+	}
+
+	// Writes a card's answer, and `card` in place of the card when given,
+	// and tells the app.
+	private recordAnswer(
+		message: { id: string; author: string },
+		answer: NonNullable<CrewMessageType['answer']>,
+		card?: CardType
+	) {
+		const row = this.sql<MessageRow>`
+			update message set answer = ${JSON.stringify(answer)},
+				card = coalesce(${card ? JSON.stringify(card) : null}, card)
+			where id = ${message.id}
+			returning *`[0]
+		if (row) this.pushMessage(toMessage(row))
+		if (isCrewKey(message.author)) {
+			this.push({ type: 'workspace', agent: message.author })
+		}
+		this.openCardsChanged()
+	}
+
+	// The thread as the app shows it, to every browser and to `uid`.
+	private pushThread(row: ThreadRow, uid: string) {
+		const thread = this.toThread(row, uid)!
+		this.push({ type: 'thread', thread: { ...thread, seenAt: null } })
+		return thread
+	}
+
+	// The admin's answer on a wrap-up card. Keep working wakes the member
+	// that proposed it, through the card's report; Close thread wakes
+	// nobody.
+	private answerWrapUpCard(
+		message: CrewMessageType,
+		author: CrewKey,
+		input: {
+			actionId: string
+			uid: string
+			name: string
+			wrapUp?: WrapUpChoicesType
+		}
+	):
+		| { ok: true; reports: Array<CardReport> }
+		| { ok: false; status: 400 | 404 | 409; error: string } {
+		const sql = this.sql.bind(this)
+		const row = message.parent ? threadRow(sql, message.parent) : null
+		const wrapUp = message.card?.wrapUp
+		if (!row || !wrapUp) {
+			return { ok: false, status: 404, error: 'No wrap-up with that id' }
+		}
+		if (input.actionId === 'keep-working') {
+			const stepped = stepThread(lifeOf(sql, row), {
+				type: 'keepWorking',
+				id: message.id,
+			})
+			if (!stepped.ok) return stepped
+			this.applyStep(row, stepped, input.name)
+			return {
+				ok: true,
+				reports: [
+					{
+						agent: author,
+						body: `${input.name} answered "${wrapUpAnswers['keep-working']}" to your wrap-up: the thread goes on.`,
+						run: this.postedIn(message),
+					},
+				],
+			}
+		}
+		if (input.actionId !== 'close') {
+			return {
+				ok: false,
+				status: 409,
+				error: `Answer a wrap-up with ${wrapUpAnswers.close} or ${wrapUpAnswers['keep-working']}`,
+			}
+		}
+		const choices = input.wrapUp ?? wrapUpChoices(wrapUp)
+		if (
+			choices.keep.length !== wrapUp.learnings.length ||
+			choices.leftovers.length !== wrapUp.leftovers.length
+		) {
+			return {
+				ok: false,
+				status: 400,
+				error: 'Send a tick for each learning and a place for each leftover',
+			}
+		}
+		// The card's learnings are the brief's when it was proposed; one an
+		// agent has since reworded or removed from the brief is not written.
+		const inBrief = new Set(briefOf(row).learnings.map(({ text }) => text))
+		const gone = wrapUp.learnings.filter(
+			({ text }, index) => choices.keep[index] && !inBrief.has(text)
+		)
+		const chosen: WrapUpType = {
+			...wrapUp,
+			learnings: wrapUp.learnings.map((learning, index) => ({
+				...learning,
+				keep: choices.keep[index] && inBrief.has(learning.text),
+			})),
+			leftovers: wrapUp.leftovers.map((leftover, index) => ({
+				...leftover,
+				to: choices.leftovers[index],
+			})),
+		}
+		const ended = this.endThread(row, input, {
+			id: message.id,
+			outcome: message.body,
+			learnings: chosen.learnings,
+			leftovers: choices.leftovers,
+			members: threadMembers(sql, row.root),
+			card: { ...message.card!, wrapUp: chosen },
+		})
+		if (!ended.ok) return ended
+		const projects = new Set(this.projects().map((project) => project.key))
+		const went = [
+			...chosen.learnings
+				.filter((learning) => learning.keep)
+				.map((learning) => this.keepLearning(learning, projects)),
+			...gone.map(
+				({ text }) => `"${text}" not kept: it is no longer in the brief`
+			),
+			...chosen.leftovers.map((leftover) => this.sendLeftover(leftover)),
+		]
+		if (went.length) {
+			this.insert({
+				author,
+				authorName: displayName(author),
+				body: `Wrapped up: ${went.join('; ')}`,
+				routing: null,
+				card: null,
+				place: threadPlace(row.root),
+				parent: row.root,
+				receipt: true,
+			})
+		}
+		return { ok: true, reports: [] }
+	}
+
+	// A learning the admin kept at close, written to its target within that
+	// target's own limits. What became of it, in words, for the receipt.
+	private keepLearning(learning: LearningType, projects: Set<string>) {
+		const quoted = `"${learning.text}"`
+		const { target } = learning
+		if ('agent' in target) {
+			const name = `${displayName(target.agent)}'s memory`
+			const known = this.sql`
+				select 1 from memory
+				where agent = ${target.agent} and text = ${learning.text}`
+			if (known.length) return `${quoted} was already in ${name}`
+			this.addMemoryForAgent(target.agent, learning.text)
+			return `${quoted} to ${name}`
+		}
+		const name = learningTargetName(target)
+		if (!projects.has(target.project)) {
+			return `${quoted} not kept: there is no project ${target.project} now`
+		}
+		const place = projectPlace(target.project)
+		const rules = this.sql<{ text: string }>`
+			select text from charter
+			where room = ${place} and status = 'kept'
+			order by id`.map((rule) => rule.text)
+		if (rules.includes(learning.text)) return `${quoted} was already in ${name}`
+		if (rulesThatFit([...rules, learning.text]) <= rules.length) {
+			return `${quoted} not kept: ${name} are full`
+		}
+		this.addCharter(place, 'rule', learning.text)
+		return `${quoted} to ${name}`
+	}
+
+	private sendLeftover(leftover: { text: string; to: LeftoverToType }) {
+		const quoted = `"${leftover.text}"`
+		const { to } = leftover
+		if (!('agent' in to)) return `dropped ${quoted}`
+		const name = displayName(to.agent)
+		if (to.as === 'todo') {
+			this.addTodoForAgent(to.agent, leftover.text, null)
+			return `${quoted} to ${name}'s to-dos`
+		}
+		const id = this.saveOpenItem(to.agent, leftover.text, null)
+		this.adminChanged(to.agent, `opened item ${id}: ${quoted}`)
+		return `${quoted} to ${name}'s open items`
 	}
 
 	// Only the admin names a thread. An empty title gives it back its first
@@ -2777,7 +3083,7 @@ export class CrewRoom extends Agent<Env, RoomStateType> {
 		const sql = this.sql.bind(this)
 		const row = threadRow(sql, input.root)
 		if (!row) return { ok: false, status: 404, error: 'No such thread' }
-		const stepped = stepThread(lifeOf(row), {
+		const stepped = stepThread(lifeOf(sql, row), {
 			type: 'rename',
 			title: input.title,
 		})
@@ -2804,7 +3110,7 @@ export class CrewRoom extends Agent<Env, RoomStateType> {
 		if (!edit.success) {
 			return { ok: false, status: 400, error: edit.error.issues[0].message }
 		}
-		const stepped = stepThread(lifeOf(row), {
+		const stepped = stepThread(lifeOf(sql, row), {
 			type: 'editBrief',
 			by: input.by,
 			members: threadMembers(sql, row.root),
@@ -2823,14 +3129,25 @@ export class CrewRoom extends Agent<Env, RoomStateType> {
 		return { ok: true, thread }
 	}
 
+	// The admin closes the thread, from its wrap-up card with `wrapUp`.
 	// Notes the thread's conversation had not read go to `memory`, and the
-	// favours asked in it close. The closed row, or null when it was closed
-	// already.
-	private endThread(row: ThreadRow, by: string): ThreadRow | null {
+	// favours asked in it close.
+	private endThread(
+		row: ThreadRow,
+		admin: { uid: string; name: string },
+		wrapUp?: NonNullable<CloseEvent['wrapUp']> & { card: CardType }
+	):
+		| { ok: true; thread: ThreadType }
+		| { ok: false; status: 409; error: string } {
 		const sql = this.sql.bind(this)
-		const stepped = stepThread(lifeOf(row), { type: 'close', by, at: now() })
-		if (!stepped.ok) return null
-		const closed = saveThread(sql, row, stepped.thread)
+		const stepped = stepThread(lifeOf(sql, row), {
+			type: 'close',
+			by: adminAuthor(admin.uid),
+			at: now(),
+			wrapUp,
+		})
+		if (!stepped.ok) return stepped
+		const closed = this.applyStep(row, stepped, admin.name, wrapUp?.card)
 		this.sql`
 			update admin_change set conversation = null
 			where conversation = ${threadRun(row.root)}`
@@ -2838,8 +3155,7 @@ export class CrewRoom extends Agent<Env, RoomStateType> {
 			this.stepFavour(favour, { type: 'threadClosed' })
 		}
 		this.push({ type: 'command' })
-		this.push({ type: 'thread', thread: this.toThread(closed, null)! })
-		return closed
+		return { ok: true, thread: this.pushThread(closed, admin.uid) }
 	}
 
 	// A thread this call just wrote, which is there.
@@ -3155,7 +3471,7 @@ export class CrewRoom extends Agent<Env, RoomStateType> {
 			unread.since || joining ? null : this.seedOf(row, rootMessage, source)
 		return threadText({
 			thread: row,
-			stage: threadStage(lifeOf(row), this.openCards(threadPlace(root))),
+			stage: threadStage(lifeOf(sql, row), this.openCards(threadPlace(root))),
 			agent,
 			members: threadMembers(sql, root),
 			root: rootMessage,
@@ -3437,12 +3753,15 @@ export class CrewRoom extends Agent<Env, RoomStateType> {
 		messageId: string
 		actionId: string
 		feedback: string | null
+		uid: string
 		name: string
 		// On a dismissal of a brief or a report: dismiss the older ones too.
 		older?: boolean
+		// The admin's ticks, when they close a thread from its wrap-up card.
+		wrapUp?: WrapUpChoicesType
 	}):
 		| { ok: true; reports: Array<CardReport> }
-		| { ok: false; status: 404 | 409; error: string } {
+		| { ok: false; status: 400 | 404 | 409; error: string } {
 		const row = this.sql<MessageRow>`
 			select * from message
 			where id = ${input.messageId}`[0]
@@ -3456,6 +3775,9 @@ export class CrewRoom extends Agent<Env, RoomStateType> {
 				status: 409,
 				error: `${message.answer.by} already answered "${message.answer.label}"`,
 			}
+		}
+		if (message.card.kind === 'wrap-up') {
+			return this.answerWrapUpCard(message, message.author, input)
 		}
 		const dismissed = input.actionId === DISMISS.id
 		// Filing goes through recordFiling, after GitHub has the draft.
@@ -3483,9 +3805,7 @@ export class CrewRoom extends Agent<Env, RoomStateType> {
 			by: input.name,
 			at,
 		}
-		this.sql`
-			update message set answer = ${JSON.stringify(answer)}
-			where id = ${message.id}`
+		this.recordAnswer(message, answer)
 		const agent = message.author
 		const subject = message.card.title ?? message.body
 		const day = at.slice(0, 10)
@@ -3525,9 +3845,6 @@ export class CrewRoom extends Agent<Env, RoomStateType> {
 				this.push({ type: 'handbook' })
 			}
 		}
-		this.pushMessage({ ...message, answer })
-		this.push({ type: 'workspace', agent })
-		this.openCardsChanged()
 		const weekly = isWeeklyCard(message.card.kind)
 		const cleared =
 			weekly && dismissed && input.older
@@ -4522,10 +4839,7 @@ export class CrewRoom extends Agent<Env, RoomStateType> {
 	}
 
 	addOpenItem(agent: CrewKey, title: string, tag: string | null, run: RunKey) {
-		const { id } = this.sql<{ id: number }>`
-			insert into open_item (agent, title, tag, at)
-			values (${agent}, ${title}, ${tag}, ${now()})
-			returning id`[0]
+		const id = this.saveOpenItem(agent, title, tag)
 		this.workspaceEdited(agent, `opened item "${title}"`, run)
 		return id
 	}
@@ -4579,9 +4893,10 @@ export class CrewRoom extends Agent<Env, RoomStateType> {
 	// A card in the place given. Only a brief chooses its places itself.
 	private postCard(
 		input: CardInput &
-			RunPlace & { run: RunKey | null; wokenBy?: string | null }
+			RunPlace & { run: RunKey | null; wokenBy?: string | null; id?: string }
 	) {
 		const message = this.insert({
+			id: input.id,
 			author: input.author,
 			authorName: displayName(input.author),
 			body: input.body,
@@ -4601,6 +4916,7 @@ export class CrewRoom extends Agent<Env, RoomStateType> {
 				...(input.from ? { from: input.from } : {}),
 				...(input.paintings ? { paintings: input.paintings } : {}),
 				...(input.svgs ? { svgs: input.svgs } : {}),
+				...(input.wrapUp ? { wrapUp: input.wrapUp } : {}),
 			},
 			place: input.place,
 			parent: input.parent,
@@ -6946,6 +7262,13 @@ export class CrewRoom extends Agent<Env, RoomStateType> {
 		}
 	}
 
+	private saveOpenItem(agent: CrewKey, title: string, tag: string | null) {
+		return this.sql<{ id: number }>`
+			insert into open_item (agent, title, tag, at)
+			values (${agent}, ${title}, ${tag}, ${now()})
+			returning id`[0].id
+	}
+
 	private saveTodo(
 		agent: CrewKey,
 		text: string,
@@ -6972,6 +7295,7 @@ export class CrewRoom extends Agent<Env, RoomStateType> {
 	}
 
 	private insert(input: {
+		id?: string
 		author: string
 		authorName: string
 		body: string
@@ -6987,7 +7311,7 @@ export class CrewRoom extends Agent<Env, RoomStateType> {
 		run?: RunKey | null
 	}): CrewMessageType {
 		const row: MessageRow = {
-			id: `${Date.now().toString(36)}-${crypto.randomUUID().slice(0, 8)}`,
+			id: input.id ?? newMessageId(),
 			at: now(),
 			author: input.author,
 			author_name: input.authorName,
@@ -7353,7 +7677,24 @@ type CardInput = {
 	from?: SketchOriginType
 	paintings?: Array<PaintingType>
 	svgs?: Array<SvgRefType>
+	wrapUp?: WrapUpType
 }
+
+// One line, cut to `max` characters.
+const clip = (text: string, max: number) => {
+	const line = text.replace(/\s+/g, ' ').trim()
+	return line.length > max ? `${line.slice(0, max - 1)}…` : line
+}
+
+// What the proposer hears, in its next run in the thread, of a wrap-up the
+// room answered without waking it.
+const wrapUpTold: Partial<Record<WrapUpAnswerType, string>> = {
+	withdrawn: 'wrote in the thread, which withdrew your wrap-up',
+	closed: 'closed the thread without your wrap-up, so nothing on it was kept',
+}
+
+const newMessageId = () =>
+	`${Date.now().toString(36)}-${crypto.randomUUID().slice(0, 8)}`
 
 // A report to an agent about a card, for the conversation that posted it.
 export type CardReport = { agent: CrewKey; body: string; run: RunKey }

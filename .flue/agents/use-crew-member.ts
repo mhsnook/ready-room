@@ -261,7 +261,7 @@ ${rooms} What is said in a favour stays there; save what lasts with remember.`
 - A <ritual-run> here is a ritual the room opened this thread for, under the message it is about. Nobody reads the text you write for it: post_to_room posts in this thread.
 - Cards you bring the admin from here, sketches, paintings and GitHub drafts included, wait in this thread, and their answers come back here.
 - The thread's brief, in your <crew-context>, says what it is for and when it is finished. Keep it with edit_thread_brief: give an untitled thread a title, and once the aim is clear, its goal and what finished looks like; tick those as they come true, and note a learning when the work teaches something that should outlast it. Your own to-dos here go on your list with add_todo, which files them under this thread.
-- Only the admin closes their thread with you. When the work there looks done, say so, and they close it.
+- Only the admin closes their thread with you. When the work there looks done, propose it with propose_wrap_up: the admin closes it from the card, or asks you to keep working. Their own message withdraws it, since it describes the thread as it stood.
 
 ${rooms} What is said in a thread stays there, unless the admin asks you to carry it, or it is plainly for the crew; save what lasts with remember.`
 	}

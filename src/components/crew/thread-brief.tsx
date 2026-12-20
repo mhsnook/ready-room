@@ -252,7 +252,7 @@ function Field({ label, children }: { label: string; children: ReactNode }) {
 	)
 }
 
-const tick = 'size-4 shrink-0 accent-current'
+export const tick = 'size-4 shrink-0 accent-current'
 
 // A list the dialog edits a row at a time, each row with its own controls
 // and a Remove, and an Add at its foot.

@@ -7,14 +7,20 @@ import {
 } from '../shared/crew'
 import { threadRows } from '../src/lib/open-threads'
 import {
+	answer,
 	closeThread,
 	editBrief,
 	eventually,
 	faux,
 	listen,
+	postInThread,
+	projectCharter,
 	renameThread,
+	reopenThread,
+	request,
 	startThread,
 	threads,
+	workspace,
 } from './crew'
 
 // What a thread waits on and what it is called (docs/threads.md), through
@@ -197,5 +203,202 @@ describe("a thread's brief", () => {
 		await closeThread(root)
 		expect((await editBrief(root, { goal: '' })).status).toBe(409)
 		expect((await rowOf(root))?.stage).toBe('closed')
+	})
+})
+
+const wrapUpCards = async (root: string) =>
+	(await rowOf(root))?.replies.filter(
+		(reply) => reply.card?.kind === 'wrap-up'
+	) ?? []
+
+const waitingWrapUp = (root: string) =>
+	eventually(async () =>
+		(await wrapUpCards(root)).find((card) => card.answer === null)
+	)
+
+// No status the room sends after `since` has the thread's conversation
+// queued or running.
+const wokeNobody = async (
+	socket: Awaited<ReturnType<typeof listen>>,
+	since: number,
+	conversation: string
+) => {
+	await new Promise((resolve) => setTimeout(resolve, 1500))
+	const statuses = socket.events
+		.slice(since)
+		.flatMap((event) =>
+			event.type === 'cf_agent_state'
+				? Object.values((event.state as RoomStateType).statuses)
+				: []
+		)
+	expect(
+		statuses.filter(
+			(status) =>
+				status.queued?.includes(conversation) ||
+				status.in?.includes(conversation)
+		)
+	).toEqual([])
+}
+
+describe("a thread's wrap-up", () => {
+	it('proposes, keeps working, proposes again, closes with the ticks, and reopens', async () => {
+		const thread = await startThread(
+			'product-2',
+			`Plan the streak screen\n${faux('edit_thread_brief', {
+				goal: 'Ship the streak screen',
+				finishedWhen: [{ text: 'Shipped', done: true }],
+				learnings: [
+					{ text: 'Ask Keiko for two layouts', target: 'product-2' },
+					{ text: 'Streaks reset at local midnight', target: 'sunlo' },
+					{ text: 'Set this one aside', target: 'product-2' },
+				],
+			})}`
+		)
+		const root = thread.root.id
+		const conversation = `thread:${root}`
+		await eventually(async () => {
+			const row = await rowOf(root)
+			return row?.thread.brief.learnings.length === 3 ? row : null
+		})
+		await editBrief(root, {
+			adminTodos: [{ text: '#14 send the brand_colours', done: false }],
+		})
+
+		await postInThread(
+			root,
+			faux('propose_wrap_up', { outcome: 'It shipped once.', leftovers: [] })
+		)
+		const first = await waitingWrapUp(root)
+		expect((await rowOf(root))?.stage).toBe('ready-to-wrap')
+		await answer(first.id, 'keep-working')
+		const heard = await eventually(async () =>
+			(await rowOf(root))?.replies.find((reply) =>
+				reply.body.startsWith('Heard: ')
+			)
+		)
+		expect(heard.author).toBe('product-2')
+		expect((await rowOf(root))?.stage).toBe('under-way')
+
+		await postInThread(
+			root,
+			faux('propose_wrap_up', {
+				outcome: 'The streak screen shipped.',
+				leftovers: [{ text: 'Announce it', as: 'todo' }],
+			})
+		)
+		const second = await waitingWrapUp(root)
+		expect(second.body).toBe('The streak screen shipped.')
+		expect(second.card?.wrapUp).toMatchObject({
+			finishedWhen: [{ text: 'Shipped', done: true }],
+			leftovers: [
+				{ text: 'Announce it', to: { agent: 'product-2', as: 'todo' } },
+				{
+					text: '#14 send the brand_colours',
+					to: { agent: 'product-2', as: 'open-item' },
+				},
+			],
+		})
+		expect(second.card?.wrapUp?.learnings.map((l) => l.keep)).toEqual([
+			true,
+			true,
+			true,
+		])
+		await editBrief(root, {
+			learnings: [
+				{ text: 'Ask Keiko for two layouts', target: { agent: 'product-2' } },
+				{ text: 'Set this one aside', target: { agent: 'product-2' } },
+			],
+		})
+
+		const socket = await listen()
+		try {
+			const since = socket.events.length
+			await answer(second.id, 'close', {
+				keep: [true, true, false],
+				leftovers: [{ agent: 'product-2', as: 'todo' }, { dropped: true }],
+			})
+			const closed = await rowOf(root)
+			expect(closed?.stage).toBe('closed')
+			expect(closed?.thread.brief.outcome).toBe('The streak screen shipped.')
+			expect(
+				closed?.thread.brief.learnings.map((learning) => learning.keep)
+			).toEqual([true, false])
+			const states = (await wrapUpCards(root)).map(
+				(card) => card.answer?.actionId
+			)
+			expect(states).toEqual(['keep-working', 'close'])
+			const receipt = closed?.replies.findLast((reply) => reply.receipt)
+			expect(receipt?.body).toBe(
+				[
+					'Wrapped up: "Ask Keiko for two layouts" to Keiko\'s memory',
+					'"Streaks reset at local midnight" not kept: it is no longer in the brief',
+					'"Announce it" to Keiko\'s to-dos',
+					'dropped "#14 send the brand_colours"',
+				].join('; ')
+			)
+			const desk = await workspace('product-2')
+			const memory = desk.memory.map((entry) => entry.text)
+			expect(memory).toContain('Ask Keiko for two layouts')
+			expect(memory).not.toContain('Set this one aside')
+			expect(desk.todos.map((todo) => todo.text)).toContain('Announce it')
+			expect(desk.openItems.map((item) => item.title)).not.toContain(
+				'#14 send the brand_colours'
+			)
+			expect(
+				(await projectCharter('sunlo')).map((entry) => entry.text)
+			).not.toContain('Streaks reset at local midnight')
+			await wokeNobody(socket, since, conversation)
+
+			const reopened = await reopenThread(root)
+			expect(reopened.status).toBe(200)
+			const open = JSON.parse(reopened.text) as ThreadType
+			expect(open.closedAt).toBeNull()
+			expect(open.brief.outcome).toBe('The streak screen shipped.')
+			expect((await rowOf(root))?.stage).toBe('under-way')
+			expect((await reopenThread(root)).status).toBe(409)
+			await wokeNobody(socket, since, conversation)
+		} finally {
+			socket.close()
+		}
+	})
+
+	it("is withdrawn by the admin's message, and closing elsewhere keeps nothing from it", async () => {
+		const thread = await startThread(
+			'product-1',
+			`Plan the launch\n${faux('propose_wrap_up', { outcome: 'Planned.' })}`
+		)
+		const root = thread.root.id
+		const first = await waitingWrapUp(root)
+		await postInThread(
+			root,
+			`One more thing\n${faux('propose_wrap_up', {
+				outcome: 'Planned, with one more thing.',
+				leftovers: [{ text: 'Book the room', as: 'open-item' }],
+			})}`
+		)
+		const second = await waitingWrapUp(root)
+		expect(second.id).not.toBe(first.id)
+		const withdrawn = (await wrapUpCards(root)).find(
+			(card) => card.id === first.id
+		)
+		expect(withdrawn?.answer?.actionId).toBe('withdrawn')
+
+		await closeThread(root)
+		const closed = await rowOf(root)
+		expect(closed?.thread.brief.outcome).toBeNull()
+		expect(
+			(await wrapUpCards(root)).map((card) => card.answer?.actionId)
+		).toEqual(['withdrawn', 'closed'])
+		expect(closed?.replies.some((reply) => reply.receipt)).toBe(false)
+		expect(
+			(await workspace('product-1')).openItems.map((item) => item.title)
+		).not.toContain('Book the room')
+		expect(
+			(
+				await request(`/crew/messages/${second.id}/answer`, {
+					body: { actionId: 'close' },
+				})
+			).status
+		).toBe(409)
 	})
 })

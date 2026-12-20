@@ -85,7 +85,7 @@ const roots = (rows: Array<ThreadRow>) => rows.map((row) => row.root)
 const close = (sql: Sql, root: string, at: string) => {
 	const row = threadRow(sql, root)!
 	return saveThread(sql, row, {
-		...lifeOf(row),
+		...lifeOf(sql, row),
 		closedAt: at,
 		closedBy: 'admin:u',
 	})
@@ -126,13 +126,15 @@ describe('the thread store', () => {
 			outcome: null,
 		}
 		expect(briefOf(row)).toEqual(empty)
-		expect(lifeOf(row)).toEqual({
+		expect(lifeOf(sql, row)).toEqual({
 			closedAt: null,
 			closedBy: null,
 			title: null,
 			brief: empty,
+			wrapUp: null,
 		})
 		const life = {
+			wrapUp: null,
 			closedAt: '2026-12-02T10:00:00Z',
 			closedBy: 'admin:u',
 			title: 'Streak screen',
@@ -151,7 +153,23 @@ describe('the thread store', () => {
 			},
 		}
 		expect(saveThread(sql, row, life)).toEqual(threadRow(sql, 'a'))
-		expect(lifeOf(threadRow(sql, 'a')!)).toEqual(life)
+		expect(lifeOf(sql, threadRow(sql, 'a')!)).toEqual(life)
+	})
+
+	it('reads the latest wrap-up card that waits in the thread', () => {
+		const sql = room()
+		insertThread(sql, thread('a', '2026-12-01T10:00:00Z'))
+		const card = (id: string, at: string, answer: string | null) => sql`
+			insert into message (id, at, author, author_name, body, card, answer, place, parent, receipt)
+			values (${id}, ${at}, 'product-2', 'Keiko', '', ${JSON.stringify({ kind: 'wrap-up', title: null, actions: [], ref: null })}, ${answer}, 'thread:a', 'a', 0)`
+		card('w1', '2026-12-01T11:00:00Z', null)
+		card('w2', '2026-12-01T12:00:00Z', '{}')
+		expect(lifeOf(sql, threadRow(sql, 'a')!).wrapUp).toEqual({
+			id: 'w1',
+			by: 'product-2',
+		})
+		sql`update message set answer = '{}' where id = 'w1'`
+		expect(lifeOf(sql, threadRow(sql, 'a')!).wrapUp).toBeNull()
 	})
 
 	it('starts a thread with its agent as member, or with nobody, and adds each agent once', () => {
@@ -211,7 +229,12 @@ describe('addThreadBriefs', () => {
 		addThreadBriefs(sql, columnsOf(sql))
 		const rows = sql<ThreadRow>`select * from thread order by root`
 		expect(
-			rows.map((row) => ({ ...lifeOf(row), brief: briefOf(row).goal }))
+			rows.map((row) => ({
+				closedAt: row.closed_at,
+				closedBy: row.closed_by,
+				title: row.title,
+				brief: briefOf(row).goal,
+			}))
 		).toEqual([
 			{ closedAt: null, closedBy: null, title: null, brief: null },
 			{
@@ -351,7 +374,7 @@ describe("a thread's briefing", () => {
 				'  - [ ] Shipped',
 				"- The admin's to-dos:",
 				'  - [ ] Pick a palette',
-				'- Learnings, which go where each points when the thread closes, if the admin keeps them:',
+				'- Learnings, which go where each points if the admin keeps them on a wrap-up card (propose_wrap_up) when the thread closes:',
 				'  - Ask for two layouts (for the rules of sunlo, set aside)',
 			].join('\n')
 		)

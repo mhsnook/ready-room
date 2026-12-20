@@ -24,6 +24,7 @@ import {
 	type ThreadStartType,
 	type FavourType,
 	type ThreadType,
+	type WrapUpChoicesType,
 	type ThreadsType,
 	type BriefEditType,
 	type MessagePlaceType,
@@ -995,6 +996,7 @@ export function useAnswerCard() {
 			actionId: string
 			feedback?: string
 			older?: boolean
+			wrapUp?: WrapUpChoicesType
 		}) =>
 			adminFetch(`crew/messages/${input.messageId}/answer`, {
 				method: 'POST',
@@ -1002,6 +1004,7 @@ export function useAnswerCard() {
 					actionId: input.actionId,
 					feedback: input.feedback,
 					older: input.older,
+					wrapUp: input.wrapUp,
 				},
 			}),
 	})
@@ -1164,6 +1167,18 @@ export function useCloseThread() {
 		mutationFn: async (root: string) =>
 			ThreadSchema.parse(
 				await adminFetch(`crew/threads/${root}/close`, { method: 'POST' })
+			),
+		onSuccess: (thread) => upsertThread(queryClient, thread),
+		onError: (error) => toastError(error.message),
+	})
+}
+
+export function useReopenThread() {
+	const queryClient = useQueryClient()
+	return useMutation({
+		mutationFn: async (root: string) =>
+			ThreadSchema.parse(
+				await adminFetch(`crew/threads/${root}/reopen`, { method: 'POST' })
 			),
 		onSuccess: (thread) => upsertThread(queryClient, thread),
 		onError: (error) => toastError(error.message),
