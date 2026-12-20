@@ -22,6 +22,7 @@ import {
 	SketchPicture,
 	tileButtonClass,
 } from './gallery-card'
+import { useCardResolved } from './card-fold'
 import { SketchViewer } from './sketch-viewer'
 import { MessageRef } from './message-ref'
 
@@ -88,7 +89,8 @@ export function FlowCard({
 			{ messageId: message.id, step: 0, action: { action: 'approve-all' } },
 			{ onError: (error) => toastError(error.message) }
 		)
-	const allApproved = steps.every((step) => step.status === 'approved')
+	const approved = steps.filter((step) => step.status === 'approved').length
+	const answered = !!message.answer
 	const screens = steps.map((step) => ({
 		id: currentSketch(step).id,
 		title: currentSketch(step).idea,
@@ -97,12 +99,16 @@ export function FlowCard({
 	return (
 		<GalleryCard
 			message={message}
-			kind="sketches"
 			grid={false}
 			above={message.card?.from && <OriginLine origin={message.card.from} />}
 			label={`Flow · ${steps.length} step${steps.length === 1 ? '' : 's'}`}
+			summary={
+				answered
+					? undefined
+					: { outcome: `${approved} of ${steps.length} approved` }
+			}
 			primary={
-				!allApproved && (
+				approved < steps.length && (
 					<Button
 						size="sm"
 						disabled={stepAction.isPending}
@@ -140,7 +146,7 @@ export function FlowCard({
 					</li>
 				))}
 			</ol>
-			{form && (
+			{form && !answered && (
 				<StepForm
 					key={`${form.kind}-${form.step}`}
 					form={form}
@@ -201,6 +207,7 @@ function FlowStep({
 	onForm: (kind: Form['kind']) => void
 }) {
 	const current = currentSketch(step)
+	const readOnly = useCardResolved()
 	const approved = step.status === 'approved'
 	const redrawing = !!step.redo && !step.redo.reply
 	return (
@@ -235,50 +242,52 @@ function FlowStep({
 			</SketchFrame>
 			<figcaption className="line-clamp-3 text-xs">{current.idea}</figcaption>
 			<StepStatus step={step} />
-			<div className="mt-auto flex gap-0.5">
-				<Button
-					size="sm"
-					variant="ghost"
-					className={cn(tileButtonClass, approved && 'text-success-800')}
-					disabled={busy}
-					onClick={() => onApprove(!approved)}
-					aria-label={
-						approved
-							? `Take back the approval of step ${step.label}`
-							: `Approve step ${step.label}`
-					}
-					title={approved ? 'Take back the approval' : 'Approve this step'}
-					data-testid="flow-step-approve"
-				>
-					{approved ? <Undo2 /> : <Check />}
-				</Button>
-				<Button
-					size="sm"
-					variant="ghost"
-					className={tileButtonClass}
-					disabled={busy}
-					onClick={() => onForm('redo')}
-					aria-label={`Draw step ${step.label} again`}
-					title="Draw this step again"
-					data-testid="flow-step-redo"
-				>
-					<X />
-				</Button>
-				{approved && (
+			{!readOnly && (
+				<div className="mt-auto flex gap-0.5">
+					<Button
+						size="sm"
+						variant="ghost"
+						className={cn(tileButtonClass, approved && 'text-success-800')}
+						disabled={busy}
+						onClick={() => onApprove(!approved)}
+						aria-label={
+							approved
+								? `Take back the approval of step ${step.label}`
+								: `Approve step ${step.label}`
+						}
+						title={approved ? 'Take back the approval' : 'Approve this step'}
+						data-testid="flow-step-approve"
+					>
+						{approved ? <Undo2 /> : <Check />}
+					</Button>
 					<Button
 						size="sm"
 						variant="ghost"
 						className={tileButtonClass}
 						disabled={busy}
-						onClick={() => onForm('expand')}
-						aria-label={`Expand step ${step.label} into a sub-flow`}
-						title="Expand into a sub-flow"
-						data-testid="flow-step-expand"
+						onClick={() => onForm('redo')}
+						aria-label={`Draw step ${step.label} again`}
+						title="Draw this step again"
+						data-testid="flow-step-redo"
 					>
-						<Split className="rotate-90" />
+						<X />
 					</Button>
-				)}
-			</div>
+					{approved && (
+						<Button
+							size="sm"
+							variant="ghost"
+							className={tileButtonClass}
+							disabled={busy}
+							onClick={() => onForm('expand')}
+							aria-label={`Expand step ${step.label} into a sub-flow`}
+							title="Expand into a sub-flow"
+							data-testid="flow-step-expand"
+						>
+							<Split className="rotate-90" />
+						</Button>
+					)}
+				</div>
+			)}
 		</figure>
 	)
 }

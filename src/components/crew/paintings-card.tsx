@@ -34,7 +34,6 @@ export function PaintingsCard({
 	return (
 		<GalleryCard
 			message={message}
-			kind="paintings"
 			label="Paintings · go with one"
 			brief={[
 				message.card?.title,
@@ -119,7 +118,6 @@ export function SvgsCard({
 	return (
 		<GalleryCard
 			message={message}
-			kind="svgs"
 			label="SVGs"
 			brief={[
 				message.card?.title,

@@ -1,4 +1,4 @@
-import { Fragment, type ReactNode } from 'react'
+import type { ReactNode } from 'react'
 import { Link } from '@tanstack/react-router'
 import { useQuery } from '@tanstack/react-query'
 import { cn } from '@/lib/utils'
@@ -33,9 +33,9 @@ import {
 	AgentAvatars,
 	RoomCard,
 	CardActions,
-	ChangeCard,
 	CrewText,
 } from './crew-parts'
+import { CardCurrent } from './card-fold'
 import { dayLabel, timeLabel, timeOrDay } from '@/lib/format'
 import { GithubLines } from './github-log'
 import { MessageRunParts } from './run-steps'
@@ -150,7 +150,10 @@ export function RoomTimeline({
 				const showDay = !previous || dayLabel(previous.at) !== day
 				const split = group.messages.findIndex((m) => m.id === firstNew)
 				return (
-					<Fragment key={group.messages[0].id}>
+					<CardCurrent
+						key={group.messages[0].id}
+						value={index === groups.length - 1}
+					>
 						{showDay && <MessageMarker>{day}</MessageMarker>}
 						{split > 0 ? (
 							<>
@@ -188,7 +191,7 @@ export function RoomTimeline({
 								/>
 							</>
 						)}
-					</Fragment>
+					</CardCurrent>
 				)
 			})}
 		</div>
@@ -285,9 +288,7 @@ function AuthorGroup({
 							{message.images.length > 0 && (
 								<MessageImages images={message.images} align="start" />
 							)}
-							{message.card?.kind === 'change' ? (
-								<ChangeCard message={message} />
-							) : message.card && message.card.kind !== 'question' ? (
+							{message.card && message.card.kind !== 'question' ? (
 								<RoomCard message={message} />
 							) : !message.body ? null : (
 								<SpeakableBubble

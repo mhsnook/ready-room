@@ -34,7 +34,6 @@ export function SketchesCard({
 	return (
 		<GalleryCard
 			message={message}
-			kind="sketches"
 			label={
 				message.card?.actions.length ? 'Sketches · go with one' : 'Sketches'
 			}

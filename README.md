@@ -156,6 +156,15 @@ No agent acts in your stead and then asks: when something needs your call, it is
 
 Every card can also be dismissed, with or without a line of feedback. Dismissing wakes nobody, so it never cuts into a reply the agent is writing: the agent hears it, and your feedback, at the start of its next run in the conversation that posted the card, and feedback becomes one of its memories, so it learns what you do not want.
 
+Only the cards in front of you show in full. Every other card folds to a summary: its kind, its title, and, once answered, what was decided, by whom and when. Click the summary to open the whole card, and again to fold it.
+
+- **Waiting, in the conversation's last turn**: in full, with its buttons and an amber "Waiting on you".
+- **Waiting, with the conversation moved past it**: folded, still marked "Waiting on you". A card is moved past once anything comes after its turn: your message, another agent's, or a later turn of its own agent's.
+- **Nothing to answer** (Worth knowing, SVGs, a failed browser check, a flow with every step approved): in full in the last turn, folded after it.
+- **Answered or dismissed**: folded on a grey ground, with no buttons, wherever it is. Opened, it is read-only.
+
+Opening or folding a card by hand lasts until the card moves on (it is answered, or a new turn comes) or the page is left; it is not saved. A question an agent asks in a shared room, with buttons under its message, is part of the conversation and stays as it is.
+
 ### Threads
 
 A thread keeps one piece of work apart from a room's main timeline, so you can keep several going at once. A thread lives in the room it was started in, an agent's own room or a shared one. In an agent's own room it is with that agent. In a shared room it has members: every agent your messages in it wake, as in the room ("Several agents", below). Each agent in a thread has a Flue conversation of its own there (`thread:<first message id>`): it starts from the same base as any run, the crew's briefing and the agent's memory, and then follows only the thread's messages.
