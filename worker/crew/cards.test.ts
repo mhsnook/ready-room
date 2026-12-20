@@ -7,6 +7,7 @@ import {
 	cardsWaiting,
 	conversationOf,
 	closedFavourCards,
+	githubDraftsInRun,
 	openCardCounts,
 } from './cards'
 import type { Sql } from './paintings'
@@ -252,4 +253,18 @@ describe('which cards wait on the admin', () => {
 			expect(waitsOnAdmin(message)).toBe(waits)
 		}
 	)
+})
+
+describe("a run's GitHub drafts", () => {
+	it("count only the run's own, not an overlapping run's", () => {
+		const { sql, card } = cardsRoom()
+		card('main-draft', MAIN_RUN, { kind: 'github' })
+		card('thread-draft', threadRun(ROOT), { kind: 'github' })
+		card('thread-decide', threadRun(ROOT))
+		expect(githubDraftsInRun(sql, 'product-2', MAIN_RUN, SINCE)).toBe(1)
+		expect(githubDraftsInRun(sql, 'product-2', threadRun(ROOT), SINCE)).toBe(1)
+		expect(
+			githubDraftsInRun(sql, 'product-2', MAIN_RUN, '2026-12-02T00:00:00.000Z')
+		).toBe(0)
+	})
 })

@@ -128,3 +128,16 @@ export function conversationOf(
 	if (favour && favourRow(sql, favour)?.state !== 'open') return MAIN_RUN
 	return run ?? runOfPlace(message.place)
 }
+
+// The GitHub cards `agent` drafted in the run `run` since it began. Another
+// of its conversations running at the same time keeps its own count.
+export const githubDraftsInRun = (
+	sql: Sql,
+	agent: CrewKey,
+	run: RunKey,
+	since: string
+) =>
+	sql<{ drafts: number }>`
+		select count(*) as drafts from message
+		where author = ${agent} and run = ${run} and at >= ${since}
+			and json_extract(card, '$.kind') = 'github'`[0].drafts

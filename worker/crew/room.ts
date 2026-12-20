@@ -9,6 +9,7 @@ import {
 	mergeTicksOf,
 	projectPlace,
 	sameRepo,
+	startsNoThread,
 	READY_ROOM,
 	type SharedPlaceType,
 	crew,
@@ -340,6 +341,7 @@ import {
 	cardsWaiting,
 	closedFavourCards,
 	conversationOf,
+	githubDraftsInRun,
 	openCardCounts,
 } from './cards'
 import { keepsakesYaml } from './export'
@@ -3255,11 +3257,11 @@ export class CrewRoom extends Agent<Env, RoomStateType> {
 			if (!found || found.place !== place) {
 				return { ok: false, status: 404, error: 'No such message here' }
 			}
-			if (found.receipt || favourRow(sql, found.id)) {
+			if (startsNoThread(found) || favourRow(sql, found.id)) {
 				return {
 					ok: false,
 					status: 409,
-					error: 'A favour or a receipt cannot start a thread',
+					error: 'A favour, a receipt or a GitHub line cannot start a thread',
 				}
 			}
 			root = found
@@ -3330,6 +3332,12 @@ export class CrewRoom extends Agent<Env, RoomStateType> {
 			return {
 				ok: false,
 				error: 'There is no message with that id in a shared room.',
+			}
+		}
+		if (startsNoThread(source)) {
+			return {
+				ok: false,
+				error: 'That message is a GitHub line, so it cannot start a thread.',
 			}
 		}
 		if (favourRow(sql, source.id)) {
@@ -7501,15 +7509,10 @@ export class CrewRoom extends Agent<Env, RoomStateType> {
 
 	// What the agent has written for GitHub in the run `run`: cards it
 	// drafted, and direct edits. The tools' loop guards read this, since a
-	// tool's own state does not outlive one model call. Drafts are counted by
-	// author since the run started, so they count those of an overlapping run
-	// too.
+	// tool's own state does not outlive one model call.
 	githubWritesThisRun(agent: CrewKey, run: RunKey) {
 		const since = this.runStart(agent, run) ?? now()
-		const { drafts } = this.sql<{ drafts: number }>`
-			select count(*) as drafts from message
-			where author = ${agent} and at >= ${since}
-				and json_extract(card, '$.kind') = 'github'`[0]
+		const drafts = githubDraftsInRun(this.sql.bind(this), agent, run, since)
 		const { edits } = this.sql<{ edits: number }>`
 			select count(*) as edits from edit_log
 			where agent = ${agent} and run = ${run} and at >= ${since}
