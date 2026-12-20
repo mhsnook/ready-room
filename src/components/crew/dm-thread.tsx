@@ -33,6 +33,7 @@ import { LiveRuns, useRunParts } from './run-steps'
 import { RoomTimeline } from './room-timeline'
 import { StreamingReply, useStreamingLength } from './streaming-reply'
 import { AddressBar } from './address-bar'
+import { ClosedReceipt } from './closed-receipt'
 import { useComposer } from './composer'
 import { RoutedCompose } from './room-compose'
 
@@ -66,6 +67,7 @@ function useOpenWhenStarted() {
 
 // Under a thread's first message in the room's timeline.
 export function ThreadFooter({ row }: { row: ThreadRow }) {
+	if (row.closedAt) return <ClosedReceipt row={row} linked />
 	return (
 		<Link
 			{...placeLink(row.place)}
@@ -86,7 +88,6 @@ export function ThreadFooter({ row }: { row: ThreadRow }) {
 					· {cardsWaitingText(row.waiting)}
 				</span>
 			)}
-			{row.closedAt ? ' · closed' : ''}
 		</Link>
 	)
 }
@@ -126,14 +127,6 @@ export function StartThreadButton({
 	)
 }
 
-// What shows in place of a thread's compose bar, if anything.
-function threadFoot(row: ThreadRow) {
-	if (row.closedAt) {
-		return { testId: 'crew-dm-thread-closed', text: 'This thread is closed.' }
-	}
-	return null
-}
-
 // A thread's messages, and its compose bar while it is open. While it is in
 // front of the admin, the thread counts as read.
 export function ThreadBody({
@@ -147,7 +140,6 @@ export function ThreadBody({
 	const { members } = row.thread
 	const [newSince] = useState(row.thread.seenAt)
 	useThreadSeen(root, row.replies.length)
-	const foot = threadFoot(row)
 	const messages = [row.root, ...row.replies]
 	return (
 		<>
@@ -159,13 +151,10 @@ export function ThreadBody({
 				newSince={newSince}
 				root={root}
 			/>
-			{foot ? (
-				<p
-					className="text-muted-foreground border-t px-4 py-3 text-center text-sm"
-					data-testid={foot.testId}
-				>
-					{foot.text}
-				</p>
+			{row.closedAt ? (
+				<div className="mx-auto w-full max-w-3xl px-4 pt-2 pb-4 md:px-7">
+					<ClosedReceipt row={row} linked={false} />
+				</div>
 			) : row.thread.agent ? (
 				<ThreadCompose
 					agent={row.thread.agent}

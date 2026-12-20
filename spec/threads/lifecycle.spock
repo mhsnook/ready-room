@@ -54,6 +54,9 @@ struct State {
     cards: Set<Member>,
     // The member whose wrap-up card waits on the admin.
     wrap: Option<Member>,
+    // Whether the thread was last closed from a wrap-up card, which kept
+    // its outcome: the closed receipt's `wrapped` state.
+    wrapped: Bool,
     acts: Int,
     mentions: Int,
 }
@@ -68,6 +71,7 @@ impl State {
             last: NoWord,
             cards: {},
             wrap: None,
+            wrapped: false,
             acts: 0,
             mentions: 0,
         }
@@ -253,15 +257,29 @@ impl State {
         }
     }
 
-    // "Close thread" on the wrap-up card, or Close in the address bar at any
-    // open stage. Nobody is woken: kept learnings and leftovers are written
-    // by the room, not by a run.
+    // Close in the address bar, or "Close it?" on a quiet row, at any open
+    // stage. A wrap-up that waits is answered "Closed", and nothing on it
+    // is kept.
     action admin_closes(self) -> State {
         require self.is_open();
         Self {
             ..self,
             closed: true,
             wrap: None,
+            wrapped: false,
+        }
+    }
+
+    // "Close thread" on the wrap-up card. Nobody is woken: the room, not a
+    // run, writes the learnings the admin left ticked and sends the
+    // leftovers.
+    action admin_wraps_up(self) -> State {
+        require self.wrap != None;
+        Self {
+            ..self,
+            closed: true,
+            wrap: None,
+            wrapped: true,
         }
     }
 
@@ -292,6 +310,7 @@ impl State {
             self.admin_answers_card(m, has),
             self.admin_keeps_working(),
             self.admin_closes(),
+            self.admin_wraps_up(),
             self.admin_reopens(),
         }
     }
@@ -325,6 +344,12 @@ impl State {
 
     fn wrap_only_while_open(self) -> Bool {
         self.wrap == None || self.is_open()
+    }
+
+    // Only Close thread on a wrap-up card leaves the receipt `wrapped`, and
+    // a thread can be wrapped up only from a card that waited.
+    fn wrapped_from_a_card(self, next: State) -> Bool {
+        !(next.wrapped && !self.wrapped) || self.wrap != None
     }
 
     // Issue #99. It holds by the order of `waiting_on`'s checks, and guards
@@ -372,7 +397,11 @@ model proposed {
         State::wrap_only_while_open,
         State::not_on_you_while_working,
     ];
-    step_properties = [State::closed_wakes_nobody, State::brief_leaves_the_turn];
+    step_properties = [
+        State::closed_wakes_nobody,
+        State::brief_leaves_the_turn,
+        State::wrapped_from_a_card,
+    ];
     properties = [State::always_closable];
     deadlock = false;
 }

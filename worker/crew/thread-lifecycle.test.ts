@@ -7,13 +7,20 @@ import {
 	threadStage,
 	waitingOn,
 	waitsOnAdmin,
+	wrapUpAnswers,
+	wrapUpState,
 	type AgentStatusType,
 	type CrewMessageType,
 	type ThreadBriefType,
 	type WaitingOnType,
 } from '../../shared/crew'
 import { settledStatus } from './runs'
-import { step, type ThreadEvent, type ThreadLife } from './thread-lifecycle'
+import {
+	step,
+	type Stepped,
+	type ThreadEvent,
+	type ThreadLife,
+} from './thread-lifecycle'
 
 // The spec's two members.
 const MEMBERS = { a: 'product-1', b: 'product-2' } as const
@@ -72,6 +79,7 @@ class Traced {
 		closedBy: null,
 		title: null,
 		brief: EMPTY,
+		wrapUp: null,
 	}
 	root: CrewMessageType | null = null
 	replies: Array<CrewMessageType> = []
@@ -120,6 +128,7 @@ class Traced {
 		})
 		expect(posted.wakesMembers).toBe(true)
 		this.replies.push(message(`m${this.replies.length}`, ADMIN))
+		this.answer(posted.answers)
 		this.wake(woken)
 		return this.log('State::admin_posts')
 	}
@@ -200,12 +209,82 @@ class Traced {
 	}
 
 	adminCloses() {
-		this.step({ type: 'close', by: ADMIN, at: AT })
+		this.answer(this.step({ type: 'close', by: ADMIN, at: AT }).answers)
 		return this.log('State::admin_closes')
+	}
+
+	agentProposesWrap(m: Member) {
+		const id = `wrap-${this.replies.length}`
+		const proposed = this.step({
+			type: 'proposeWrapUp',
+			id,
+			by: MEMBERS[m],
+			members: Object.values(MEMBERS),
+		})
+		this.replies.push(
+			message(id, MEMBERS[m], {
+				body: 'The streak screen shipped.',
+				card: {
+					kind: 'wrap-up',
+					title: 'Ready to wrap',
+					actions: [
+						{ id: 'close', label: wrapUpAnswers.close },
+						{ id: 'keep-working', label: wrapUpAnswers['keep-working'] },
+					],
+					ref: null,
+				},
+			})
+		)
+		this.answer(proposed.answers)
+		return this.log('State::agent_proposes_wrap', [m])
+	}
+
+	// Its answer wakes the member that proposed it.
+	adminKeepsWorking() {
+		const { by } = this.life.wrapUp!
+		const kept = this.step({ type: 'keepWorking', id: this.life.wrapUp!.id })
+		this.answer(kept.answers)
+		this.wake([memberOf(by)])
+		return this.log('State::admin_keeps_working')
+	}
+
+	adminWrapsUp() {
+		const wrapUp = this.life.wrapUp!
+		const card = this.replies.find((reply) => reply.id === wrapUp.id)!
+		const closed = this.step({
+			type: 'close',
+			by: ADMIN,
+			at: AT,
+			wrapUp: { id: wrapUp.id, outcome: card.body, learnings: [] },
+		})
+		this.answer(closed.answers)
+		return this.log('State::admin_wraps_up')
+	}
+
+	adminReopens() {
+		this.step({ type: 'reopen' })
+		return this.log('State::admin_reopens')
+	}
+
+	wrapUpStates() {
+		return this.replies
+			.filter((reply) => reply.card?.kind === 'wrap-up')
+			.map((reply) => wrapUpState(reply.answer))
 	}
 
 	trace() {
 		return this.lines.join('\n') + '\n'
+	}
+
+	private answer(answers: Extract<Stepped, { ok: true }>['answers']) {
+		if (!answers) return
+		const card = this.replies.find((reply) => reply.id === answers.id)!
+		card.answer = {
+			actionId: answers.as,
+			label: wrapUpAnswers[answers.as],
+			by: ADMIN,
+			at: AT,
+		}
 	}
 
 	private step(event: ThreadEvent) {
@@ -255,8 +334,12 @@ class Traced {
 							? 'AgentWord'
 							: 'AdminWord',
 					cards: this.replies
-						.filter(waitsOnAdmin)
+						.filter(
+							(reply) => waitsOnAdmin(reply) && reply.card?.kind !== 'wrap-up'
+						)
 						.map((reply) => memberOf(reply.author)),
+					wrap: this.life.wrapUp ? memberOf(this.life.wrapUp.by) : null,
+					wrapped: this.life.brief.outcome !== null,
 				},
 			})
 		)
@@ -366,6 +449,58 @@ describe('what a thread waits on', () => {
 		await traced('goal', run)
 	})
 
+	it('agent_proposes_wrap, admin_keeps_working, admin_wraps_up and admin_reopens', async () => {
+		const run = new Traced()
+			.open(false, ['a'])
+			.runStarts('a')
+			.agentProposesWrap('a')
+		expect(run.stage).toBe('ready-to-wrap')
+		expect(state(run)).toBe('working')
+		run.runEnds('a')
+		expect(state(run)).toBe('you')
+		run.adminKeepsWorking()
+		expect(run.stage).toBe('opened')
+		expect(run.waiting).toEqual({ state: 'working', working: ['product-1'] })
+		run
+			.runStarts('a')
+			.agentProposesWrap('a')
+			.agentProposesWrap('a')
+			.runEnds('a')
+		expect(run.wrapUpStates()).toEqual(['kept-working', 'withdrawn', 'waiting'])
+		run.adminWrapsUp()
+		expect(run.stage).toBe('closed')
+		expect(run.life.brief.outcome).toBe('The streak screen shipped.')
+		expect(run.wrapUpStates()).toEqual(['kept-working', 'withdrawn', 'closed'])
+		expect(run.waiting).toEqual({ state: 'none', working: [] })
+		run.adminReopens()
+		expect(run.stage).toBe('opened')
+		expect(state(run)).toBe('no-answer')
+		await traced('wrap-up', run)
+	})
+
+	it('admin_posts withdraws a waiting wrap-up, and admin_closes answers one with nothing kept', async () => {
+		const withdrawn = new Traced()
+			.open(false, ['b'])
+			.runStarts('b')
+			.agentProposesWrap('b')
+			.runEnds('b')
+			.adminPosts(['b'])
+		expect(withdrawn.wrapUpStates()).toEqual(['withdrawn'])
+		expect(withdrawn.stage).toBe('opened')
+		await traced('wrap-up-withdrawn', withdrawn)
+
+		const closed = new Traced()
+			.open(false, ['b'])
+			.runStarts('b')
+			.agentProposesWrap('b')
+			.runEnds('b')
+			.adminCloses()
+		expect(closed.wrapUpStates()).toEqual(['closed'])
+		expect(closed.life.brief.outcome).toBeNull()
+		expect(state(closed)).toBe('none')
+		await traced('wrap-up-closed', closed)
+	})
+
 	it('admin_posts after a quiet answer: no answer once the woken run ends without a word', async () => {
 		const run = new Traced()
 			.open(false, ['a'])
@@ -385,6 +520,7 @@ const life: ThreadLife = {
 	closedBy: null,
 	title: null,
 	brief: EMPTY,
+	wrapUp: null,
 }
 const closed = { ...life, closedAt: AT, closedBy: ADMIN }
 const post = (thread: ThreadLife, author: string, members = ['product-2']) =>
@@ -397,6 +533,7 @@ describe('step', () => {
 			thread: life,
 			wakesMembers: true,
 			changes: [],
+			answers: null,
 		})
 		expect(post(life, 'product-1', ['product-2', 'product-1'])).toMatchObject({
 			ok: true,
@@ -437,6 +574,131 @@ describe('step', () => {
 		expect(step(closed, { type: 'rename', title: 'Late' })).toMatchObject({
 			ok: false,
 			status: 409,
+		})
+	})
+})
+
+const wrapUp = (thread: ThreadLife, id: string, by = 'product-2') =>
+	step(thread, {
+		type: 'proposeWrapUp',
+		id,
+		by,
+		members: ['product-2'],
+	})
+const waiting = { ...life, wrapUp: { id: 'w1', by: 'product-2' as const } }
+
+describe('a wrap-up', () => {
+	it("is a member's, in an open thread, and replaces the one that waited", () => {
+		expect(wrapUp(life, 'w1')).toMatchObject({
+			ok: true,
+			thread: { wrapUp: { id: 'w1', by: 'product-2' } },
+			answers: null,
+		})
+		expect(wrapUp(waiting, 'w2')).toMatchObject({
+			ok: true,
+			thread: { wrapUp: { id: 'w2' } },
+			answers: { id: 'w1', by: 'product-2', as: 'replaced' },
+		})
+		expect(wrapUp(life, 'w1', 'product-1')).toMatchObject({ ok: false })
+		expect(wrapUp(life, 'w1', ADMIN)).toMatchObject({ ok: false })
+		expect(wrapUp(closed, 'w1')).toMatchObject({
+			ok: false,
+			error: 'The admin closed this thread.',
+		})
+	})
+
+	it("is withdrawn by the admin's post, and not by a member's", () => {
+		expect(post(waiting, ADMIN)).toMatchObject({
+			thread: { wrapUp: null },
+			answers: { id: 'w1', as: 'withdrawn' },
+		})
+		expect(post(waiting, 'product-2')).toMatchObject({
+			thread: { wrapUp: { id: 'w1' } },
+			answers: null,
+		})
+	})
+
+	it('keeps working only while it waits', () => {
+		expect(step(waiting, { type: 'keepWorking', id: 'w1' })).toMatchObject({
+			ok: true,
+			thread: { wrapUp: null },
+			wakesMembers: false,
+			answers: { id: 'w1', as: 'keep-working' },
+		})
+		expect(step(waiting, { type: 'keepWorking', id: 'w0' })).toEqual({
+			ok: false,
+			status: 409,
+			error: 'That wrap-up no longer waits.',
+		})
+	})
+
+	it('closes from the card with its outcome and the ticks, and from anywhere else with neither', () => {
+		const ticked: ThreadLife = {
+			...waiting,
+			brief: {
+				...EMPTY,
+				outcome: 'An older outcome',
+				learnings: [
+					{ ...learning(true), by: 'product-2', keep: true },
+					{
+						text: 'Not on the card',
+						by: 'product-2',
+						target: { agent: 'product-2' },
+						keep: true,
+					},
+				],
+			},
+		}
+		const fromCard = step(ticked, {
+			type: 'close',
+			by: ADMIN,
+			at: AT,
+			wrapUp: {
+				id: 'w1',
+				outcome: 'Shipped \n it',
+				learnings: [{ text: 'Ask for two layouts', keep: false }],
+			},
+		})
+		expect(fromCard).toMatchObject({
+			ok: true,
+			thread: {
+				closedAt: AT,
+				wrapUp: null,
+				brief: {
+					outcome: 'Shipped it',
+					learnings: [{ keep: false }, { keep: true }],
+				},
+			},
+			answers: { id: 'w1', as: 'close' },
+		})
+		expect(step(ticked, { type: 'close', by: ADMIN, at: AT })).toMatchObject({
+			ok: true,
+			thread: { brief: { outcome: null } },
+			answers: { id: 'w1', as: 'closed' },
+		})
+		expect(
+			step(life, {
+				type: 'close',
+				by: ADMIN,
+				at: AT,
+				wrapUp: { id: 'w1', outcome: 'x', learnings: [] },
+			})
+		).toMatchObject({ ok: false, error: 'That wrap-up no longer waits.' })
+	})
+
+	it('reopens a closed thread, keeping its outcome, and wakes nobody', () => {
+		const wrapped = { ...closed, brief: { ...EMPTY, outcome: 'Shipped' } }
+		expect(step(wrapped, { type: 'reopen' })).toEqual({
+			ok: true,
+			thread: { ...wrapped, closedAt: null, closedBy: null },
+			wakesMembers: false,
+			changes: [],
+			answers: null,
+		})
+		expect(step(life, { type: 'reopen' })).toEqual({
+			ok: false,
+			status: 409,
+			error: 'This thread is open.',
 		})
 	})
 })

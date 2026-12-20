@@ -8,6 +8,7 @@ import {
 	crewKeys,
 	ThreadStartSchema,
 	THREAD_TITLE_MAX,
+	WrapUpChoicesSchema,
 	BriefEditSchema,
 	GithubDraftSchema,
 	StepActionSchema,
@@ -458,18 +459,24 @@ api.post(
 			feedback: z.string().trim().max(2000).optional(),
 			// On a dismissal of a brief or a report: the older ones too.
 			older: z.boolean().optional(),
+			// On Close thread on a wrap-up card: the admin's ticks.
+			wrapUp: WrapUpChoicesSchema.optional(),
 		}),
-		'Send { actionId, feedback?, older? }'
+		'Send { actionId, feedback?, older?, wrapUp? }'
 	),
 	async (c) => {
+		const admin = c.get('admin')
+		const input = c.req.valid('json')
 		const result = await (
 			await roomFor()
 		).answer({
 			messageId: c.req.param('id'),
-			actionId: c.req.valid('json').actionId,
-			feedback: c.req.valid('json').feedback || null,
-			name: c.get('admin').name,
-			older: c.req.valid('json').older,
+			actionId: input.actionId,
+			feedback: input.feedback || null,
+			uid: admin.uid,
+			name: admin.name,
+			older: input.older,
+			wrapUp: input.wrapUp,
 		})
 		if (!result.ok) return c.json({ error: result.error }, result.status)
 		await Promise.all(
@@ -844,11 +851,20 @@ api.post(
 )
 
 api.post('/crew/threads/:root/close', async (c) => {
+	const admin = c.get('admin')
 	const closed = await (
 		await roomFor()
-	).closeThread({ uid: c.get('admin').uid, root: c.req.param('root') })
+	).closeThread({ uid: admin.uid, name: admin.name, root: c.req.param('root') })
 	if (!closed.ok) return c.json({ error: closed.error }, closed.status)
 	return c.json(closed.thread)
+})
+
+api.post('/crew/threads/:root/reopen', async (c) => {
+	const reopened = await (
+		await roomFor()
+	).reopenThread({ uid: c.get('admin').uid, root: c.req.param('root') })
+	if (!reopened.ok) return c.json({ error: reopened.error }, reopened.status)
+	return c.json(reopened.thread)
 })
 
 api.put(

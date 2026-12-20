@@ -11,6 +11,9 @@ import type {
 	RunType,
 	PlaceType,
 	SharedPlaceType,
+	CharterEntryType,
+	WorkspaceType,
+	WrapUpChoicesType,
 } from '../shared/crew'
 
 export const PORT = Number(process.env.CREW_E2E_PORT ?? 5199)
@@ -141,8 +144,21 @@ export const sayInShared = (place: SharedPlaceType, body: string) =>
 export const postInRoom = (agent: RoomKey, body: string) =>
 	api<CrewMessageType>(`/crew/rooms/${agent}/messages`, { body })
 
-export const answer = (messageId: string, actionId: string) =>
-	api<{ ok: true }>(`/crew/messages/${messageId}/answer`, { actionId })
+export const answer = (
+	messageId: string,
+	actionId: string,
+	wrapUp?: WrapUpChoicesType
+) =>
+	api<{ ok: true }>(`/crew/messages/${messageId}/answer`, { actionId, wrapUp })
+
+export const reopenThread = (root: string) =>
+	request(`/crew/threads/${root}/reopen`, { method: 'POST' })
+
+export const workspace = (agent: RoomKey) =>
+	api<WorkspaceType>(`/crew/agents/${agent}`)
+
+export const projectCharter = (project: string) =>
+	api<Array<CharterEntryType>>(`/projects/${project}/charter`)
 
 export const agentRoom = (room: RoomKey) =>
 	api<AgentRoomType>(`/crew/rooms/${room}`)

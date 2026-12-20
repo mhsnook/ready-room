@@ -15,6 +15,7 @@ import {
 	BRIEF_ITEMS_MAX,
 	BRIEF_LINE_MAX,
 	BRIEF_TEXT_MAX,
+	LEFTOVER_MAX,
 	THREAD_TITLE_MAX,
 	roomOf,
 	type ActionType,
@@ -287,6 +288,52 @@ export function crewTools(
 			)
 			if (!edited.ok) throw new Error(edited.error)
 			return 'Saved.'
+		},
+	})
+
+	const proposeWrapUp = defineTool({
+		name: 'propose_wrap_up',
+		description: `Propose closing this thread, when its finished-when list is done or its work has come to an end. The admin gets a wrap-up card here with Close thread and Keep working. It shows your outcome, a sentence or two on how the thread went; the brief's finished-when list and learnings as they stand, so put any learning in the brief with edit_thread_brief first; and the leftovers, what is still to do once the thread closes. Each leftover goes to a member of the thread: "todo" for that agent's to-do list, "open-item" for its items open with the admin, or "dropped". \`to\` is the member's handle, yourself by default. The admin's open to-dos join the leftovers by themselves, as your open items. The admin decides which learnings are kept and where each leftover goes; the room writes them when they close. A later proposal replaces this one, and the admin's next message here withdraws it. Keep working comes back to you; Close thread closes the thread.`,
+		input: v.object({
+			outcome: v.pipe(Text, v.maxLength(600)),
+			leftovers: v.optional(
+				v.pipe(
+					v.array(
+						v.object({
+							text: v.pipe(Text, v.maxLength(LEFTOVER_MAX)),
+							to: v.optional(v.pipe(Text, v.maxLength(40))),
+							as: v.picklist(['todo', 'open-item', 'dropped']),
+						})
+					),
+					v.maxLength(BRIEF_ITEMS_MAX)
+				),
+				[]
+			),
+		}),
+		durable: true,
+		async run({ data, step }) {
+			assertBlocks(data.outcome)
+			const leftovers = data.leftovers.map((leftover) => {
+				const member = leftover.to ? resolveHandle(leftover.to) : agent
+				if (!member) throw new Error(`No crew member "${leftover.to}"`)
+				return {
+					text: leftover.text,
+					to:
+						leftover.as === 'dropped'
+							? { dropped: true as const }
+							: { agent: member, as: leftover.as },
+				}
+			})
+			const proposed = await step.do('propose', async () =>
+				(await roomFor()).proposeWrapUp({
+					agent,
+					run,
+					outcome: data.outcome,
+					leftovers,
+				})
+			)
+			if (!proposed.ok) throw new Error(proposed.error)
+			return { output: { messageId: proposed.messageId } }
 		},
 	})
 
@@ -633,7 +680,7 @@ Their answer comes back to you.`,
 		writeDocument,
 		passNote,
 		...(shared ? [takeToThread] : []),
-		...(thread ? [editThreadBrief] : []),
+		...(thread ? [editThreadBrief, proposeWrapUp] : []),
 		replyToFavour,
 		readDocument,
 		addTodo,

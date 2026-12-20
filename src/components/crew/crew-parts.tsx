@@ -8,6 +8,7 @@ import { PaintingsCard, SvgsCard } from './paintings-card'
 import { CheckCard } from './verify-parts'
 import { FlowCard } from './flow-card'
 import { SketchesCard } from './sketches-card'
+import { WrapUpCard } from './wrap-up-card'
 import { MermaidBlock } from './mermaid-block'
 import { remarkCrew } from './remark-crew'
 import { useState, type ReactNode } from 'react'
@@ -519,6 +520,9 @@ export function RoomCard({ message }: { message: CrewMessageType }) {
 		return <SvgsCard message={message} svgs={card.svgs} />
 	}
 	if (card.kind === 'verification') return <CheckCard message={message} />
+	if (card.kind === 'wrap-up' && card.wrapUp) {
+		return <WrapUpCard message={message} wrapUp={card.wrapUp} />
+	}
 	const fold = folds[card.kind]
 	if (fold && !unfolded) {
 		return (
