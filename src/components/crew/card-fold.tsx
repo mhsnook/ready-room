@@ -167,6 +167,10 @@ export function CardFrame({
 				triggerRef={trigger}
 				onTouch={() => {
 					touched.current = true
+					// A card the admin is working in stays open when a new
+					// message arrives, or the note they are typing unmounts.
+					if (open && !(byHand?.phase === phase && byHand.open))
+						setByHand({ phase, open: true })
 				}}
 				onOpenChange={(next) => setByHand({ phase, open: next })}
 			>

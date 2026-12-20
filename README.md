@@ -159,7 +159,7 @@ Every card can also be dismissed, with or without a line of feedback. Dismissing
 Only the cards in front of you show in full. Every other card folds to a summary: its kind, its title, and, once answered, what was decided, by whom and when. Click the summary to open the whole card, and again to fold it.
 
 - **Waiting, in the conversation's last turn**: in full, with its buttons and an amber "Waiting on you".
-- **Waiting, with the conversation moved past it**: folded, still marked "Waiting on you". A card is moved past once anything comes after its turn: your message, another agent's, or a later turn of its own agent's.
+- **Waiting, with the conversation moved past it**: folded, still marked "Waiting on you". A card is moved past once anything comes after its turn, which is how the timeline groups messages: your message, another agent's, or its own agent's after a pause of ten minutes or more. A card you have clicked or typed in stays open until it is answered.
 - **Nothing to answer** (Worth knowing, SVGs, a failed browser check, a flow with every step approved): in full in the last turn, folded after it.
 - **Answered or dismissed**: folded on a grey ground, with no buttons, wherever it is. Opened, it is read-only.
 
