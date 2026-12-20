@@ -6,7 +6,11 @@ import {
 	MessagesSquare,
 } from 'lucide-react'
 import { useSuspenseQuery } from '@tanstack/react-query'
-import type { CrewMessageType, PlaceType } from '../../../shared/crew'
+import {
+	GITHUB_AUTHOR,
+	type CrewMessageType,
+	type PlaceType,
+} from '../../../shared/crew'
 import { favoursByRoot, threadsQuery, useStatuses } from '@/lib/crew'
 import { threadCounts, threadsIn, type ThreadRow } from '@/lib/open-threads'
 import {
@@ -26,7 +30,8 @@ import { TabStrip, type TabItem } from './tab-strip'
 import { ThreadDetailsPanel } from './thread-details'
 
 // The admin's threads in a room, and what goes under each of its messages
-// in General: the thread it starts, or `start` to start one.
+// in General: the thread it starts, or `start` to start one. A GitHub line
+// gets only the thread a ritual opened under it.
 export function useRoomThreads(
 	place: PlaceType,
 	myAuthor: string,
@@ -45,7 +50,14 @@ export function useRoomThreads(
 	const messageExtra = (message: CrewMessageType) => {
 		const row = byRoot.get(message.id)
 		if (row) return <ThreadFooter row={row} />
-		return favours.has(message.id) || message.receipt ? null : start(message)
+		if (
+			favours.has(message.id) ||
+			message.receipt ||
+			message.author === GITHUB_AUTHOR
+		) {
+			return null
+		}
+		return start(message)
 	}
 	return { rows, messageExtra }
 }

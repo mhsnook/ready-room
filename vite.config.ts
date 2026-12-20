@@ -7,6 +7,7 @@ import tailwindcss from '@tailwindcss/vite'
 import { tanstackRouter } from '@tanstack/router-plugin/vite'
 import { cloudflare, type WorkerConfig } from '@cloudflare/vite-plugin'
 import { flue, flueWorkerConfig } from '@flue/vite'
+import { FAUX_WEBHOOK_SECRET } from './e2e/crew'
 
 // Flue adds a Durable Object binding per agent (FLUE_COMMAND1_AGENT, ...) to
 // the top-level config only, and `previews` inherits nothing, so without
@@ -19,6 +20,7 @@ function withPreviewBindings(flueConfig: (config: WorkerConfig) => void) {
 				DEV_ADMIN_EMAIL: 'admin@example.test',
 				...config.vars,
 				CREW_FAUX_MODEL: 'on',
+				GITHUB_WEBHOOK_SECRET: FAUX_WEBHOOK_SECRET,
 			}
 		}
 		if (!config.previews) return

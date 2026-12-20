@@ -1,3 +1,4 @@
+import type { ReactNode } from 'react'
 import { useQuery, useSuspenseQuery } from '@tanstack/react-query'
 import {
 	Check,
@@ -77,8 +78,10 @@ const itemPrompt = (item: GithubItemType) =>
 // The room's lines for GitHub events, in a timeline: one quiet line each.
 export function GithubLines({
 	messages,
+	messageExtra,
 }: {
 	messages: Array<CrewMessageType>
+	messageExtra?: (message: CrewMessageType) => ReactNode
 }) {
 	const { data: log } = useQuery(githubLogQuery())
 	const { data: projects } = useQuery(projectsQuery())
@@ -112,37 +115,39 @@ export function GithubLines({
 				return (
 					<li
 						key={message.id}
-						className="flex min-w-0 items-center gap-2"
 						data-testid="crew-github-line"
 						data-key={message.id}
 					>
-						<Icon className="size-3.5 shrink-0" aria-hidden />
-						<a
-							href={safeUrl(event.url)}
-							target="_blank"
-							rel="noreferrer"
-							className="text-foreground shrink-0 font-medium hover:underline"
-						>
-							{githubRef(
-								event,
-								repo && main && !sameRepo(repo, main) ? repo : ''
-							)}{' '}
-							{event.action}
-						</a>
-						<span className="min-w-0 truncate" title={event.title}>
-							{event.title}
-						</span>
-						<span className="ms-auto shrink-0">{timeLabel(message.at)}</span>
-						{ticked && <MergeTicks mergedAt={message.at} deploys={builds} />}
-						{ticked &&
-							repo &&
-							projectKey &&
-							verifyOrigin(project?.url ?? null, import.meta.env.DEV) && (
-								<CheckMark
-									at={{ project: projectKey, repo, number: event.number }}
-									live={mergeTicksOf(builds) === 'live'}
-								/>
-							)}
+						<div className="flex min-w-0 items-center gap-2">
+							<Icon className="size-3.5 shrink-0" aria-hidden />
+							<a
+								href={safeUrl(event.url)}
+								target="_blank"
+								rel="noreferrer"
+								className="text-foreground shrink-0 font-medium hover:underline"
+							>
+								{githubRef(
+									event,
+									repo && main && !sameRepo(repo, main) ? repo : ''
+								)}{' '}
+								{event.action}
+							</a>
+							<span className="min-w-0 truncate" title={event.title}>
+								{event.title}
+							</span>
+							<span className="ms-auto shrink-0">{timeLabel(message.at)}</span>
+							{ticked && <MergeTicks mergedAt={message.at} deploys={builds} />}
+							{ticked &&
+								repo &&
+								projectKey &&
+								verifyOrigin(project?.url ?? null, import.meta.env.DEV) && (
+									<CheckMark
+										at={{ project: projectKey, repo, number: event.number }}
+										live={mergeTicksOf(builds) === 'live'}
+									/>
+								)}
+						</div>
+						{messageExtra?.(message)}
 					</li>
 				)
 			})}
