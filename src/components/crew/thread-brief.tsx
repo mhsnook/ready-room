@@ -99,13 +99,27 @@ const filled = <T extends { text: string }>(items: Array<Keyed<T>>) =>
 		.map(({ key: _key, ...item }) => ({ ...item, text: item.text.trim() }))
 		.filter((item) => item.text)
 
-const toEdit = (draft: Draft) => ({
-	context: draft.context,
-	goal: draft.goal,
+const editOf = (draft: Draft) => ({
+	context: draft.context.trim(),
+	goal: draft.goal.trim(),
 	finishedWhen: filled(draft.finishedWhen),
 	adminTodos: filled(draft.adminTodos),
 	learnings: filled(draft.learnings),
 })
+
+// Only the fields the admin changed, so a save leaves alone what an agent
+// edited while the dialog was open.
+function changedSince(start: Draft, draft: Draft) {
+	const before = editOf(start)
+	const after = editOf(draft)
+	return Object.fromEntries(
+		Object.entries(after).filter(
+			([field, value]) =>
+				JSON.stringify(value) !==
+				JSON.stringify(before[field as keyof typeof before])
+		)
+	)
+}
 
 function BriefDialog({
 	row,
@@ -115,7 +129,8 @@ function BriefDialog({
 	onSaved: () => void
 }) {
 	const edit = useEditThreadBrief()
-	const [draft, setDraft] = useState(() => draftOf(row.thread.brief))
+	const [start] = useState(() => draftOf(row.thread.brief))
+	const [draft, setDraft] = useState(start)
 	const set = (change: Partial<Draft>) => setDraft({ ...draft, ...change })
 	const readOnly = !!row.closedAt
 	const targets = learningTargets(row, draft.learnings)
@@ -188,7 +203,7 @@ function BriefDialog({
 						data-testid="thread-brief-save"
 						onClick={() =>
 							edit.mutate(
-								{ root: row.root.id, edit: toEdit(draft) },
+								{ root: row.root.id, edit: changedSince(start, draft) },
 								{ onSuccess: onSaved }
 							)
 						}
