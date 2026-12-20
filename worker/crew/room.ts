@@ -190,6 +190,7 @@ import {
 	liveCommit,
 	markGithubDeployLive,
 	pruneGithubLog,
+	quotedGithubLine,
 	removeGithubItem,
 	takeDelivery,
 	workersAwaitingLive,
@@ -253,6 +254,7 @@ import {
 	SEED_MESSAGES,
 	sharedSource,
 	threadMembers,
+	projectRoomOf,
 	threadRow,
 	shownThreadRows,
 	threadText,
@@ -2785,8 +2787,7 @@ export class CrewRoom extends Agent<Env, RoomStateType> {
 		return { ok: true, thread: this.toThread(renamed, input.uid)! }
 	}
 
-	// The admin's edit from the gear, or a member's with edit_thread_brief,
-	// which adds a receipt to the thread saying what it changed.
+	// The admin's edit from the gear, or a member's with edit_thread_brief.
 	// A member's edit is in the receipt that ends its run in the thread,
 	// a line for each change.
 	editThreadBrief(input: {
@@ -3140,8 +3141,11 @@ export class CrewRoom extends Agent<Env, RoomStateType> {
 	) {
 		const sql = this.sql.bind(this)
 		const row = threadRow(sql, root)
-		const rootMessage = this.messageById(root)
-		if (!row || !rootMessage) return '## This thread\n\n(This thread is gone.)'
+		const found = this.messageById(root)
+		if (!row || !found) return '## This thread\n\n(This thread is gone.)'
+		const rootMessage = found.github
+			? { ...found, body: quotedGithubLine(found.github) }
+			: found
 		const source = row.source ? this.messageById(row.source) : null
 		const sourcePlace = sharedSource(source?.place)
 		const unread = this.unread(agent, threadPlace(root))
@@ -3180,7 +3184,7 @@ export class CrewRoom extends Agent<Env, RoomStateType> {
 		return this.sql<MessageRow>`
 			select * from (
 				select * from message
-				where place = ${from.place} and receipt = 0
+				where place = ${from.place} and receipt = 0 and author != ${GITHUB_AUTHOR}
 					and (at < ${from.at} or (${including} = 1 and id = ${from.id}))
 					and id not in (select root from thread where kind != 'message')
 				order by at desc, id desc limit ${SEED_MESSAGES}
@@ -3682,7 +3686,7 @@ export class CrewRoom extends Agent<Env, RoomStateType> {
 			projects: this.briefedProjects(),
 			focus: this.briefedFocus(),
 			standards: this.briefedStandards(),
-			wokenIn: this.wokenIn(messageId, run),
+			wokenIn: this.wokenIn(messageId, run, 'room'),
 			alsoTo: userTurn ? this.alsoAsked(agent, messageId) : [],
 			sitrep: this.sitrep(),
 			plan: this.weeklyPlan(),
@@ -6004,14 +6008,22 @@ export class CrewRoom extends Agent<Env, RoomStateType> {
 	}
 
 	// The key of the project whose room the run is in, or whose room the
-	// message that woke it was written in, or null.
-	private wokenIn(messageId: string | null, run: RunKey = MAIN_RUN) {
+	// message that woke it was written in, or null. In a thread the tools
+	// default to the project it is about, but the briefing's "answer about
+	// this project only" is for a thread in that project's room (`room`).
+	private wokenIn(
+		messageId: string | null,
+		run: RunKey = MAIN_RUN,
+		of: 'project' | 'room' = 'project'
+	) {
 		if (favourOfRun(run)) return null
 		const shared = placeOfRun(run)
 		if (shared) return projectOfPlace(shared)
 		const inThread = threadOfRun(run)
 		if (inThread) {
-			return threadRow(this.sql.bind(this), inThread)?.project ?? null
+			const row = threadRow(this.sql.bind(this), inThread)
+			if (!row) return null
+			return of === 'room' ? projectRoomOf(row) : row.project
 		}
 		return projectOfPlace(
 			(messageId && this.messageById(messageId)?.place) || ''
@@ -6475,9 +6487,10 @@ export class CrewRoom extends Agent<Env, RoomStateType> {
 
 	// What a closed pull request left unchecked goes on the list, whatever
 	// the rituals. Each ritual on for its project is then told about the new
-	// items, as a wake that counts against AGENT_WAKES_PER_HOUR; past the
-	// limit, the agent hears at its next run instead. A pull request with
-	// nothing new to park wakes nobody. The caller delivers what this returns.
+	// items, as a wake that counts against AGENT_WAKES_PER_HOUR, in the thread
+	// under the pull request's line in its project's room; past the limit,
+	// the agent hears at its next run instead. A pull request with nothing
+	// new to park wakes nobody. The caller delivers what this returns.
 	parkPullRequest(pr: ClosedPullRequest, boxes: Array<FoundBox>) {
 		const sql = this.sql.bind(this)
 		if (!this.listsRepo(pr)) return []
@@ -6492,11 +6505,13 @@ export class CrewRoom extends Agent<Env, RoomStateType> {
 		return due.flatMap((one) => {
 			const body = pullRequestRitualText({ ...one, pr, ref, items })
 			if (this.takeAgentWake()) {
+				const root = this.followUpThread(pr, one.agent)
 				return [
 					{
 						agent: one.agent,
 						body,
 						attributes: { ritual: one.key, project: pr.project },
+						run: root ? threadRun(root) : MAIN_RUN,
 					},
 				]
 			}
@@ -6506,6 +6521,40 @@ export class CrewRoom extends Agent<Env, RoomStateType> {
 			)
 			return []
 		})
+	}
+
+	// The open thread under a closed pull request's line in its project's
+	// room, with `agent` in it, opened if need be. Null when the line is not
+	// there or its thread is closed: the ritual then runs in the agent's own
+	// room.
+	private followUpThread(pr: ClosedPullRequest, agent: CrewKey) {
+		const sql = this.sql.bind(this)
+		const place = projectPlace(pr.project)
+		const line = sql<{ id: string }>`
+			select id from message
+			where place = ${place} and author = ${GITHUB_AUTHOR}
+				and json_extract(github, '$.kind') = 'pr'
+				and json_extract(github, '$.number') = ${pr.number}
+				and json_extract(github, '$.action') in ('merged', 'closed')
+				and lower(json_extract(github, '$.repo')) = ${pr.repo.toLowerCase()}
+			order by at desc, id desc limit 1`[0]
+		if (!line) return null
+		const thread = threadRow(sql, line.id)
+		if (thread?.closed_at) return null
+		if (!thread) {
+			insertThread(sql, {
+				root: line.id,
+				place,
+				agent: null,
+				kind: 'message',
+				project: pr.project,
+				source: null,
+				started_by: agent,
+				at: now(),
+			})
+		}
+		this.joinThread(thread ?? threadRow(sql, line.id)!, agent)
+		return line.id
 	}
 
 	parked(): Array<ParkedItemType> {

@@ -7,6 +7,7 @@ import {
 	isCrewKey,
 	isSharedPlace,
 	learningTargetName,
+	projectOfPlace,
 	stageNames,
 	ThreadBriefSchema,
 	type ChecklistItemType,
@@ -133,6 +134,11 @@ export const openThreadRows = (sql: Sql, agent: CrewKey): Array<ThreadRow> =>
 		join thread_member on thread_member.root = thread.root
 		where thread_member.agent = ${agent} and closed_at is null
 		order by thread.at desc`
+
+// The project whose room the thread lives in. A thread of kind `project`
+// lives in an agent's own room and has a project without being in its room.
+export const projectRoomOf = (row: Pick<ThreadRow, 'place'>) =>
+	projectOfPlace(row.place)
 
 export const lifeOf = (row: ThreadRow): ThreadLife => ({
 	closedAt: row.closed_at,

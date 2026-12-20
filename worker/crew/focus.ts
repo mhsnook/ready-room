@@ -35,17 +35,21 @@ const focusLine = (focus: BriefedFocusType) =>
 		.filter(Boolean)
 		.join(' ')
 
+const scopeText = (name: string) =>
+	`Answer about ${name} only. Bring in another project only when the admin asks about it, or when something there blocks or decides ${name}'s work, and then in a line, not a section. Questions across projects belong in the Ready Room or your own room; when one plainly does, say so in a few words.`
+
 // What a run woken in a project's room is told about that project first.
-function wokenInText(focus: BriefedFocusType) {
-	const stance = oneLine(focus.stance)
-	if (focus.state === 'parked') {
-		return stance
-			? `This run was woken in ${focus.name}'s room, and the admin has parked ${focus.name}. The admin's stance on it, which is your instruction here: ${stance}\nDo what the stance says and no more. Anything it does not cover waits until the admin makes ${focus.name} active again; say so in the room rather than starting on it.`
-			: `This run was woken in ${focus.name}'s room, and the admin has parked ${focus.name} without a stance. Answer what is asked, start no new work on ${focus.name}, and say that it is parked.`
-	}
-	return stance
-		? `This run was woken in ${focus.name}'s room. ${focus.name} is active, and the admin's stance on it, which is your instruction here: ${stance}`
-		: ''
+function wokenInText({ name, state, stance: rawStance }: BriefedFocusType) {
+	const stance = oneLine(rawStance)
+	const rest =
+		state === 'parked'
+			? stance
+				? `, and the admin has parked ${name}. The admin's stance on it, which is your instruction here: ${stance}\nDo what the stance says and no more. Anything it does not cover waits until the admin makes ${name} active again; say so in the room rather than starting on it.`
+				: `, and the admin has parked ${name} without a stance. Answer what is asked, start no new work on ${name}, and say that it is parked.`
+			: stance
+				? `. ${name} is active, and the admin's stance on it, which is your instruction here: ${stance}`
+				: '.'
+	return `This run was woken in ${name}'s room${rest}\n${scopeText(name)}`
 }
 
 // The "Focus" section of every briefing: which projects the admin is working
@@ -55,19 +59,28 @@ export function focusText(
 	focus: ReadonlyArray<BriefedFocusType>,
 	wokenIn: string | null = null
 ) {
-	const heading = '## Focus: which projects the admin is working on now'
-	if (!focus.some((item) => item.updatedAt)) {
-		return `${heading}\n\nThe admin has not set a focus yet, so every project is active.`
-	}
 	const here = focus.find((item) => item.project === wokenIn)
-	const active = focus.filter((item) => item.state === 'active')
-	const parked = focus.filter((item) => item.state === 'parked')
+	const body = focus.some((item) => item.updatedAt)
+		? [
+				"The admin keeps this. Each project's stance is the admin's standing instruction for that project: follow it whenever the work touches that project, in its room or anywhere else, without being told again. Only the admin changes the focus. If you think a project should be active or parked, or a stance should change, say so to the admin.",
+				`Active:\n${
+					focus
+						.filter((item) => item.state === 'active')
+						.map(focusLine)
+						.join('\n') || '(none)'
+				}`,
+				`Parked:\n${
+					focus
+						.filter((item) => item.state === 'parked')
+						.map(focusLine)
+						.join('\n') || '(none)'
+				}`,
+			]
+		: ['The admin has not set a focus yet, so every project is active.']
 	return [
-		heading,
-		(here && wokenInText(here)) || '',
-		"The admin keeps this. Each project's stance is the admin's standing instruction for that project: follow it whenever the work touches that project, in its room or anywhere else, without being told again. Only the admin changes the focus. If you think a project should be active or parked, or a stance should change, say so to the admin.",
-		`Active:\n${active.map(focusLine).join('\n') || '(none)'}`,
-		`Parked:\n${parked.map(focusLine).join('\n') || '(none)'}`,
+		'## Focus: which projects the admin is working on now',
+		here ? wokenInText(here) : '',
+		...body,
 	]
 		.filter(Boolean)
 		.join('\n\n')

@@ -13,6 +13,7 @@ import {
 	lifeOf,
 	openThreadRows,
 	openThreadsText,
+	projectRoomOf,
 	saveThread,
 	threadMembers,
 	threadRow,
@@ -179,6 +180,15 @@ describe('the thread store', () => {
 		expect(roots(openThreadRows(sql, 'command-1'))).toEqual(['a'])
 		expect(roots(openThreadRows(sql, 'product-2'))).toEqual(['a'])
 		expect(roots(openThreadRows(sql, 'product-1'))).toEqual([])
+	})
+
+	it("is in a project's room only when it lives there, whatever project it is about", () => {
+		expect(projectRoomOf(thread('a', '2026-12-01T10:00:00Z'))).toBeNull()
+		expect(
+			projectRoomOf(
+				thread('b', '2026-12-01T10:00:00Z', { place: 'project:sunlo' })
+			)
+		).toBe('sunlo')
 	})
 
 	it("routes the admin's messages through CLEF in a thread with no one agent", () => {

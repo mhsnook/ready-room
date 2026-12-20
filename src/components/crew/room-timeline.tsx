@@ -222,7 +222,7 @@ function AuthorGroup({
 	if (first.author === GITHUB_AUTHOR) {
 		return (
 			<MessageGroup data-testid="crew-message-group" data-key={first.id}>
-				<GithubLines messages={messages} />
+				<GithubLines messages={messages} messageExtra={messageExtra} />
 			</MessageGroup>
 		)
 	}
