@@ -38,6 +38,7 @@ import {
 	type BriefEditType,
 	type LeftoverToType,
 	type LearningType,
+	type WrapUpAnswerType,
 	type WrapUpChoicesType,
 	type WrapUpType,
 	learningTargetName,
@@ -2833,7 +2834,7 @@ export class CrewRoom extends Agent<Env, RoomStateType> {
 		const brief = briefOf(row)
 		const owed = brief.adminTodos
 			.filter((todo) => !todo.done)
-			.map((todo) => openingLines(todo.text, LEFTOVER_MAX))
+			.map((todo) => clip(todo.text, LEFTOVER_MAX))
 			.filter((text) => !input.leftovers.some((left) => left.text === text))
 		this.postCard({
 			id,
@@ -2875,6 +2876,8 @@ export class CrewRoom extends Agent<Env, RoomStateType> {
 		const saved = saveThread(this.sql.bind(this), row, stepped.thread)
 		const { answers } = stepped
 		if (answers) {
+			const told = wrapUpTold[answers.as]
+			if (told) this.adminChanged(answers.by, told, threadRun(row.root))
 			this.recordAnswer(
 				{ id: answers.id, author: answers.by },
 				{
@@ -2972,11 +2975,17 @@ export class CrewRoom extends Agent<Env, RoomStateType> {
 				error: 'Send a tick for each learning and a place for each leftover',
 			}
 		}
+		// The card's learnings are the brief's when it was proposed; one an
+		// agent has since reworded or removed from the brief is not written.
+		const inBrief = new Set(briefOf(row).learnings.map(({ text }) => text))
+		const gone = wrapUp.learnings.filter(
+			({ text }, index) => choices.keep[index] && !inBrief.has(text)
+		)
 		const chosen: WrapUpType = {
 			...wrapUp,
 			learnings: wrapUp.learnings.map((learning, index) => ({
 				...learning,
-				keep: choices.keep[index],
+				keep: choices.keep[index] && inBrief.has(learning.text),
 			})),
 			leftovers: wrapUp.leftovers.map((leftover, index) => ({
 				...leftover,
@@ -2997,6 +3006,9 @@ export class CrewRoom extends Agent<Env, RoomStateType> {
 			...chosen.learnings
 				.filter((learning) => learning.keep)
 				.map((learning) => this.keepLearning(learning, projects)),
+			...gone.map(
+				({ text }) => `"${text}" not kept: it is no longer in the brief`
+			),
 			...chosen.leftovers.map((leftover) => this.sendLeftover(leftover)),
 		]
 		if (went.length) {
@@ -7666,6 +7678,19 @@ type CardInput = {
 	paintings?: Array<PaintingType>
 	svgs?: Array<SvgRefType>
 	wrapUp?: WrapUpType
+}
+
+// One line, cut to `max` characters.
+const clip = (text: string, max: number) => {
+	const line = text.replace(/\s+/g, ' ').trim()
+	return line.length > max ? `${line.slice(0, max - 1)}…` : line
+}
+
+// What the proposer hears, in its next run in the thread, of a wrap-up the
+// room answered without waking it.
+const wrapUpTold: Partial<Record<WrapUpAnswerType, string>> = {
+	withdrawn: 'wrote in the thread, which withdrew your wrap-up',
+	closed: 'closed the thread without your wrap-up, so nothing on it was kept',
 }
 
 const newMessageId = () =>

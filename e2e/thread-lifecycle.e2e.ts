@@ -261,7 +261,7 @@ describe("a thread's wrap-up", () => {
 			return row?.thread.brief.learnings.length === 3 ? row : null
 		})
 		await editBrief(root, {
-			adminTodos: [{ text: 'Send the brand colours', done: false }],
+			adminTodos: [{ text: '#14 send the brand_colours', done: false }],
 		})
 
 		await postInThread(
@@ -293,7 +293,7 @@ describe("a thread's wrap-up", () => {
 			leftovers: [
 				{ text: 'Announce it', to: { agent: 'product-2', as: 'todo' } },
 				{
-					text: 'Send the brand colours',
+					text: '#14 send the brand_colours',
 					to: { agent: 'product-2', as: 'open-item' },
 				},
 			],
@@ -303,6 +303,12 @@ describe("a thread's wrap-up", () => {
 			true,
 			true,
 		])
+		await editBrief(root, {
+			learnings: [
+				{ text: 'Ask Keiko for two layouts', target: { agent: 'product-2' } },
+				{ text: 'Set this one aside', target: { agent: 'product-2' } },
+			],
+		})
 
 		const socket = await listen()
 		try {
@@ -316,7 +322,7 @@ describe("a thread's wrap-up", () => {
 			expect(closed?.thread.brief.outcome).toBe('The streak screen shipped.')
 			expect(
 				closed?.thread.brief.learnings.map((learning) => learning.keep)
-			).toEqual([true, true, false])
+			).toEqual([true, false])
 			const states = (await wrapUpCards(root)).map(
 				(card) => card.answer?.actionId
 			)
@@ -325,9 +331,9 @@ describe("a thread's wrap-up", () => {
 			expect(receipt?.body).toBe(
 				[
 					'Wrapped up: "Ask Keiko for two layouts" to Keiko\'s memory',
-					'"Streaks reset at local midnight" to the rules of sunlo',
+					'"Streaks reset at local midnight" not kept: it is no longer in the brief',
 					'"Announce it" to Keiko\'s to-dos',
-					'dropped "Send the brand colours"',
+					'dropped "#14 send the brand_colours"',
 				].join('; ')
 			)
 			const desk = await workspace('product-2')
@@ -336,11 +342,11 @@ describe("a thread's wrap-up", () => {
 			expect(memory).not.toContain('Set this one aside')
 			expect(desk.todos.map((todo) => todo.text)).toContain('Announce it')
 			expect(desk.openItems.map((item) => item.title)).not.toContain(
-				'Send the brand colours'
+				'#14 send the brand_colours'
 			)
 			expect(
 				(await projectCharter('sunlo')).map((entry) => entry.text)
-			).toContain('Streaks reset at local midnight')
+			).not.toContain('Streaks reset at local midnight')
 			await wokeNobody(socket, since, conversation)
 
 			const reopened = await reopenThread(root)
