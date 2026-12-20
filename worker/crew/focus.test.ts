@@ -94,7 +94,7 @@ describe('toFocus', () => {
 
 describe('focusText', () => {
 	it('says every project is active until the admin sets a focus', () => {
-		expect(focusText([focus({ updatedAt: null })], 'sunlo')).toBe(
+		expect(focusText([focus({ updatedAt: null })])).toBe(
 			'## Focus: which projects the admin is working on now\n\nThe admin has not set a focus yet, so every project is active.'
 		)
 	})
@@ -145,8 +145,33 @@ describe('focusText', () => {
 		).toContain(
 			"This run was woken in Sunlo's room. Sunlo is active, and the admin's stance on it, which is your instruction here: Tests first."
 		)
-		expect(focusText([focus(), parked], 'sunlo')).not.toContain(
-			'This run was woken'
+		expect(focusText([focus(), parked], 'sunlo')).toContain(
+			"This run was woken in Sunlo's room.\nAnswer about Sunlo only."
+		)
+	})
+
+	it("tells a run in a project's room to answer about that project only", () => {
+		const scope =
+			"Answer about Sunlo only. Bring in another project only when the admin asks about it, or when something there blocks or decides Sunlo's work, and then in a line, not a section. Questions across projects belong in the Ready Room or your own room; when one plainly does, say so in a few words."
+		for (const sunlo of [
+			focus(),
+			focus({ stance: 'Tests first.' }),
+			focus({ state: 'parked' }),
+			focus({ state: 'parked', stance: 'Security fixes only.' }),
+		]) {
+			const text = focusText([sunlo, parked], 'sunlo')
+			expect(text).toContain(scope)
+			expect(text.indexOf(scope)).toBeLessThan(text.indexOf('Active:'))
+		}
+		expect(focusText([focus({ updatedAt: null })], 'sunlo')).toBe(
+			`## Focus: which projects the admin is working on now\n\nThis run was woken in Sunlo's room.\n${scope}\n\nThe admin has not set a focus yet, so every project is active.`
+		)
+	})
+
+	it("gives a run outside a project's room no such rule", () => {
+		expect(focusText([focus(), parked])).not.toContain('Answer about')
+		expect(focusText([focus({ updatedAt: null })])).not.toContain(
+			'Answer about'
 		)
 	})
 })
