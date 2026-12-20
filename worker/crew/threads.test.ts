@@ -8,10 +8,12 @@ import {
 	addMember,
 	addThreadBriefs,
 	briefOf,
+	briefText,
 	insertThread,
 	lifeOf,
 	openThreadRows,
 	openThreadsText,
+	projectRoomOf,
 	saveThread,
 	threadMembers,
 	threadRow,
@@ -80,12 +82,14 @@ const message = (
 
 const roots = (rows: Array<ThreadRow>) => rows.map((row) => row.root)
 
-const close = (sql: Sql, root: string, at: string) =>
-	saveThread(sql, threadRow(sql, root)!, {
+const close = (sql: Sql, root: string, at: string) => {
+	const row = threadRow(sql, root)!
+	return saveThread(sql, row, {
+		...lifeOf(row),
 		closedAt: at,
 		closedBy: 'admin:u',
-		title: null,
 	})
+}
 
 describe('the thread store', () => {
 	it('lists every thread: open, closed lately, or kept, newest first', () => {
@@ -113,19 +117,38 @@ describe('the thread store', () => {
 		const sql = room()
 		insertThread(sql, thread('a', '2026-12-01T10:00:00Z'))
 		const row = threadRow(sql, 'a')!
-		expect(lifeOf(row)).toEqual({ closedAt: null, closedBy: null, title: null })
-		expect(briefOf(row)).toEqual({
+		const empty = {
 			context: null,
 			goal: null,
 			finishedWhen: [],
 			adminTodos: [],
 			learnings: [],
 			outcome: null,
+		}
+		expect(briefOf(row)).toEqual(empty)
+		expect(lifeOf(row)).toEqual({
+			closedAt: null,
+			closedBy: null,
+			title: null,
+			brief: empty,
 		})
 		const life = {
 			closedAt: '2026-12-02T10:00:00Z',
 			closedBy: 'admin:u',
 			title: 'Streak screen',
+			brief: {
+				...empty,
+				goal: 'Ship it',
+				finishedWhen: [{ text: 'Designs approved', done: true }],
+				learnings: [
+					{
+						text: 'Ask for two layouts',
+						by: 'product-2',
+						target: { agent: 'product-2' as const },
+						keep: true,
+					},
+				],
+			},
 		}
 		expect(saveThread(sql, row, life)).toEqual(threadRow(sql, 'a'))
 		expect(lifeOf(threadRow(sql, 'a')!)).toEqual(life)
@@ -159,6 +182,15 @@ describe('the thread store', () => {
 		expect(roots(openThreadRows(sql, 'product-1'))).toEqual([])
 	})
 
+	it("is in a project's room only when it lives there, whatever project it is about", () => {
+		expect(projectRoomOf(thread('a', '2026-12-01T10:00:00Z'))).toBeNull()
+		expect(
+			projectRoomOf(
+				thread('b', '2026-12-01T10:00:00Z', { place: 'project:sunlo' })
+			)
+		).toBe('sunlo')
+	})
+
 	it("routes the admin's messages through CLEF in a thread with no one agent", () => {
 		expect(routesThroughClef({ agent: null })).toBe(true)
 		expect(routesThroughClef({ agent: 'command-1' })).toBe(false)
@@ -178,9 +210,16 @@ describe('addThreadBriefs', () => {
 		})
 		addThreadBriefs(sql, columnsOf(sql))
 		const rows = sql<ThreadRow>`select * from thread order by root`
-		expect(rows.map(lifeOf)).toEqual([
-			{ closedAt: null, closedBy: null, title: null },
-			{ closedAt: '2026-12-02T10:00:00Z', closedBy: null, title: null },
+		expect(
+			rows.map((row) => ({ ...lifeOf(row), brief: briefOf(row).goal }))
+		).toEqual([
+			{ closedAt: null, closedBy: null, title: null, brief: null },
+			{
+				closedAt: '2026-12-02T10:00:00Z',
+				closedBy: null,
+				title: null,
+				brief: null,
+			},
 		])
 		expect(rows.map((row) => briefOf(row).finishedWhen)).toEqual([[], []])
 		expect(sql`select thread from todo`).toEqual([{ thread: null }])
@@ -208,6 +247,7 @@ describe("a thread's briefing", () => {
 	it('says where the thread is, what it is about, and where it began', () => {
 		const text = threadText({
 			thread: row,
+			stage: 'opened',
 			...alone,
 			root: message('a', 'Designs for the streak screen'),
 			room: 'your own room',
@@ -227,6 +267,7 @@ describe("a thread's briefing", () => {
 		const text = (title: string | null) =>
 			threadText({
 				thread: { ...row, title },
+				stage: 'opened',
 				...alone,
 				root: message('a', 'Designs for the streak screen'),
 				room: 'your own room',
@@ -241,6 +282,7 @@ describe("a thread's briefing", () => {
 	it('leaves "Where you were" out after the first run', () => {
 		const text = threadText({
 			thread: { ...row, kind: 'compose', project: null },
+			stage: 'opened',
 			...alone,
 			root: message('a', 'Plan the epic'),
 			room: 'the Ready Room',
@@ -257,6 +299,7 @@ describe("a thread's briefing", () => {
 	it('names the other agents in a thread, and who opened it', () => {
 		const text = threadText({
 			thread: { ...row, place: 'ready', agent: null, started_by: 'command-1' },
+			stage: 'opened',
 			agent: 'product-2',
 			members: ['command-1', 'product-2', 'product-1'],
 			root: message('a', 'Plan the epic'),
@@ -268,6 +311,50 @@ describe("a thread's briefing", () => {
 		expect(text).toContain('which Capt Janeway opened')
 		expect(text).toContain('Capt Janeway and Miles are in it too')
 		expect(text).not.toContain('Data and')
+	})
+
+	it('gives its stage and brief, or asks for one while it is empty', () => {
+		expect(briefText(briefOf(row), 'opened')).toContain(
+			'Its brief is empty. Once you see what the thread is for'
+		)
+		const text = briefText(
+			{
+				context: 'The streak screen is slow to read.',
+				goal: 'Ship the new layout',
+				finishedWhen: [
+					{ text: 'Designs approved', done: true },
+					{ text: 'Shipped', done: false },
+				],
+				adminTodos: [{ text: 'Pick a palette', done: false }],
+				learnings: [
+					{
+						text: 'Ask for two layouts',
+						by: 'product-2',
+						target: { project: 'sunlo' },
+						keep: false,
+					},
+				],
+				outcome: null,
+			},
+			'under-way'
+		)
+		expect(text).toBe(
+			[
+				'## Its brief',
+				'',
+				"Its stage is Under way. You keep its brief with edit_thread_brief, and the admin from the thread's gear:",
+				'',
+				'- Context: The streak screen is slow to read.',
+				'- Goal: Ship the new layout',
+				'- Finished when:',
+				'  - [x] Designs approved',
+				'  - [ ] Shipped',
+				"- The admin's to-dos:",
+				'  - [ ] Pick a palette',
+				'- Learnings, which go where each points when the thread closes, if the admin keeps them:',
+				'  - Ask for two layouts (for the rules of sunlo, set aside)',
+			].join('\n')
+		)
 	})
 
 	it("lists the agent's open threads by title", () => {

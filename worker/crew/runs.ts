@@ -9,6 +9,7 @@ import {
 	type MessagePlaceType,
 	type SharedPlaceType,
 } from '../../shared/crew'
+import type { Sql } from './paintings'
 
 // A run is keyed by the Flue conversation it runs in, so one agent can run
 // in several conversations at once: `memory`, for its own room and the work
@@ -119,6 +120,22 @@ export function runOfConversation(data: ConversationData | undefined): RunKey {
 	if (data?.place) return sharedRun(data.place)
 	return MAIN_RUN
 }
+
+// How long an input no run has read counts as queued. A lost delivery
+// would otherwise show the agent working until that conversation's next run.
+export const INPUT_QUEUED_MS = 10 * 60_000
+
+// The agent's conversations with an input that counts as queued at `at`.
+export const queuedConversations = (
+	sql: Sql,
+	agent: CrewKey,
+	at = Date.now()
+): Array<RunKey> =>
+	sql<{ conversation: RunKey }>`
+		select distinct conversation from conversation_input
+		where agent = ${agent}
+			and at >= ${new Date(at - INPUT_QUEUED_MS).toISOString()}
+		order by conversation`.map((row) => row.conversation)
 
 // The status an agent should show, given when the first of its running runs
 // started (null when none is running) and the conversations with input no

@@ -134,8 +134,20 @@ impl State {
         }
     }
 
-    // The admin from the gear, or a member's run with edit_thread_brief.
-    action goal_changes(self, has: Bool) -> State {
+    // From the gear. Wakes nobody.
+    action admin_edits_goal(self, has: Bool) -> State {
+        require self.is_open();
+        require self.goal != has;
+        Self {
+            ..self,
+            goal: has,
+        }
+    }
+
+    // A member's run with edit_thread_brief. Its receipt line is the room's,
+    // not a word, so the last word stays where it was.
+    action agent_edits_goal(self, m: Member, has: Bool) -> State {
+        require self.runs[m] == Running;
         require self.is_open();
         require self.goal != has;
         Self {
@@ -268,7 +280,8 @@ impl State {
         has: Bool {
             self.open(has),
             self.admin_posts(),
-            self.goal_changes(has),
+            self.admin_edits_goal(has),
+            self.agent_edits_goal(m, has),
             self.run_starts(m),
             self.wake_fails(m),
             self.agent_posts(m),
@@ -320,6 +333,13 @@ impl State {
         !(self.is_open() && self.owed()) || self.waiting_on() != OnYou
     }
 
+    // An edit to the brief moves the stage at most: it wakes nobody and
+    // leaves whose move it is.
+    fn brief_leaves_the_turn(self, next: State) -> Bool {
+        next.goal == self.goal
+        || (next.runs == self.runs && next.waiting_on() == self.waiting_on())
+    }
+
     // A closed thread wakes nobody.
     fn closed_wakes_nobody(self, next: State) -> Bool {
         !next.closed
@@ -352,7 +372,7 @@ model proposed {
         State::wrap_only_while_open,
         State::not_on_you_while_working,
     ];
-    step_properties = [State::closed_wakes_nobody];
+    step_properties = [State::closed_wakes_nobody, State::brief_leaves_the_turn];
     properties = [State::always_closable];
     deadlock = false;
 }
@@ -371,11 +391,8 @@ model proposed_rests {
 }
 
 // For `spock trace` on the logs worker/crew/thread-lifecycle.test.ts writes.
-// Nothing they log shows the brief's goal, so a change to it may come
-// between any two lines. A trace cannot check always_closable, which
-// `proposed` does.
+// A trace cannot check always_closable, which `proposed` does.
 model module_trace {
     ..proposed;
     properties = [];
-    hidden = [State::goal_changes];
 }

@@ -12,6 +12,10 @@ import {
 	projectPlace,
 	READY_ROOM,
 	roomKeys,
+	BRIEF_ITEMS_MAX,
+	BRIEF_LINE_MAX,
+	BRIEF_TEXT_MAX,
+	THREAD_TITLE_MAX,
 	roomOf,
 	type ActionType,
 	type CardType,
@@ -76,6 +80,15 @@ async function sharedPlace(room: string) {
 	}
 	return place
 }
+
+const BriefLine = v.pipe(Text, v.maxLength(BRIEF_LINE_MAX))
+const BriefChecklist = v.pipe(
+	v.array(v.object({ text: BriefLine, done: v.optional(v.boolean(), false) })),
+	v.maxLength(BRIEF_ITEMS_MAX)
+)
+// An empty one clears it.
+const Clearable = (max: number) =>
+	v.pipe(v.string(), v.trim(), v.maxLength(max))
 
 // The tools every crew member has: talking in the shared rooms and in its
 // own room, bringing the admin cards, asking favours, and keeping its
@@ -223,6 +236,57 @@ export function crewTools(
 					})
 			)
 			return { output: { thread: root } }
+		},
+	})
+
+	const editThreadBrief = defineTool({
+		name: 'edit_thread_brief',
+		description: `Edit this thread's brief, which you and the admin keep in <crew-context>: what the thread is for, and when it is finished. Give only the parts you change. Each list you give replaces that list whole, so give the items you keep too. An empty context or goal clears it. The thread shows a line for each change, so edit the brief when it has changed, not every run.
+- title: give the thread a short title, only while it has none.
+- goal: what the thread is for, in a sentence. A goal moves the thread to Under way.
+- finishedWhen: what has to be true for the thread to be finished, each item ticked when it is.
+- adminTodos: what the admin owes in the thread. Your own go on your to-do list with add_todo.
+- learnings: what this thread taught that should outlast it, each with its target: an agent's handle, for that agent's memory, or a project's key, for that project's rules. The admin decides which to keep when the thread closes.`,
+		input: v.object({
+			title: v.optional(v.pipe(Text, v.maxLength(THREAD_TITLE_MAX))),
+			context: v.optional(Clearable(BRIEF_TEXT_MAX)),
+			goal: v.optional(Clearable(BRIEF_LINE_MAX)),
+			finishedWhen: v.optional(BriefChecklist),
+			adminTodos: v.optional(BriefChecklist),
+			learnings: v.optional(
+				v.pipe(
+					v.array(
+						v.object({
+							text: BriefLine,
+							target: v.pipe(Text, v.maxLength(40)),
+						})
+					),
+					v.maxLength(BRIEF_ITEMS_MAX)
+				)
+			),
+		}),
+		durable: true,
+		async run({ data, step }) {
+			const root = thread
+			if (!root) throw new Error('edit_thread_brief works only in a thread.')
+			const learnings = data.learnings?.map((learning) => {
+				const named = resolveHandle(learning.target)
+				return {
+					text: learning.text,
+					target: named
+						? { agent: named }
+						: { project: learning.target.toLowerCase() },
+				}
+			})
+			const edited = await step.do('edit', async () =>
+				(await roomFor()).editThreadBrief({
+					root,
+					by: agent,
+					edit: { ...data, learnings },
+				})
+			)
+			if (!edited.ok) throw new Error(edited.error)
+			return 'Saved.'
 		},
 	})
 
@@ -569,6 +633,7 @@ Their answer comes back to you.`,
 		writeDocument,
 		passNote,
 		...(shared ? [takeToThread] : []),
+		...(thread ? [editThreadBrief] : []),
 		replyToFavour,
 		readDocument,
 		addTodo,

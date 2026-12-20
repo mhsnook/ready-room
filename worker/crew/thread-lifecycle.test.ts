@@ -4,10 +4,12 @@ import {
 	runIn,
 	stageOf,
 	threadPlace,
+	threadStage,
 	waitingOn,
 	waitsOnAdmin,
 	type AgentStatusType,
 	type CrewMessageType,
+	type ThreadBriefType,
 	type WaitingOnType,
 } from '../../shared/crew'
 import { settledStatus } from './runs'
@@ -25,6 +27,15 @@ const ROOT = 'root'
 const CONVERSATION = threadPlace(ROOT)
 
 const RUN = { idle: 'Idle', queued: 'Queued', running: 'Running' } as const
+
+const EMPTY: ThreadBriefType = {
+	context: null,
+	goal: null,
+	finishedWhen: [],
+	adminTodos: [],
+	learnings: [],
+	outcome: null,
+}
 
 const message = (
 	id: string,
@@ -56,7 +67,12 @@ const message = (
 // logs what waitingOn reads, as the spec's state, for `spock trace` (the
 // module_trace model) to check.
 class Traced {
-	life: ThreadLife = { closedAt: null, closedBy: null, title: null }
+	life: ThreadLife = {
+		closedAt: null,
+		closedBy: null,
+		title: null,
+		brief: EMPTY,
+	}
 	root: CrewMessageType | null = null
 	replies: Array<CrewMessageType> = []
 	private running = new Set<Member>()
@@ -158,6 +174,31 @@ class Traced {
 		return this.log('State::admin_answers_card', [m, dismissed])
 	}
 
+	get stage() {
+		return threadStage(this.life, this.replies)
+	}
+
+	adminEditsGoal(has: boolean) {
+		const before = this.waiting
+		this.editGoal(ADMIN, has)
+		expect(this.waiting).toEqual(before)
+		return this.log('State::admin_edits_goal', [has])
+	}
+
+	// Its receipt is a reply, which is not a word.
+	agentEditsGoal(m: Member, has: boolean) {
+		const before = this.waiting
+		const { changes } = this.editGoal(MEMBERS[m], has)
+		this.replies.push(
+			message(`m${this.replies.length}`, MEMBERS[m], {
+				receipt: true,
+				body: changes.join('\n'),
+			})
+		)
+		expect(this.waiting).toEqual(before)
+		return this.log('State::agent_edits_goal', [m, has])
+	}
+
 	adminCloses() {
 		this.step({ type: 'close', by: ADMIN, at: AT })
 		return this.log('State::admin_closes')
@@ -172,6 +213,16 @@ class Traced {
 		if (!result.ok) throw new Error(result.error)
 		this.life = result.thread
 		return result
+	}
+
+	private editGoal(by: string, has: boolean) {
+		return this.step({
+			type: 'editBrief',
+			by,
+			members: Object.values(MEMBERS),
+			projects: [],
+			edit: { goal: has ? 'Ship the streak screen' : '' },
+		})
 	}
 
 	// A woken member that is running reads the message in that run.
@@ -193,6 +244,7 @@ class Traced {
 				state: {
 					started,
 					closed: !!this.life.closedAt,
+					goal: !!this.life.brief.goal,
 					runs: (Object.keys(MEMBERS) as Array<Member>).map((m) => [
 						m,
 						RUN[runIn(statuses[MEMBERS[m]], CONVERSATION)],
@@ -297,6 +349,23 @@ describe('what a thread waits on', () => {
 		await traced('close', run)
 	})
 
+	it('admin_edits_goal and agent_edits_goal: the stage moves, and whose move it is does not', async () => {
+		const run = new Traced().open(false, ['a']).runStarts('a')
+		expect(run.stage).toBe('opened')
+		run.agentEditsGoal('a', true)
+		expect(run.stage).toBe('under-way')
+		expect(run.replies.at(-1)?.body).toBe(
+			'set the goal: Ship the streak screen'
+		)
+		run.runEnds('a')
+		expect(state(run)).toBe('no-answer')
+		run.adminEditsGoal(false)
+		expect(run.stage).toBe('opened')
+		run.adminCloses()
+		expect(run.stage).toBe('closed')
+		await traced('goal', run)
+	})
+
 	it('admin_posts after a quiet answer: no answer once the woken run ends without a word', async () => {
 		const run = new Traced()
 			.open(false, ['a'])
@@ -311,7 +380,12 @@ describe('what a thread waits on', () => {
 	})
 })
 
-const life: ThreadLife = { closedAt: null, closedBy: null, title: null }
+const life: ThreadLife = {
+	closedAt: null,
+	closedBy: null,
+	title: null,
+	brief: EMPTY,
+}
 const closed = { ...life, closedAt: AT, closedBy: ADMIN }
 const post = (thread: ThreadLife, author: string, members = ['product-2']) =>
 	step(thread, { type: 'post', author, members })
@@ -322,6 +396,7 @@ describe('step', () => {
 			ok: true,
 			thread: life,
 			wakesMembers: true,
+			changes: [],
 		})
 		expect(post(life, 'product-1', ['product-2', 'product-1'])).toMatchObject({
 			ok: true,
@@ -363,6 +438,138 @@ describe('step', () => {
 			ok: false,
 			status: 409,
 		})
+	})
+})
+
+const edit = (
+	thread: ThreadLife,
+	by: string,
+	change: Extract<ThreadEvent, { type: 'editBrief' }>['edit']
+) =>
+	step(thread, {
+		type: 'editBrief',
+		by,
+		members: ['product-2'],
+		projects: ['sunlo'],
+		edit: change,
+	})
+
+const learning = (keep?: boolean) => ({
+	text: 'Ask for two layouts',
+	target: { agent: 'product-2' as const },
+	keep,
+})
+
+describe('editBrief', () => {
+	it('takes edits from the admin and the members of an open thread only', () => {
+		expect(edit(life, 'product-1', { goal: 'x' })).toEqual({
+			ok: false,
+			status: 409,
+			error: 'You are not in that thread.',
+		})
+		expect(edit(closed, ADMIN, { goal: 'x' })).toMatchObject({
+			ok: false,
+			error: 'The admin closed this thread.',
+		})
+		expect(edit(life, ADMIN, { goal: ' Ship \n it ' })).toMatchObject({
+			ok: true,
+			wakesMembers: false,
+			thread: { brief: { goal: 'Ship it' } },
+			changes: ['set the goal: Ship it'],
+		})
+	})
+
+	it('lets an agent name the thread only while it has no title', () => {
+		const named = edit(life, 'product-2', { title: 'Streak' })
+		expect(named).toMatchObject({
+			ok: true,
+			thread: { title: 'Streak' },
+			changes: ['named the thread "Streak"'],
+		})
+		const titled = { ...life, title: 'Streak' }
+		expect(edit(titled, 'product-2', { title: 'Other' })).toEqual({
+			ok: false,
+			status: 409,
+			error:
+				'The thread is already called "Streak"; only the admin renames it.',
+		})
+		expect(
+			edit(titled, 'product-2', { title: 'Streak', goal: 'x' })
+		).toMatchObject({ ok: true, changes: ['set the goal: x'] })
+		expect(edit(titled, ADMIN, { title: 'Other' })).toMatchObject({
+			ok: true,
+			thread: { title: 'Other' },
+		})
+	})
+
+	it('says what changed in each list, a line each', () => {
+		const before: ThreadLife = {
+			...life,
+			brief: {
+				...EMPTY,
+				context: 'Old',
+				goal: 'Ship it',
+				finishedWhen: [
+					{ text: 'Designs approved', done: false },
+					{ text: 'Shipped', done: false },
+				],
+			},
+		}
+		const stepped = edit(before, 'product-2', {
+			context: '',
+			finishedWhen: [
+				{ text: 'Designs approved', done: true },
+				{ text: 'Announced', done: false },
+			],
+			adminTodos: [{ text: 'Pick a palette', done: false }],
+		})
+		expect(stepped).toMatchObject({
+			ok: true,
+			changes: [
+				'cleared the context',
+				'ticked "Designs approved" in Finished when',
+				'added "Announced" to Finished when',
+				'removed "Shipped" from Finished when',
+				`added "Pick a palette" to the admin's to-dos`,
+			],
+		})
+		expect(edit(before, 'product-2', { goal: 'Ship it' })).toMatchObject({
+			ok: true,
+			changes: [],
+		})
+	})
+
+	it('keeps who wrote a learning, and leaves keeping it to the admin', () => {
+		const added = edit(life, 'product-2', { learnings: [learning(false)] })
+		expect(added).toMatchObject({
+			ok: true,
+			thread: {
+				brief: {
+					learnings: [{ ...learning(true), by: 'product-2' }],
+				},
+			},
+			changes: [`added a learning for Keiko's memory: "Ask for two layouts"`],
+		})
+		const after = added.ok ? added.thread : life
+		const setAside = edit(after, ADMIN, {
+			learnings: [{ ...learning(false), target: { project: 'sunlo' } }],
+		})
+		expect(setAside).toMatchObject({
+			ok: true,
+			thread: { brief: { learnings: [{ by: 'product-2', keep: false }] } },
+			changes: [
+				'sent "Ask for two layouts" to the rules of sunlo',
+				'set aside the learning "Ask for two layouts"',
+			],
+		})
+		expect(edit(after, ADMIN, { learnings: [] })).toMatchObject({
+			changes: ['removed the learning "Ask for two layouts"'],
+		})
+		expect(
+			edit(after, ADMIN, {
+				learnings: [{ ...learning(), target: { project: 'gone' } }],
+			})
+		).toEqual({ ok: false, status: 409, error: 'No project "gone"' })
 	})
 })
 
