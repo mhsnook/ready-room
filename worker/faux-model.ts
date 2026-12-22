@@ -22,8 +22,10 @@ export function fauxCrewProvider(modelIds: Array<string>) {
 	})
 	// The faux provider takes one queued response per call, and conversations
 	// in one isolate can call at once, so the queue is kept well ahead.
-	const respond: FauxResponseFactory = (context, options) => {
+	const respond: FauxResponseFactory = async (context, options) => {
 		faux.appendResponses([respond])
+		const ms = fauxWait(context.messages)
+		if (ms) await new Promise((resolve) => setTimeout(resolve, ms))
 		return fauxAssistantMessage(fauxReply(context.messages, options?.reasoning))
 	}
 	faux.setResponses(Array.from({ length: 32 }, () => respond))
@@ -33,6 +35,8 @@ export function fauxCrewProvider(modelIds: Array<string>) {
 // Anywhere in a line, since a signal can lead the text it relays with its own
 // words. A directive inside another's JSON is that one's argument.
 const DIRECTIVE = /faux (\w+) (\{.*\})/g
+const directivesIn = (input: string) =>
+	[...input.matchAll(DIRECTIVE)].map(([, name, args]) => ({ name, args }))
 const ANSWER = /<crew-answer[^>]*>([\s\S]*?)<\/crew-answer>/
 
 const textOf = (message: Message) =>
@@ -55,26 +59,43 @@ function argumentsOf(name: string, args: string) {
 	}
 }
 
-// The inputs since the model last spoke. The briefing quotes earlier
-// messages, directives included, so it never counts as input.
-export function fauxReply(
-	messages: Array<Message>,
-	effort?: string
-): string | Array<FauxContentBlock> {
+// The inputs since the model last spoke, or null once its tools have
+// answered. The briefing quotes earlier messages, directives included, so it
+// never counts as input.
+function freshInput(messages: Array<Message>) {
 	const fresh = messages.slice(
 		messages.findLastIndex((message) => message.role === 'assistant') + 1
 	)
-	if (fresh.some((message) => message.role === 'toolResult')) return 'Done.'
-	const input = fresh
+	if (fresh.some((message) => message.role === 'toolResult')) return null
+	return fresh
 		.filter((message) => message.role === 'user')
 		.map(textOf)
 		.filter((text) => !text.trimStart().startsWith('<crew-context'))
 		.join('\n')
-	const calls = [...input.matchAll(DIRECTIVE)].map(([, name, args]) =>
-		name === 'effort'
-			? effortPost(argumentsOf(name, args), effort)
-			: fauxToolCall(name, argumentsOf(name, args))
+}
+
+// `faux wait {"ms": 3000}` holds the reply that long, so a test can act
+// while the run is going, before its tool calls.
+export function fauxWait(messages: Array<Message>) {
+	const wait = directivesIn(freshInput(messages) ?? '').find(
+		({ name }) => name === 'wait'
 	)
+	return wait ? Number(argumentsOf(wait.name, wait.args).ms) : 0
+}
+
+export function fauxReply(
+	messages: Array<Message>,
+	effort?: string
+): string | Array<FauxContentBlock> {
+	const input = freshInput(messages)
+	if (input === null) return 'Done.'
+	const calls = directivesIn(input)
+		.filter(({ name }) => name !== 'wait')
+		.map(({ name, args }) =>
+			name === 'effort'
+				? effortPost(argumentsOf(name, args), effort)
+				: fauxToolCall(name, argumentsOf(name, args))
+		)
 	if (calls.length) return calls
 	const answer = ANSWER.exec(input)?.[1].trim()
 	if (answer) {

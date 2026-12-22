@@ -1,6 +1,6 @@
 import type { Message } from '@earendil-works/pi-ai'
 import { describe, expect, it } from 'vitest'
-import { fauxCrewProvider, fauxReply } from './faux-model'
+import { fauxCrewProvider, fauxReply, fauxWait } from './faux-model'
 
 const user = (content: string): Message => ({
 	role: 'user',
@@ -83,6 +83,14 @@ describe('the scripted crew model', () => {
 			],
 		])
 		expect(fauxReply([user('hello')])).toBe('Noted.')
+	})
+
+	it('waits as long as its input says, once, and calls no tool for it', () => {
+		const asked = user('faux wait {"ms":50}\nfaux remember {"text":"x"}')
+		expect(fauxWait([asked])).toBe(50)
+		expect(calls(fauxReply([asked]))).toEqual([['remember', { text: 'x' }]])
+		expect(fauxWait([asked, toolResult])).toBe(0)
+		expect(fauxWait([user('hello')])).toBe(0)
 	})
 
 	it('reports the thinking level its run asked for', () => {

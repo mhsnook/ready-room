@@ -30,7 +30,13 @@ import {
 } from '../../worker/painter'
 import { checkSvg, svgPage, svgViewport } from '../../worker/svg'
 import { roomFor } from '../crew'
-import { answerFromAttached, assertBlocks, cardsHere, Text } from './posting'
+import {
+	answerFromAttached,
+	assertBlocks,
+	brought,
+	cardsHere,
+	Text,
+} from './posting'
 
 const Id = v.pipe(v.number(), v.integer())
 const FrameInput = v.picklist(['phone', 'desktop'])
@@ -193,6 +199,8 @@ export function designTools(agent: CrewKey, run: RunKey) {
 				target === undefined ? null : await room.sketchTargetError(target)
 			if (targetError) throw new Error(targetError)
 			const posted = await step.do('sketch', async () => {
+				const refusal = await room.cardRefusal(agent, run)
+				if (refusal) return refusal
 				const shots = await screenshots(
 					env.BROWSER,
 					data.proposals.map((proposal) => ({
@@ -304,6 +312,7 @@ export function designTools(agent: CrewKey, run: RunKey) {
 			const reserved = await step.do('reserve', async () =>
 				room.reservePaintings({
 					agent,
+					run,
 					styles: data.styles,
 					references: references.length,
 				})
@@ -412,14 +421,16 @@ export function designTools(agent: CrewKey, run: RunKey) {
 				results.push(svg ? { ...painting, svg } : painting)
 			}
 			signal?.throwIfAborted()
-			const posted = await step.do('post', () =>
-				room.postPaintings({
-					agent,
-					run,
-					title: data.title,
-					body: data.body,
-					paintings: results,
-				})
+			const posted = brought(
+				await step.do('post', async () =>
+					room.postPaintings({
+						agent,
+						run,
+						title: data.title,
+						body: data.body,
+						paintings: results,
+					})
+				)
 			)
 			return {
 				output: {
@@ -478,30 +489,34 @@ export function designTools(agent: CrewKey, run: RunKey) {
 					`Nothing was posted: you can draw ${left} more SVG${left === 1 ? '' : 's'} this hour, out of ${SVGS_PER_HOUR}.`
 				)
 			}
-			const posted = await step.do('draw', async () => {
-				const svgs = await renderSvgs(
-					room,
-					agent,
-					await room.saveSvgs(
+			const posted = brought(
+				await step.do('draw', async () => {
+					const refusal = await room.cardRefusal(agent, run)
+					if (refusal) return refusal
+					const svgs = await renderSvgs(
+						room,
 						agent,
-						checked.map(({ title, svg, width, height }) => ({
-							title,
-							svg,
-							width,
-							height,
-						}))
-					),
-					checked.map((item) => item.svg)
-				)
-				const messageId = await room.postSvgs({
-					agent,
-					run,
-					title: data.title,
-					body: data.body,
-					svgs,
+						await room.saveSvgs(
+							agent,
+							checked.map(({ title, svg, width, height }) => ({
+								title,
+								svg,
+								width,
+								height,
+							}))
+						),
+						checked.map((item) => item.svg)
+					)
+					const card = await room.postSvgs({
+						agent,
+						run,
+						title: data.title,
+						body: data.body,
+						svgs,
+					})
+					return typeof card === 'string' ? { messageId: card, svgs } : card
 				})
-				return { messageId, svgs }
-			})
+			)
 			return {
 				output: {
 					messageId: posted.messageId,

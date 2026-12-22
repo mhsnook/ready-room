@@ -11,6 +11,7 @@ import {
 	postInRoom,
 	postInShared,
 	request,
+	roomCharter,
 	runs,
 	sharedRoom,
 	startThread,
@@ -105,7 +106,51 @@ describe('a thread in an agent room', () => {
 		expect(await heardIn('Merge it?')).toBe(`thread:${root}`)
 	})
 
-	it('still counts a card once the thread is closed, and its answer goes to memory', async () => {
+	it('refuses every card its run brings once the thread is closed', async () => {
+		live = await listen()
+		const before = await openCards('room:product-1')
+		const why = 'They cut scope twice this week.'
+		const thread = await startThread(
+			'product-1',
+			[
+				faux('wait', { ms: 4000 }),
+				decide('Too late?'),
+				faux('propose_change', { title: 'Cut the scope', why }),
+				faux('propose_charter', {
+					kind: 'lesson',
+					text: 'They cut scope late.',
+					why,
+				}),
+			].join('\n')
+		)
+		const root = thread.root.id
+		const conversation = `thread:${root}`
+		await eventually(() =>
+			live
+				?.statuses('product-1')
+				.some((status) => status?.in?.includes(conversation))
+		)
+		await closeThread(root)
+
+		const ended = await eventually(async () =>
+			(await runs()).find(
+				(run) => run.conversation === conversation && run.endedAt
+			)
+		)
+		const refused = ended.steps.filter((step) => step.kind === 'tool')
+		expect(refused).toHaveLength(3)
+		for (const step of refused) {
+			expect(step.state).toBe('failed')
+			expect(step.error).toContain('The admin closed this thread.')
+		}
+		expect((await repliesIn(root)).filter((reply) => reply.card)).toEqual([])
+		expect(await openCards('room:product-1')).toBe(before)
+		expect(
+			(await roomCharter('product-1')).map((entry) => entry.text)
+		).not.toContain('They cut scope late.')
+	})
+
+	it('still counts a card brought before the thread closed, and its answer goes to memory', async () => {
 		const before = await openCards('room:product-2')
 		const thread = await startThread('product-2', decide('Paint it blue?'))
 		const root = thread.root.id

@@ -42,6 +42,8 @@ export type ThreadEvent =
 			projects: ReadonlyArray<string>
 			edit: BriefEditType
 	  }
+	// A member's run bringing any card but a wrap-up.
+	| { type: 'bringCard'; by: string; members: ReadonlyArray<string> }
 	// A member's run with propose_wrap_up. `id` is the card's message.
 	| {
 			type: 'proposeWrapUp'
@@ -126,8 +128,9 @@ const strayLeftover = (
 
 // The admin and the members talk, and the admin's posts go to the members
 // (postInThread says which). A wrap-up describes the thread as it stood, so
-// the admin's post withdraws a waiting one. Only the admin renames, closes,
-// reopens or answers a wrap-up, which the API sees to.
+// the admin's post and an agent's edit to the brief each withdraw a waiting
+// one. Only the admin renames, closes, reopens or answers a wrap-up, which
+// the API sees to.
 export function step(thread: ThreadLife, event: ThreadEvent): Stepped {
 	switch (event.type) {
 		case 'post': {
@@ -143,6 +146,10 @@ export function step(thread: ThreadLife, event: ThreadEvent): Stepped {
 		}
 		case 'editBrief':
 			return editBrief(thread, event)
+		case 'bringCard':
+			if (!event.members.includes(event.by)) return refuse(NOT_IN)
+			if (thread.closedAt) return refuse(CLOSED)
+			return moved(thread)
 		case 'proposeWrapUp': {
 			if (!isCrewKey(event.by) || !event.members.includes(event.by)) {
 				return refuse(NOT_IN)
@@ -242,7 +249,16 @@ function editBrief(
 		...listChanges("the admin's to-dos", before.adminTodos, brief.adminTodos),
 		...learningChanges(before.learnings, brief.learnings),
 	]
-	return { ...moved({ ...thread, title, brief }), changes }
+	const edited = { ...thread, title, brief }
+	// The admin's edit leaves a waiting wrap-up: it wakes nobody, so nobody
+	// would propose again (brief_leaves_the_turn in the spec).
+	if (isAdminAuthor(by) || !changes.length || !thread.wrapUp) {
+		return { ...moved(edited), changes }
+	}
+	return {
+		...settled(thread, 'brief-changed', edited),
+		changes: [...changes, 'withdrew the wrap-up that waited'],
+	}
 }
 
 function textChange(
