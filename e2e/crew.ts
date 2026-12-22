@@ -160,6 +160,9 @@ export const workspace = (agent: RoomKey) =>
 export const projectCharter = (project: string) =>
 	api<Array<CharterEntryType>>(`/projects/${project}/charter`)
 
+export const roomCharter = (room: RoomKey) =>
+	api<Array<CharterEntryType>>(`/crew/rooms/${room}/charter`)
+
 export const agentRoom = (room: RoomKey) =>
 	api<AgentRoomType>(`/crew/rooms/${room}`)
 

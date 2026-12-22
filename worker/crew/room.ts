@@ -2977,8 +2977,8 @@ export class CrewRoom extends Agent<Env, RoomStateType> {
 				error: 'Send a tick for each learning and a place for each leftover',
 			}
 		}
-		// The card's learnings are the brief's when it was proposed; one an
-		// agent has since reworded or removed from the brief is not written.
+		// The card's learnings are the brief's when it was proposed; one the
+		// admin has since reworded or removed from the brief is not written.
 		const inBrief = new Set(briefOf(row).learnings.map(({ text }) => text))
 		const gone = wrapUp.learnings.filter(
 			({ text }, index) => choices.keep[index] && !inBrief.has(text)
@@ -3103,7 +3103,7 @@ export class CrewRoom extends Agent<Env, RoomStateType> {
 		by: string
 		edit: BriefEditType
 	}):
-		| { ok: true; thread: ThreadType }
+		| { ok: true; thread: ThreadType; withdrewWrapUp: boolean }
 		| { ok: false; status: 400 | 404 | 409; error: string } {
 		const sql = this.sql.bind(this)
 		const row = threadRow(sql, input.root)
@@ -3120,7 +3120,11 @@ export class CrewRoom extends Agent<Env, RoomStateType> {
 			edit: edit.data,
 		})
 		if (!stepped.ok) return stepped
-		const edited = saveThread(sql, row, stepped.thread)
+		const edited = this.applyStep(
+			row,
+			stepped,
+			isCrewKey(input.by) ? displayName(input.by) : ''
+		)
 		if (isCrewKey(input.by)) {
 			for (const change of stepped.changes) {
 				this.workspaceEdited(input.by, change, threadRun(row.root))
@@ -3128,7 +3132,7 @@ export class CrewRoom extends Agent<Env, RoomStateType> {
 		}
 		const thread = this.toThread(edited, null)!
 		this.push({ type: 'thread', thread })
-		return { ok: true, thread }
+		return { ok: true, thread, withdrewWrapUp: stepped.answers !== null }
 	}
 
 	// The admin closes the thread, from its wrap-up card with `wrapUp`.
@@ -4873,7 +4877,27 @@ export class CrewRoom extends Agent<Env, RoomStateType> {
 	// An agent bringing the admin something: a card where the run that
 	// brings it is talking (runPlace). A card with no actions (know, brief,
 	// report) has nothing to answer.
-	bringToAdmin(input: CardInput & { run: RunKey }) {
+	bringToAdmin(input: CardInput & { run: RunKey }): string | CardRefusal {
+		return this.cardRefusal(input.author, input.run) ?? this.postFromRun(input)
+	}
+
+	// Why a run may not bring a card: the admin closed its thread. Every
+	// method that posts one asks this before it writes what the card shows.
+	cardRefusal(agent: CrewKey, run: RunKey): CardRefusal | null {
+		const sql = this.sql.bind(this)
+		const root = threadOfRun(run)
+		const row = root ? threadRow(sql, root) : null
+		if (!row) return null
+		const stepped = stepThread(lifeOf(sql, row), {
+			type: 'bringCard',
+			by: agent,
+			members: threadMembers(sql, row.root),
+		})
+		return stepped.ok ? null : { ok: false, error: stepped.error }
+	}
+
+	// Callers have asked cardRefusal.
+	private postFromRun(input: CardInput & { run: RunKey }) {
 		return this.postCard({
 			...input,
 			...this.runPlace(input.author, input.run),
@@ -5040,6 +5064,8 @@ export class CrewRoom extends Agent<Env, RoomStateType> {
 				ok: false
 				error: string
 		  } {
+		const refusal = this.cardRefusal(input.agent, input.run)
+		if (refusal) return refusal
 		const left = this.sketchesLeft(input.agent)
 		if (input.proposals.length > left) {
 			return {
@@ -5110,7 +5136,7 @@ export class CrewRoom extends Agent<Env, RoomStateType> {
 						currentAt
 					)
 				: drawn
-		const messageId = this.bringToAdmin({
+		const messageId = this.postFromRun({
 			run: input.run,
 			author: input.agent,
 			kind: 'sketches',
@@ -5393,9 +5419,12 @@ export class CrewRoom extends Agent<Env, RoomStateType> {
 
 	reservePaintings(input: {
 		agent: CrewKey
+		run: RunKey
 		styles: Array<string>
 		references: number
 	}) {
+		const refusal = this.cardRefusal(input.agent, input.run)
+		if (refusal) return refusal
 		this.seedPainterStyles()
 		return reservePaintings(this.sql.bind(this), {
 			...input,
@@ -5465,7 +5494,9 @@ export class CrewRoom extends Agent<Env, RoomStateType> {
 		title: string
 		body: string
 		paintings: Array<PaintingType & { prompt: string }>
-	}): { messageId: string; paintings: Array<PaintingType> } {
+	}): { messageId: string; paintings: Array<PaintingType> } | CardRefusal {
+		const refusal = this.cardRefusal(input.agent, input.run)
+		if (refusal) return refusal
 		const paintings = input.paintings.map(
 			({ prompt, ...painting }): PaintingType => {
 				this.sql`
@@ -5476,7 +5507,7 @@ export class CrewRoom extends Agent<Env, RoomStateType> {
 				return painting
 			}
 		)
-		const messageId = this.bringToAdmin({
+		const messageId = this.postFromRun({
 			run: input.run,
 			author: input.agent,
 			kind: 'paintings',
@@ -5501,7 +5532,7 @@ export class CrewRoom extends Agent<Env, RoomStateType> {
 		title: string
 		body: string
 		svgs: Array<SvgRefType>
-	}) {
+	}): string | CardRefusal {
 		return this.bringToAdmin({
 			run: input.run,
 			author: input.agent,
@@ -5523,7 +5554,7 @@ export class CrewRoom extends Agent<Env, RoomStateType> {
 		repo: GithubRepoType
 		why: string
 		usernameWords: Array<UsernameWordType>
-	}) {
+	}): string | CardRefusal {
 		const { draft } = input
 		return this.bringToAdmin({
 			run: input.run,
@@ -5662,14 +5693,16 @@ export class CrewRoom extends Agent<Env, RoomStateType> {
 		kind: CharterEntryType['kind']
 		text: string
 		why: string
-	}) {
+	}): string | CardRefusal {
+		const refusal = this.cardRefusal(input.author, input.run)
+		if (refusal) return refusal
 		const room = roomOf(input.author)
 		const { id } = this.sql<IdRow>`
 			insert into charter (room, kind, text, why, status, at)
 			values (${room}, ${input.kind}, ${input.text}, ${input.why}, 'proposed', ${now()})
 			returning id`[0]
 		this.push({ type: 'charter', room })
-		return this.bringToAdmin({
+		return this.postFromRun({
 			run: input.run,
 			author: input.author,
 			kind: 'charter',
@@ -6144,6 +6177,8 @@ export class CrewRoom extends Agent<Env, RoomStateType> {
 		standard: Required<StandardInputType>
 		why: string
 	}): { ok: true; messageId: string } | { ok: false; error: string } {
+		const refusal = this.cardRefusal(input.author, input.run)
+		if (refusal) return refusal
 		// One transaction, so a proposal never waits without its card.
 		const proposed = this.ctx.storage.transactionSync(() => {
 			const added = addStandard(this.sql.bind(this), input.standard, now(), {
@@ -6151,7 +6186,7 @@ export class CrewRoom extends Agent<Env, RoomStateType> {
 				why: input.why,
 			})
 			if ('error' in added) return { ok: false as const, error: added.error }
-			const messageId = this.bringToAdmin({
+			const messageId = this.postFromRun({
 				run: input.run,
 				author: input.author,
 				kind: 'standard',
@@ -6731,6 +6766,8 @@ export class CrewRoom extends Agent<Env, RoomStateType> {
 		passage: string
 		why: string
 	}): { ok: true; messageId: string } | { ok: false; error: string } {
+		const refusal = this.cardRefusal(input.agent, input.run)
+		if (refusal) return refusal
 		const sql = this.sql.bind(this)
 		const doc = findHandbookDocument(sql, input.document)
 		if (!doc) {
@@ -6741,7 +6778,7 @@ export class CrewRoom extends Agent<Env, RoomStateType> {
 		}
 		const messageId = this.ctx.storage.transactionSync(() => {
 			const id = addSuggestion(sql, { ...input, document: doc.id }, now())
-			const messageId = this.bringToAdmin({
+			const messageId = this.postFromRun({
 				run: input.run,
 				author: input.agent,
 				kind: 'handbook',
@@ -7683,14 +7720,17 @@ type CardInput = {
 	wrapUp?: WrapUpType
 }
 
+export type CardRefusal = { ok: false; error: string }
+
 // One line, cut to `max` characters.
 const clip = (text: string, max: number) => {
 	const line = text.replace(/\s+/g, ' ').trim()
 	return line.length > max ? `${line.slice(0, max - 1)}…` : line
 }
 
-// What the proposer hears, in its next run in the thread, of a wrap-up the
-// room answered without waking it.
+// What the admin did that answered a wrap-up without waking its proposer,
+// which hears it in its next run in the thread. An agent's edit to the brief
+// is in that run's receipt.
 const wrapUpTold: Partial<Record<WrapUpAnswerType, string>> = {
 	withdrawn: 'wrote in the thread, which withdrew your wrap-up',
 	closed: 'closed the thread without your wrap-up, so nothing on it was kept',

@@ -1317,12 +1317,14 @@ export const isWaitingWrapUp = (message: CrewMessageType) =>
 
 // How a wrap-up card is answered: by the admin with one of its two actions,
 // or by the room, when a later proposal replaces it, the admin writes in
-// the thread, or the admin closes the thread from elsewhere.
+// the thread, an agent edits the brief, or the admin closes the thread from
+// elsewhere.
 export const wrapUpAnswers = {
 	close: 'Close thread',
 	'keep-working': 'Keep working',
 	replaced: 'Replaced by a later wrap-up',
 	withdrawn: 'Withdrawn: the thread went on',
+	'brief-changed': 'Withdrawn: the brief changed',
 	closed: 'Closed without this wrap-up',
 } as const
 export type WrapUpAnswerType = keyof typeof wrapUpAnswers

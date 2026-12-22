@@ -138,25 +138,30 @@ impl State {
         }
     }
 
-    // From the gear. Wakes nobody.
-    action admin_edits_goal(self, has: Bool) -> State {
+    // From the gear: any part of the brief, leaving it with a goal or
+    // without. It wakes nobody, so a wrap-up that waits goes on waiting:
+    // withdrawing it here would leave the thread with nobody to propose
+    // again (`brief_leaves_the_turn`).
+    action admin_edits_brief(self, has: Bool) -> State {
         require self.is_open();
-        require self.goal != has;
         Self {
             ..self,
             goal: has,
         }
     }
 
-    // A member's run with edit_thread_brief. Its receipt line is the room's,
-    // not a word, so the last word stays where it was.
-    action agent_edits_goal(self, m: Member, has: Bool) -> State {
+    // A member's run with edit_thread_brief, when it changes something. Its
+    // receipt line is the room's, not a word, so the last word stays where it
+    // was. A wrap-up holds the brief as it was proposed, so the room answers
+    // a waiting one "Withdrawn", whichever member proposed it, and the run
+    // that made the edit is there to propose again.
+    action agent_edits_brief(self, m: Member, has: Bool) -> State {
         require self.runs[m] == Running;
         require self.is_open();
-        require self.goal != has;
         Self {
             ..self,
             goal: has,
+            wrap: None,
         }
     }
 
@@ -201,6 +206,8 @@ impl State {
         }
     }
 
+    // Refused once the thread is closed; a card from before then goes on
+    // waiting (`admin_answers_card`).
     action agent_brings_card(self, m: Member) -> State {
         require self.runs[m] == Running;
         require self.is_open();
@@ -298,8 +305,8 @@ impl State {
         has: Bool {
             self.open(has),
             self.admin_posts(),
-            self.admin_edits_goal(has),
-            self.agent_edits_goal(m, has),
+            self.admin_edits_brief(has),
+            self.agent_edits_brief(m, has),
             self.run_starts(m),
             self.wake_fails(m),
             self.agent_posts(m),
@@ -358,11 +365,33 @@ impl State {
         !(self.is_open() && self.owed()) || self.waiting_on() != OnYou
     }
 
+    // Only an edit to the brief withdraws a wrap-up from an open thread
+    // without an act of the admin's.
+    fn edits_the_brief(self, next: State) -> Bool {
+        next.goal != self.goal
+        || (
+            self.wrap != None
+            && next.wrap == None
+            && next.is_open()
+            && next.acts == self.acts
+        )
+    }
+
     // An edit to the brief moves the stage at most: it wakes nobody and
-    // leaves whose move it is.
+    // leaves whose move it is, also when it withdraws a wrap-up.
     fn brief_leaves_the_turn(self, next: State) -> Bool {
-        next.goal == self.goal
+        !self.edits_the_brief(next)
         || (next.runs == self.runs && next.waiting_on() == self.waiting_on())
+    }
+
+    // A card that waits in a closed thread was there when it closed.
+    fn closed_takes_no_card(self, next: State) -> Bool {
+        !self.closed
+        || (
+            all m: Member {
+                !(m in next.cards) || m in self.cards
+            }
+        )
     }
 
     // A closed thread wakes nobody.
@@ -400,6 +429,7 @@ model proposed {
     step_properties = [
         State::closed_wakes_nobody,
         State::brief_leaves_the_turn,
+        State::closed_takes_no_card,
         State::wrapped_from_a_card,
     ];
     properties = [State::always_closable];

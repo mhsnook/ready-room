@@ -10,6 +10,7 @@ import {
 	wrapUpAnswers,
 	wrapUpState,
 	type AgentStatusType,
+	type BriefEditType,
 	type CrewMessageType,
 	type LeftoverToType,
 	type ThreadBriefType,
@@ -67,6 +68,10 @@ const message = (
 	wokenBy: null,
 	pick: null,
 	...extra,
+})
+
+const goalEdit = (has: boolean): BriefEditType => ({
+	goal: has ? 'Ship the streak screen' : '',
 })
 
 // A shared room's thread with two agents in it, driven through `step` and
@@ -157,6 +162,11 @@ class Traced {
 	}
 
 	agentBringsCard(m: Member) {
+		this.step({
+			type: 'bringCard',
+			by: MEMBERS[m],
+			members: Object.values(MEMBERS),
+		})
 		this.replies.push(
 			message(`card-${m}`, MEMBERS[m], {
 				card: {
@@ -189,16 +199,25 @@ class Traced {
 	}
 
 	adminEditsGoal(has: boolean) {
+		return this.adminEditsBrief(goalEdit(has))
+	}
+
+	adminEditsBrief(edit: BriefEditType) {
 		const before = this.waiting
-		this.editGoal(ADMIN, has)
+		this.editBrief(ADMIN, edit)
 		expect(this.waiting).toEqual(before)
-		return this.log('State::admin_edits_goal', [has])
+		return this.log('State::admin_edits_brief', [!!this.life.brief.goal])
+	}
+
+	agentEditsGoal(m: Member, has: boolean) {
+		return this.agentEditsBrief(m, goalEdit(has))
 	}
 
 	// Its receipt is a reply, which is not a word.
-	agentEditsGoal(m: Member, has: boolean) {
+	agentEditsBrief(m: Member, edit: BriefEditType) {
 		const before = this.waiting
-		const { changes } = this.editGoal(MEMBERS[m], has)
+		const { changes, answers } = this.editBrief(MEMBERS[m], edit)
+		this.answer(answers)
 		this.replies.push(
 			message(`m${this.replies.length}`, MEMBERS[m], {
 				receipt: true,
@@ -206,7 +225,7 @@ class Traced {
 			})
 		)
 		expect(this.waiting).toEqual(before)
-		return this.log('State::agent_edits_goal', [m, has])
+		return this.log('State::agent_edits_brief', [m, !!this.life.brief.goal])
 	}
 
 	adminCloses() {
@@ -302,13 +321,13 @@ class Traced {
 		return result
 	}
 
-	private editGoal(by: string, has: boolean) {
+	private editBrief(by: string, change: BriefEditType) {
 		return this.step({
 			type: 'editBrief',
 			by,
 			members: Object.values(MEMBERS),
 			projects: [],
-			edit: { goal: has ? 'Ship the streak screen' : '' },
+			edit: change,
 		})
 	}
 
@@ -440,7 +459,7 @@ describe('what a thread waits on', () => {
 		await traced('close', run)
 	})
 
-	it('admin_edits_goal and agent_edits_goal: the stage moves, and whose move it is does not', async () => {
+	it('admin_edits_brief and agent_edits_brief: the stage moves, and whose move it is does not', async () => {
 		const run = new Traced().open(false, ['a']).runStarts('a')
 		expect(run.stage).toBe('opened')
 		run.agentEditsGoal('a', true)
@@ -509,6 +528,33 @@ describe('what a thread waits on', () => {
 		await traced('wrap-up-closed', closed)
 	})
 
+	it('agent_edits_brief withdraws a waiting wrap-up, whoever proposed it, and admin_edits_brief leaves it', async () => {
+		const run = new Traced()
+			.open(false, ['a', 'b'])
+			.runStarts('a')
+			.runStarts('b')
+			.agentProposesWrap('a')
+			.agentEditsBrief('a', {
+				learnings: [
+					{ text: 'Ask for two layouts', target: { agent: 'product-2' } },
+				],
+			})
+		expect(run.wrapUpStates()).toEqual(['withdrawn'])
+		expect(run.stage).toBe('opened')
+		expect(run.replies.at(-1)?.body).toContain(
+			'withdrew the wrap-up that waited'
+		)
+		run.agentProposesWrap('a').runEnds('a').agentEditsGoal('b', true)
+		expect(run.wrapUpStates()).toEqual(['withdrawn', 'withdrawn'])
+		run.agentProposesWrap('b').runEnds('b')
+		expect(state(run)).toBe('you')
+		run.adminEditsBrief({ learnings: [] })
+		expect(run.wrapUpStates()).toEqual(['withdrawn', 'withdrawn', 'waiting'])
+		expect(run.stage).toBe('ready-to-wrap')
+		expect(state(run)).toBe('you')
+		await traced('wrap-up-brief-edited', run)
+	})
+
 	it('admin_posts after a quiet answer: no answer once the woken run ends without a word', async () => {
 		const run = new Traced()
 			.open(false, ['a'])
@@ -557,6 +603,27 @@ describe('step', () => {
 	it('takes no post once the admin closed it', () => {
 		expect(post(closed, ADMIN)).toMatchObject({ ok: false, status: 409 })
 		expect(post(closed, 'product-2')).toMatchObject({ ok: false })
+	})
+
+	it("takes a member's card while it is open, and none once it is closed", () => {
+		const bring = (thread: ThreadLife, by: string) =>
+			step(thread, { type: 'bringCard', by, members: ['product-2'] })
+		expect(bring(waiting, 'product-2')).toEqual({
+			ok: true,
+			thread: waiting,
+			wakesMembers: false,
+			changes: [],
+			answers: null,
+		})
+		expect(bring(life, 'product-1')).toMatchObject({
+			ok: false,
+			error: 'You are not in that thread.',
+		})
+		expect(bring(closed, 'product-2')).toEqual({
+			ok: false,
+			status: 409,
+			error: 'The admin closed this thread.',
+		})
 	})
 
 	it('closes once, keeping when and by whom', () => {
@@ -639,6 +706,25 @@ describe('a wrap-up', () => {
 		})
 		expect(post(waiting, 'product-2')).toMatchObject({
 			thread: { wrapUp: { id: 'w1' } },
+			answers: null,
+		})
+	})
+
+	it("is withdrawn by an agent's edit that changes the brief, and not by the admin's", () => {
+		expect(edit(waiting, 'product-2', { goal: 'Ship it' })).toMatchObject({
+			thread: { wrapUp: null, brief: { goal: 'Ship it' } },
+			wakesMembers: false,
+			changes: ['set the goal: Ship it', 'withdrew the wrap-up that waited'],
+			answers: { id: 'w1', as: 'brief-changed' },
+		})
+		expect(edit(waiting, 'product-2', { goal: '' })).toMatchObject({
+			thread: { wrapUp: { id: 'w1' } },
+			changes: [],
+			answers: null,
+		})
+		expect(edit(waiting, ADMIN, { goal: 'Ship it' })).toMatchObject({
+			thread: { wrapUp: { id: 'w1' }, brief: { goal: 'Ship it' } },
+			changes: ['set the goal: Ship it'],
 			answers: null,
 		})
 	})

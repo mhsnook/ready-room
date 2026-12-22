@@ -19,6 +19,7 @@ import {
 	reopenThread,
 	request,
 	startThread,
+	startThreadIn,
 	threads,
 	workspace,
 } from './crew'
@@ -360,6 +361,53 @@ describe("a thread's wrap-up", () => {
 		} finally {
 			socket.close()
 		}
+	})
+
+	it("is withdrawn by an agent's edit to the brief, not by the admin's, and shows the edit when proposed again", async () => {
+		const thread = await startThreadIn(
+			'ready',
+			{ from: 'compose' },
+			`Pick a palette\n${faux('wait', { ms: 6000 })}\n${faux(
+				'edit_thread_brief',
+				{ learnings: [{ text: 'Show two palettes', target: 'product-2' }] }
+			)}`,
+			['product-1']
+		)
+		const root = thread.root.id
+		await postInThread(
+			root,
+			faux('propose_wrap_up', { outcome: 'Picked one.' }),
+			['product-2']
+		)
+		const first = await waitingWrapUp(root)
+		await editBrief(root, { goal: 'Pick a palette' })
+		expect((await wrapUpCards(root)).map((card) => card.answer)).toEqual([null])
+
+		const withdrawn = await eventually(async () =>
+			(await wrapUpCards(root)).find((card) => card.answer)
+		)
+		expect(withdrawn.id).toBe(first.id)
+		expect(withdrawn.answer).toMatchObject({
+			actionId: 'brief-changed',
+			label: 'Withdrawn: the brief changed',
+			by: 'Miles',
+		})
+		expect((await rowOf(root))?.stage).toBe('under-way')
+		const receipt = await eventually(async () =>
+			(await rowOf(root))?.replies.find((reply) => reply.receipt)
+		)
+		expect(receipt.author).toBe('product-1')
+		expect(receipt.body).toContain('withdrew the wrap-up that waited')
+
+		await postInThread(
+			root,
+			faux('propose_wrap_up', { outcome: 'Picked one, from two.' }),
+			['product-2']
+		)
+		const second = await waitingWrapUp(root)
+		expect(second.card?.wrapUp?.learnings.map(({ text }) => text)).toEqual([
+			'Show two palettes',
+		])
 	})
 
 	it("is withdrawn by the admin's message, and closing elsewhere keeps nothing from it", async () => {

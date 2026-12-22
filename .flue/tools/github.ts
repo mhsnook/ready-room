@@ -28,7 +28,7 @@ import {
 } from '../../worker/crew/github'
 import type { RunKey } from '../../worker/crew/runs'
 import { roomFor } from '../crew'
-import { assertBlocks, cardsHere, Text } from './posting'
+import { assertBlocks, brought, cardsHere, Text } from './posting'
 
 const IssueNumber = v.pipe(v.number(), v.integer(), v.minValue(1))
 const Labels = v.pipe(
@@ -205,13 +205,15 @@ function writeTools(agent: CrewKey, run: RunKey, target: Target) {
 			text,
 			'Nothing was drafted'
 		)
-		const messageId = await step.do('draft', async () =>
-			(await roomFor()).draftForGithub({
-				author: agent,
-				run,
-				...input,
-				usernameWords,
-			})
+		const messageId = brought(
+			await step.do('draft', async () =>
+				(await roomFor()).draftForGithub({
+					author: agent,
+					run,
+					...input,
+					usernameWords,
+				})
+			)
 		)
 		return {
 			output: {
