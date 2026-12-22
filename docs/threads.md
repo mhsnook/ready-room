@@ -89,7 +89,7 @@ Only Close thread on the wrap-up card keeps anything: ticking a learning there i
 
 Closing from anywhere else answers a waiting wrap-up "Closed" and writes nothing from it, since the admin may not have read the card, and clears any outcome an earlier wrap-up left. The weekly meeting's thread closes the same way: `close_meeting` stays the meeting's own wrap-up of the plan, and the thread's wrap-up card is the admin's way to close it.
 
-A reply an agent was writing when the admin closed the thread is still saved, while its posts, brief edits, wrap-up proposals and every other card from that run are refused ("The admin closed this thread."): sketches, paintings, SVGs, GitHub drafts, plan changes, and charter, standard and handbook proposals too, with nothing they would show saved. The sketch, paint and SVG tools ask before they draw as well as when they post. A card brought before the thread closed goes on waiting there, and its answer goes to the agent's `memory` conversation (`conversationOf` in `worker/crew/cards.ts`).
+A reply an agent was writing when the admin closed the thread is still saved, while its posts, brief edits, wrap-up proposals and every other card from that run are refused ("The admin closed this thread."): sketches, paintings, SVGs, GitHub drafts, plan changes, and charter, standard and handbook proposals too. A proposal refused this way is not saved. The sketch, paint and SVG tools ask before they draw as well as when they post, so only pictures from a paint or SVG call already drawing when the thread closed are kept, on no card, and count toward the hour's limit. A card brought before the thread closed goes on waiting there, and its answer goes to the agent's `memory` conversation (`conversationOf` in `worker/crew/cards.ts`).
 
 The admin reopens a closed thread from its receipt (`POST /api/crew/threads/:root/reopen`). It keeps its brief and its outcome, takes up at the stage its brief gives it, and wakes nobody: a member hears of it when someone next writes there.
 
@@ -106,7 +106,7 @@ A closed thread shows the receipt under its first message in its room, in place 
 | `post`          | the admin's message (`postToThread`), a member's post (`replyInThread`)                                                                               |
 | `rename`        | `PUT /api/crew/threads/:root/title`                                                                                                                   |
 | `editBrief`     | `PUT /api/crew/threads/:root/brief`, a member's `edit_thread_brief` (`editThreadBrief`)                                                               |
-| `bringCard`     | a member's card of any other kind (`cardRefusal`, which `bringToAdmin` and every method that posts a card from a run ask first)                       |
+| `bringCard`     | a member's card of any other kind (`cardPoster`, the only way to post a card from a run)                                                              |
 | `proposeWrapUp` | a member's `propose_wrap_up` (`proposeWrapUp`)                                                                                                        |
 | `keepWorking`   | Keep working on the wrap-up card (`answer`)                                                                                                           |
 | `close`         | Close thread on the wrap-up card (`answer`, with its outcome and ticks), or `POST /api/crew/threads/:root/close`, from the address bar or "Close it?" |

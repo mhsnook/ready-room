@@ -129,8 +129,8 @@ const strayLeftover = (
 // The admin and the members talk, and the admin's posts go to the members
 // (postInThread says which). A wrap-up describes the thread as it stood, so
 // the admin's post and an agent's edit to the brief each withdraw a waiting
-// one. Only the admin renames, closes,
-// reopens or answers a wrap-up, which the API sees to.
+// one. Only the admin renames, closes, reopens or answers a wrap-up, which
+// the API sees to.
 export function step(thread: ThreadLife, event: ThreadEvent): Stepped {
 	switch (event.type) {
 		case 'post': {
@@ -252,15 +252,12 @@ function editBrief(
 	const edited = { ...thread, title, brief }
 	// The admin's edit leaves a waiting wrap-up: it wakes nobody, so nobody
 	// would propose again (brief_leaves_the_turn in the spec).
-	if (isAdminAuthor(by) || !changes.length) {
+	if (isAdminAuthor(by) || !changes.length || !thread.wrapUp) {
 		return { ...moved(edited), changes }
 	}
-	const stepped = settled(thread, 'brief-changed', edited)
 	return {
-		...stepped,
-		changes: stepped.answers
-			? [...changes, 'withdrew the wrap-up that waited']
-			: changes,
+		...settled(thread, 'brief-changed', edited),
+		changes: [...changes, 'withdrew the wrap-up that waited'],
 	}
 }
 

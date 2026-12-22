@@ -6,6 +6,7 @@ import type {
 	RoomEvent,
 	RoomKey,
 	RoomSnapshotType,
+	RoomStateType,
 	AgentRoomType,
 	ThreadsType,
 	RunType,
@@ -223,6 +224,13 @@ export async function listen() {
 					'message' in event &&
 					typeof event.message === 'object' &&
 					event.message?.id === id
+			),
+		// An agent's status each time the room synced its state, oldest first.
+		statuses: (agent: RoomKey) =>
+			events.flatMap((event) =>
+				event.type === 'cf_agent_state' && 'state' in event
+					? [(event.state as RoomStateType).statuses[agent]]
+					: []
 			),
 		close: () => socket.close(),
 	}

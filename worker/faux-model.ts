@@ -24,9 +24,8 @@ export function fauxCrewProvider(modelIds: Array<string>) {
 	// in one isolate can call at once, so the queue is kept well ahead.
 	const respond: FauxResponseFactory = async (context, options) => {
 		faux.appendResponses([respond])
-		await new Promise((resolve) =>
-			setTimeout(resolve, fauxWait(context.messages))
-		)
+		const ms = fauxWait(context.messages)
+		if (ms) await new Promise((resolve) => setTimeout(resolve, ms))
 		return fauxAssistantMessage(fauxReply(context.messages, options?.reasoning))
 	}
 	faux.setResponses(Array.from({ length: 32 }, () => respond))
@@ -36,6 +35,8 @@ export function fauxCrewProvider(modelIds: Array<string>) {
 // Anywhere in a line, since a signal can lead the text it relays with its own
 // words. A directive inside another's JSON is that one's argument.
 const DIRECTIVE = /faux (\w+) (\{.*\})/g
+const directivesIn = (input: string) =>
+	[...input.matchAll(DIRECTIVE)].map(([, name, args]) => ({ name, args }))
 const ANSWER = /<crew-answer[^>]*>([\s\S]*?)<\/crew-answer>/
 
 const textOf = (message: Message) =>
@@ -76,10 +77,10 @@ function freshInput(messages: Array<Message>) {
 // `faux wait {"ms": 3000}` holds the reply that long, so a test can act
 // while the run is going, before its tool calls.
 export function fauxWait(messages: Array<Message>) {
-	const wait = [...(freshInput(messages) ?? '').matchAll(DIRECTIVE)].find(
-		([, name]) => name === 'wait'
+	const wait = directivesIn(freshInput(messages) ?? '').find(
+		({ name }) => name === 'wait'
 	)
-	return wait ? Number(argumentsOf(wait[1], wait[2]).ms) : 0
+	return wait ? Number(argumentsOf(wait.name, wait.args).ms) : 0
 }
 
 export function fauxReply(
@@ -88,9 +89,9 @@ export function fauxReply(
 ): string | Array<FauxContentBlock> {
 	const input = freshInput(messages)
 	if (input === null) return 'Done.'
-	const calls = [...input.matchAll(DIRECTIVE)]
-		.filter(([, name]) => name !== 'wait')
-		.map(([, name, args]) =>
+	const calls = directivesIn(input)
+		.filter(({ name }) => name !== 'wait')
+		.map(({ name, args }) =>
 			name === 'effort'
 				? effortPost(argumentsOf(name, args), effort)
 				: fauxToolCall(name, argumentsOf(name, args))

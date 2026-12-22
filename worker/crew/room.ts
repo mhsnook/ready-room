@@ -4878,11 +4878,11 @@ export class CrewRoom extends Agent<Env, RoomStateType> {
 	// brings it is talking (runPlace). A card with no actions (know, brief,
 	// report) has nothing to answer.
 	bringToAdmin(input: CardInput & { run: RunKey }): string | CardRefusal {
-		return this.cardRefusal(input.author, input.run) ?? this.postFromRun(input)
+		const post = this.cardPoster(input.author, input.run)
+		return typeof post === 'function' ? post(input) : post
 	}
 
-	// Why a run may not bring a card: the admin closed its thread. Every
-	// method that posts one asks this before it writes what the card shows.
+	// Why a run may not bring a card: the admin closed its thread.
 	cardRefusal(agent: CrewKey, run: RunKey): CardRefusal | null {
 		const sql = this.sql.bind(this)
 		const root = threadOfRun(run)
@@ -4896,12 +4896,22 @@ export class CrewRoom extends Agent<Env, RoomStateType> {
 		return stepped.ok ? null : { ok: false, error: stepped.error }
 	}
 
-	// Callers have asked cardRefusal.
-	private postFromRun(input: CardInput & { run: RunKey }) {
-		return this.postCard({
-			...input,
-			...this.runPlace(input.author, input.run),
-		})
+	// What posts a run's card, or why it may not bring one. A method that
+	// writes what its card shows asks for this before it writes.
+	private cardPoster(
+		agent: CrewKey,
+		run: RunKey
+	): ((card: Omit<CardInput, 'author'>) => string) | CardRefusal {
+		return (
+			this.cardRefusal(agent, run) ??
+			((card) =>
+				this.postCard({
+					...card,
+					author: agent,
+					run,
+					...this.runPlace(agent, run),
+				}))
+		)
 	}
 
 	// Where a run's cards and receipt go: where it talks (placeForRun), or,
@@ -5064,8 +5074,8 @@ export class CrewRoom extends Agent<Env, RoomStateType> {
 				ok: false
 				error: string
 		  } {
-		const refusal = this.cardRefusal(input.agent, input.run)
-		if (refusal) return refusal
+		const post = this.cardPoster(input.agent, input.run)
+		if (typeof post !== 'function') return post
 		const left = this.sketchesLeft(input.agent)
 		if (input.proposals.length > left) {
 			return {
@@ -5136,9 +5146,7 @@ export class CrewRoom extends Agent<Env, RoomStateType> {
 						currentAt
 					)
 				: drawn
-		const messageId = this.postFromRun({
-			run: input.run,
-			author: input.agent,
+		const messageId = post({
 			kind: 'sketches',
 			title: input.title,
 			body: input.body,
@@ -5495,8 +5503,8 @@ export class CrewRoom extends Agent<Env, RoomStateType> {
 		body: string
 		paintings: Array<PaintingType & { prompt: string }>
 	}): { messageId: string; paintings: Array<PaintingType> } | CardRefusal {
-		const refusal = this.cardRefusal(input.agent, input.run)
-		if (refusal) return refusal
+		const post = this.cardPoster(input.agent, input.run)
+		if (typeof post !== 'function') return post
 		const paintings = input.paintings.map(
 			({ prompt, ...painting }): PaintingType => {
 				this.sql`
@@ -5507,9 +5515,7 @@ export class CrewRoom extends Agent<Env, RoomStateType> {
 				return painting
 			}
 		)
-		const messageId = this.postFromRun({
-			run: input.run,
-			author: input.agent,
+		const messageId = post({
 			kind: 'paintings',
 			title: input.title,
 			body: input.body,
@@ -5694,17 +5700,15 @@ export class CrewRoom extends Agent<Env, RoomStateType> {
 		text: string
 		why: string
 	}): string | CardRefusal {
-		const refusal = this.cardRefusal(input.author, input.run)
-		if (refusal) return refusal
+		const post = this.cardPoster(input.author, input.run)
+		if (typeof post !== 'function') return post
 		const room = roomOf(input.author)
 		const { id } = this.sql<IdRow>`
 			insert into charter (room, kind, text, why, status, at)
 			values (${room}, ${input.kind}, ${input.text}, ${input.why}, 'proposed', ${now()})
 			returning id`[0]
 		this.push({ type: 'charter', room })
-		return this.postFromRun({
-			run: input.run,
-			author: input.author,
+		return post({
 			kind: 'charter',
 			title: input.text,
 			body: input.why,
@@ -6177,8 +6181,8 @@ export class CrewRoom extends Agent<Env, RoomStateType> {
 		standard: Required<StandardInputType>
 		why: string
 	}): { ok: true; messageId: string } | { ok: false; error: string } {
-		const refusal = this.cardRefusal(input.author, input.run)
-		if (refusal) return refusal
+		const post = this.cardPoster(input.author, input.run)
+		if (typeof post !== 'function') return post
 		// One transaction, so a proposal never waits without its card.
 		const proposed = this.ctx.storage.transactionSync(() => {
 			const added = addStandard(this.sql.bind(this), input.standard, now(), {
@@ -6186,9 +6190,7 @@ export class CrewRoom extends Agent<Env, RoomStateType> {
 				why: input.why,
 			})
 			if ('error' in added) return { ok: false as const, error: added.error }
-			const messageId = this.postFromRun({
-				run: input.run,
-				author: input.author,
+			const messageId = post({
 				kind: 'standard',
 				title: input.standard.name,
 				body: proposalBody(input.standard, input.why),
@@ -6766,8 +6768,8 @@ export class CrewRoom extends Agent<Env, RoomStateType> {
 		passage: string
 		why: string
 	}): { ok: true; messageId: string } | { ok: false; error: string } {
-		const refusal = this.cardRefusal(input.agent, input.run)
-		if (refusal) return refusal
+		const post = this.cardPoster(input.agent, input.run)
+		if (typeof post !== 'function') return post
 		const sql = this.sql.bind(this)
 		const doc = findHandbookDocument(sql, input.document)
 		if (!doc) {
@@ -6778,9 +6780,7 @@ export class CrewRoom extends Agent<Env, RoomStateType> {
 		}
 		const messageId = this.ctx.storage.transactionSync(() => {
 			const id = addSuggestion(sql, { ...input, document: doc.id }, now())
-			const messageId = this.postFromRun({
-				run: input.run,
-				author: input.agent,
+			const messageId = post({
 				kind: 'handbook',
 				title: `A change to ${doc.name}`,
 				body: suggestionBody(doc, input.passage, input.why),

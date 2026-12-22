@@ -1,9 +1,5 @@
 import { afterEach, describe, expect, it } from 'vitest'
-import {
-	handleOf,
-	type CrewMessageType,
-	type RoomStateType,
-} from '../shared/crew'
+import { handleOf, type CrewMessageType } from '../shared/crew'
 import {
 	agentRoom,
 	answer,
@@ -130,14 +126,9 @@ describe('a thread in an agent room', () => {
 		const root = thread.root.id
 		const conversation = `thread:${root}`
 		await eventually(() =>
-			live?.events.some(
-				(event) =>
-					event.type === 'cf_agent_state' &&
-					'state' in event &&
-					(event.state as RoomStateType).statuses['product-1']?.in?.includes(
-						conversation
-					)
-			)
+			live
+				?.statuses('product-1')
+				.some((status) => status?.in?.includes(conversation))
 		)
 		await closeThread(root)
 

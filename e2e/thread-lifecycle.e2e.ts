@@ -41,12 +41,7 @@ describe('what a thread waits on', () => {
 		try {
 			const thread = await startThread('product-2', 'Which layout first?')
 			const conversation = `thread:${thread.root.id}`
-			const sent = () =>
-				socket.events.flatMap((event) =>
-					event.type === 'cf_agent_state'
-						? [(event.state as RoomStateType).statuses['product-2']]
-						: []
-				)
+			const sent = () => socket.statuses('product-2')
 			const queued = (status: AgentStatusType | undefined) =>
 				!!status?.queued?.includes(conversation)
 			const running = (status: AgentStatusType | undefined) =>
@@ -75,12 +70,7 @@ describe('what a thread waits on', () => {
 				'This fails: faux post_to_room {not json}'
 			)
 			const conversation = `thread:${thread.root.id}`
-			const sent = () =>
-				socket.events.flatMap((event) =>
-					event.type === 'cf_agent_state'
-						? [(event.state as RoomStateType).statuses['product-2']]
-						: []
-				)
+			const sent = () => socket.statuses('product-2')
 			const failed = await eventually(async () => {
 				if (!sent().some((status) => status?.queued?.includes(conversation))) {
 					return null
