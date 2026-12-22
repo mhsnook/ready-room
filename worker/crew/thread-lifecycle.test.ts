@@ -579,6 +579,8 @@ const life: ThreadLife = {
 const closed = { ...life, closedAt: AT, closedBy: ADMIN }
 const post = (thread: ThreadLife, author: string, members = ['product-2']) =>
 	step(thread, { type: 'post', author, members })
+const bring = (thread: ThreadLife, by: string) =>
+	step(thread, { type: 'bringCard', by, members: ['product-2'] })
 
 describe('step', () => {
 	it("lets the admin and the members talk, and wakes members for the admin's posts", () => {
@@ -606,8 +608,6 @@ describe('step', () => {
 	})
 
 	it("takes a member's card while it is open, and none once it is closed", () => {
-		const bring = (thread: ThreadLife, by: string) =>
-			step(thread, { type: 'bringCard', by, members: ['product-2'] })
 		expect(bring(waiting, 'product-2')).toEqual({
 			ok: true,
 			thread: waiting,
