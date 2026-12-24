@@ -153,9 +153,14 @@ import {
 	clefRequest,
 	readClefReply,
 	withOutcome,
-	type ClefExample,
 	type ClefOutcome,
 } from './clef'
+import {
+	clefExamples,
+	logCorrection,
+	logDecision,
+	logPrediction,
+} from './clef-log'
 import { fauxClefReply } from './faux-clef'
 import { answeredEntry, CHARTER_ACTIONS, editedEntry } from './charter'
 import { checkSave, startingDocuments, type SavedDocument } from './documents'
@@ -339,8 +344,8 @@ import type { StepChange } from './steps'
 import {
 	cardsAnswered,
 	cardsWaiting,
-	closedFavourCards,
 	conversationOf,
+	favourCardsForMemory,
 	githubDraftsInRun,
 	openCardCounts,
 } from './cards'
@@ -476,11 +481,12 @@ export type Wake = {
 	shared?: true
 }
 
-// Where the admin's message goes (routeAdmin), and what CLEF's model said,
-// for its label.
+// Where the admin's message goes (routeAdmin), and what CLEF would have done
+// with it, for its label: still on its way when the admin picked, and null if
+// CLEF fails.
 type AdminRouting = {
 	text: string
-	predicted: RoutingType
+	predicted: RoutingType | Promise<RoutingType | null>
 	routing: RoutingType
 }
 
@@ -577,7 +583,6 @@ const FAUX_WAKES_PER_HOUR = 100
 const SNAPSHOT_MESSAGES = 200
 // How often a streamed reply in progress goes out to the browsers.
 const DM_PUSH_MS = 150
-const CLEF_EXAMPLES_SHOWN = 20
 
 const now = () => new Date().toISOString()
 // Done to-dos stay in view this long.
@@ -1856,23 +1861,21 @@ export class CrewRoom extends Agent<Env, RoomStateType> {
 			on conflict (uid, place) do update set at = excluded.at`
 	}
 
-	// CLEF: a trailing "..." always stacks, an @mention always routes, and
-	// otherwise Cloudflare's Clef decision model decides between waking agents
-	// and leaving the message in the room. It learns from every correction the admin makes.
-	// An @everyone also wakes anyone it @mentions by name, whatever CLEF says.
-	async classify(
+	// Cloudflare's Clef decision model decides between waking agents and
+	// leaving the message in the room. It learns from every correction the
+	// admin makes. An @everyone also wakes anyone it @mentions by name,
+	// whatever CLEF says. Null when CLEF fails.
+	private async classify(
 		text: string,
 		place: MessagePlaceType | null
-	): Promise<RoutingType> {
-		const fixed = fixedRouting(text)
-		if (fixed) return fixed
+	): Promise<RoutingType | null> {
 		const everyone = mentionsEveryone(text)
 		const decided = await this.askClef(
 			text,
 			everyone,
 			everyone || !place ? null : this.lastSpeaker(place)
 		)
-		return everyone
+		return everyone && decided
 			? everyoneTo([...decided.agents, ...mentionedCrew(text)], 'model')
 			: decided
 	}
@@ -1897,26 +1900,13 @@ export class CrewRoom extends Agent<Env, RoomStateType> {
 		text: string,
 		everyone: boolean,
 		lastSpeaker: CrewKey | null
-	): Promise<RoutingType> {
-		// The admin's corrections, before and after sending, are the labels.
-		const examples = this.sql<{
-			text: string
-			routing: string
-		}>`select text, coalesce(corrected, final) as routing from clef_decision
-				where corrected is not null or predicted != final
-				order by at desc limit ${CLEF_EXAMPLES_SHOWN}`
-			.toReversed()
-			.map(
-				(row): ClefExample => ({
-					text: row.text,
-					routing: JSON.parse(row.routing) as ClefExample['routing'],
-				})
-			)
+	): Promise<RoutingType | null> {
+		const examples = clefExamples(this.sql.bind(this))
 		try {
 			const model = this.env.CLEF_MODEL
 			const reply =
 				this.env.CREW_FAUX_MODEL === 'on'
-					? fauxClefReply(text)
+					? await fauxClefReply(text)
 					: await this.env.AI.run(
 							model,
 							clefRequest(
@@ -1932,9 +1922,7 @@ export class CrewRoom extends Agent<Env, RoomStateType> {
 			return readClefReply(reply, activeCrew, everyone, lastSpeaker)
 		} catch (error) {
 			console.error('CLEF could not classify a message', error)
-			// Leaving it in the room wakes nobody, so a CLEF failure costs a
-			// reply, never a surprise run.
-			return { kind: 'room', agents: [], by: 'model' }
+			return null
 		}
 	}
 
@@ -1976,8 +1964,9 @@ export class CrewRoom extends Agent<Env, RoomStateType> {
 	}
 
 	// Where the admin's message in a shared room, or in a thread there, goes:
-	// a fixed rule, else the admin's pick from the chip, else CLEF.
-	// `predicted` is asked even when the admin picked, so the pick is a label.
+	// "..." stacks it, else the admin's pick from the chip, else an @mention,
+	// else CLEF. CLEF is asked even when the admin picked, so the pick is a
+	// label, but the message does not wait for it.
 	private async routeAdmin(
 		input: {
 			body: string
@@ -1989,18 +1978,40 @@ export class CrewRoom extends Agent<Env, RoomStateType> {
 	): Promise<AdminRouting> {
 		const fixed = fixedRouting(input.body)
 		const text = withImageLines(input.body, input.images)
-		const predicted = fixed ?? (await this.classify(text, place))
+		const picked =
+			input.routing && fixed?.kind !== 'stack' ? sanitize(input.routing) : null
+		if (fixed) return { text, predicted: fixed, routing: picked ?? fixed }
+		// Asked before recordClef logs the pick, which would otherwise be among
+		// the examples CLEF is given.
+		const predicted = this.classify(text, place)
+		if (picked) return { text, predicted, routing: picked }
+		// When CLEF fails, only agents an @everyone also names wake, so a
+		// failure costs a reply, never a surprise run.
 		const routing =
-			fixed ?? (input.routing ? sanitize(input.routing) : predicted)
-		return { text, predicted, routing }
+			(await predicted) ??
+			everyoneTo(mentionsEveryone(text) ? mentionedCrew(text) : [], 'model')
+		return { text, predicted: routing, routing }
 	}
 
 	private recordClef(
 		message: CrewMessageType,
 		{ text, predicted, routing }: AdminRouting
 	) {
-		this.sql`insert into clef_decision (message_id, text, predicted, final, at)
-			values (${message.id}, ${text}, ${labelOf(predicted)}, ${labelOf(routing)}, ${message.at})`
+		const sql = this.sql.bind(this)
+		const late = predicted instanceof Promise
+		logDecision(sql, {
+			messageId: message.id,
+			text,
+			predicted: late ? null : predicted,
+			routing,
+			at: message.at,
+		})
+		if (!late) return
+		this.ctx.waitUntil(
+			predicted.then((label) => {
+				if (label) logPrediction(sql, message.id, label)
+			})
+		)
 	}
 
 	// The admin writing in an agent's own room. It wakes that agent and
@@ -2071,9 +2082,7 @@ export class CrewRoom extends Agent<Env, RoomStateType> {
 		this.sql`
 			update message set corrected = ${JSON.stringify(corrected)}
 			where id = ${row.id}`
-		this.sql`
-			update clef_decision set corrected = ${labelOf(corrected)}
-			where message_id = ${row.id}`
+		logCorrection(this.sql.bind(this), row.id, corrected)
 		const message = { ...original, corrected }
 		this.push({ type: 'message', message })
 		const fresh = corrected.agents.filter((agent) => !woken.has(agent))
@@ -4039,7 +4048,7 @@ export class CrewRoom extends Agent<Env, RoomStateType> {
 						...(inThread || inFavour
 							? {}
 							: {
-									favours: closedFavourCards<MessageRow>(
+									favours: favourCardsForMemory<MessageRow>(
 										this.sql.bind(this),
 										agent,
 										closedSince()
@@ -7781,13 +7790,4 @@ function wakesFor(
 	wake: Pick<Wake, 'body' | 'messageId' | 'place'>
 ): Array<Wake> {
 	return agents.map((agent) => ({ ...wake, agent, userTurn: true }))
-}
-
-// The part of a routing that CLEF decides, with agents in a fixed order, so
-// two labels compare equal as strings.
-function labelOf(routing: RoutingType) {
-	return JSON.stringify({
-		kind: routing.kind,
-		agents: routing.agents.toSorted(),
-	})
 }

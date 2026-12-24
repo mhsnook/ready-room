@@ -260,6 +260,63 @@ describe('CLEF in a shared room and its threads', () => {
 	})
 })
 
+describe('the admin’s pick from the chip', () => {
+	it('beats an @mention, in the room and in a thread there', async () => {
+		const body = `Ask @${handleOf('product-2')} about pricing, please.`
+		const picked = { kind: 'route', agents: ['product-1'], by: 'you' }
+		const asked = await postInShared('ready', 'product-1', body)
+		expect(asked.routing).toEqual(picked)
+		const thread = await startThreadIn('ready', { from: 'compose' }, body, [
+			'product-1',
+		])
+		expect(thread.root.routing).toEqual(picked)
+		const reply = await postInThread(thread.root.id, body, ['product-1'])
+		expect(reply.routing).toEqual(picked)
+		expect((await threadOn(thread.root.id))?.members).toEqual(['product-1'])
+	})
+
+	it('leaves "..." stacked', async () => {
+		const asked = await postInShared('ready', 'product-1', 'More coming...')
+		expect(asked.routing).toMatchObject({ kind: 'stack', agents: [] })
+	})
+
+	it('sends the message without waiting for CLEF, which may be slow or fail', async () => {
+		const picked = { kind: 'route', agents: ['product-1'], by: 'you' }
+		const before = Date.now()
+		const slow = await postInShared(
+			'ready',
+			'product-1',
+			'Ship notes?\nclef wait 15000'
+		)
+		expect(slow.routing).toEqual(picked)
+		await eventually(async () =>
+			(await sharedRoom('ready')).messages.some(
+				(message) => message.wokenBy === slow.id
+			)
+		)
+		expect(Date.now() - before).toBeLessThan(15_000)
+		const failed = await postInShared(
+			'ready',
+			'product-1',
+			'Ship notes?\nclef fail'
+		)
+		expect(failed.routing).toEqual(picked)
+	})
+
+	it('is needed to wake anyone when CLEF fails, but for an agent an @everyone names', async () => {
+		const quiet = await sayInShared('ready', 'Ship notes?\nclef fail')
+		expect(quiet.routing).toMatchObject({ kind: 'room', agents: [] })
+		const named = await sayInShared(
+			'ready',
+			`@everyone, @${handleOf('product-2')} first.\nclef fail`
+		)
+		expect(named.routing).toMatchObject({
+			kind: 'everyone',
+			agents: ['product-2'],
+		})
+	})
+})
+
 describe('the answers to a message a thread starts from', () => {
 	it('move into the thread from a shared room, and their agent joins it', async () => {
 		const asked = await postInShared(

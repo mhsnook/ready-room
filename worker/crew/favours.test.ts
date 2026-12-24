@@ -4,6 +4,7 @@ import {
 	askedFavour,
 	FAVOUR_REPLIES,
 	favourText,
+	helperHears,
 	step,
 	type Favour,
 	type FavourEvent,
@@ -29,6 +30,7 @@ class Traced {
 	favour: Favour | null = null
 	wakes: Array<string> = []
 	private cardWaiting = false
+	private heard: 'InFavour' | 'InMemory' | null = null
 	private lines = [line('State::init', [], null)]
 
 	ask(from: 'room' | 'thread', refused = false) {
@@ -53,6 +55,7 @@ class Traced {
 
 	answerCard() {
 		this.cardWaiting = false
+		this.heard = helperHears(this.favour!) ? 'InFavour' : 'InMemory'
 		this.log('State::admin_answers_card')
 		return this
 	}
@@ -78,7 +81,7 @@ class Traced {
 	}
 
 	private log(name: string, args: Array<boolean> = []) {
-		this.lines.push(line(name, args, this.favour))
+		this.lines.push(line(name, args, this.favour, this.heard))
 	}
 }
 
@@ -102,7 +105,12 @@ function action(
 	}
 }
 
-function line(name: string, args: Array<boolean>, favour: Favour | null) {
+function line(
+	name: string,
+	args: Array<boolean>,
+	favour: Favour | null,
+	heard: string | null = null
+) {
 	const fav = !favour
 		? 'NotAsked'
 		: { open: 'Open', closed: 'Closed', refused: 'Refused' }[favour.state]
@@ -112,7 +120,12 @@ function line(name: string, args: Array<boolean>, favour: Favour | null) {
 	return JSON.stringify({
 		action: name,
 		...(args.length ? { args } : {}),
-		state: { fav, by, replies: favour?.replies ?? 0 },
+		state: {
+			fav,
+			by,
+			replies: favour?.replies ?? 0,
+			...(heard ? { heard } : {}),
+		},
 	})
 }
 
@@ -176,6 +189,32 @@ describe('a favour', () => {
 		expect(run.favour).toMatchObject({ turn: 'asker' })
 		expect(run.wakes).toEqual(['asker'])
 		await traced('card', run)
+	})
+
+	it('admin_answers_card on the asker’s turn: goes to memory, and the favour goes on', async () => {
+		const run = new Traced()
+			.ask('room')
+			.card()
+			.apply(helperPosts())
+			.apply(helperEnds)
+		expect(helperHears(run.favour!)).toBe(false)
+		run.answerCard()
+		expect(run.favour).toMatchObject({ state: 'open', turn: 'asker' })
+		run.apply(askerPosts()).apply(askerEnds)
+		expect(helperHears(run.favour!)).toBe(true)
+		expect(run.wakes).toEqual(['asker', 'helper'])
+		await traced('card-on-askers-turn', run)
+	})
+
+	it('admin_answers_card once closed: goes to memory, also while the helper’s run goes on', async () => {
+		const run = new Traced()
+			.ask('room')
+			.card()
+			.apply({ type: 'adminClose' })
+			.answerCard()
+			.apply(helperEnds)
+		expect(run.wakes).toEqual([])
+		await traced('card-after-close', run)
 	})
 
 	it('helper_posts with close: the asker still hears the last reply', async () => {

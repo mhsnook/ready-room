@@ -59,6 +59,11 @@ export const askedFavour = (refused: boolean): Favour => ({
 	threadClosed: false,
 })
 
+// Whether what becomes of a helper's card reaches its conversation in the
+// favour, whose run can still post there. Otherwise it goes to its `memory`.
+export const helperHears = (favour: Favour) =>
+	favour.state === 'open' && favour.turn === 'helper'
+
 const other = (side: FavourSide): FavourSide =>
 	side === 'helper' ? 'asker' : 'helper'
 
@@ -289,18 +294,19 @@ export const favourPlacesIn = (sql: Sql, place: PlaceType): Array<string> =>
 		(row) => threadPlace(row.root)
 	)
 
-// The places of the replies of the favours `helper` did that closed since
-// `since`.
-export const closedFavourPlaces = (
+// The places of the replies of the favours `helper` did whose cards are
+// answered to its `memory` (helperHears), but for those closed before `since`.
+export const favourPlacesForMemory = (
 	sql: Sql,
 	helper: CrewKey,
 	since: string
 ): Array<string> =>
 	sql<{ root: string }>`
 		select root from favour
-		where helper = ${helper} and state != 'open' and closed_at >= ${since}`.map(
-		(row) => threadPlace(row.root)
-	)
+		where helper = ${helper} and (
+			(state = 'open' and turn = 'asker')
+			or (state != 'open' and closed_at >= ${since})
+		)`.map((row) => threadPlace(row.root))
 
 // Every favour the app lists: open ones, those closed or refused since
 // `since`, those in `keep`, and those asked in the threads `askedIn`, newest

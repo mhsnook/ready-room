@@ -7,7 +7,13 @@ import {
 	type MessagePlaceType,
 	type SharedPlaceType,
 } from '../../shared/crew'
-import { closedFavourPlaces, favourPlacesIn, favourRow } from './favours'
+import {
+	favourOf,
+	favourPlacesForMemory,
+	favourPlacesIn,
+	favourRow,
+	helperHears,
+} from './favours'
 import type { Sql } from './paintings'
 import {
 	favourOfRun,
@@ -68,14 +74,15 @@ export const cardsAnswered = <T>(
 	limit = 10
 ) => answeredIn<T>(sql, placesIn(sql, place), limit)
 
-// The cards `helper` brought in favours that closed since `since`, which are
-// answered to its `memory` (conversationOf), not where they wait.
-export function closedFavourCards<T>(
+// The cards `helper` brought in favours that are answered to its `memory`
+// (conversationOf), not where they wait: those where it is the asker's turn,
+// and those closed since `since`.
+export function favourCardsForMemory<T>(
 	sql: Sql,
 	helper: CrewKey,
 	since: string
 ): Array<T> {
-	const places = closedFavourPlaces(sql, helper, since)
+	const places = favourPlacesForMemory(sql, helper, since)
 	return [
 		...waitingIn<T>(sql, places, helper),
 		...answeredIn<T>(sql, places, 10, helper),
@@ -111,8 +118,9 @@ export const openCardCounts = (
 	)
 
 // The conversation that posted a message, which hears what becomes of it,
-// else the one of its place. A closed thread's or favour's conversation is
-// left alone: what was for it goes to `memory`.
+// else the one of its place. A closed thread's conversation is left alone, and
+// so is a favour's unless it is the helper's turn: what was for it goes to
+// `memory`.
 export function conversationOf(
 	sql: Sql,
 	message: { id: string; place: MessagePlaceType }
@@ -125,7 +133,10 @@ export function conversationOf(
 		if (!row || row.closed_at) return MAIN_RUN
 	}
 	const favour = run ? favourOfRun(run) : null
-	if (favour && favourRow(sql, favour)?.state !== 'open') return MAIN_RUN
+	if (favour) {
+		const row = favourRow(sql, favour)
+		if (!row || !helperHears(favourOf(row))) return MAIN_RUN
+	}
 	return run ?? runOfPlace(message.place)
 }
 

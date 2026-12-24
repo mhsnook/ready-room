@@ -6,13 +6,14 @@ import {
 	cardsAnswered,
 	cardsWaiting,
 	conversationOf,
-	closedFavourCards,
+	favourCardsForMemory,
 	githubDraftsInRun,
 	openCardCounts,
 } from './cards'
 import type { Sql } from './paintings'
 import {
 	askedFavour,
+	favourOf,
 	favourRow,
 	insertFavour,
 	saveFavour,
@@ -166,7 +167,7 @@ describe('a card a helper brings during a favour', () => {
 		expect(conversationOf(sql, { id: 'helped', place: 'thread:favour' })).toBe(
 			favourRun('favour')
 		)
-		expect(closedFavourCards(sql, 'product-2', SINCE)).toEqual([])
+		expect(favourCardsForMemory(sql, 'product-2', SINCE)).toEqual([])
 		const closed = stepFavour(askedFavour(false), { type: 'adminClose' })
 		if (closed.ok) {
 			saveFavour(
@@ -180,13 +181,51 @@ describe('a card a helper brings during a favour', () => {
 			MAIN_RUN
 		)
 		// So the helper's `memory` lists it, to match the answer it hears.
-		expect(ids(closedFavourCards(sql, 'product-2', SINCE))).toEqual(['helped'])
-		expect(closedFavourCards(sql, 'command-1', SINCE)).toEqual([])
+		expect(ids(favourCardsForMemory(sql, 'product-2', SINCE))).toEqual([
+			'helped',
+		])
+		expect(favourCardsForMemory(sql, 'command-1', SINCE)).toEqual([])
 		sql`update message set answer = '{"actionId":"yes"}' where id = 'helped'`
-		expect(ids(closedFavourCards(sql, 'product-2', SINCE))).toEqual(['helped'])
+		expect(ids(favourCardsForMemory(sql, 'product-2', SINCE))).toEqual([
+			'helped',
+		])
 		expect(
-			closedFavourCards(sql, 'product-2', '2026-12-02T00:00:00.000Z')
+			favourCardsForMemory(sql, 'product-2', '2026-12-02T00:00:00.000Z')
 		).toEqual([])
+	})
+})
+
+describe('a card a helper brought, on the asker’s turn', () => {
+	it('is answered to the helper’s memory, which lists it, until the turn is the helper’s again', () => {
+		const { sql, card } = cardsRoom()
+		insertFavour(
+			sql,
+			{
+				root: 'favour',
+				place: 'room:command-1',
+				parent: null,
+				asker: 'command-1',
+				asker_run: MAIN_RUN,
+				helper: 'product-2',
+				at: '2026-12-01T09:30:00.000Z',
+			},
+			askedFavour(false)
+		)
+		card('helped', favourRun('favour'))
+		const heard = () =>
+			conversationOf(sql, { id: 'helped', place: 'thread:favour' })
+		const turnTo = (turn: 'asker' | 'helper') => {
+			const row = favourRow(sql, 'favour')!
+			saveFavour(sql, row, { ...favourOf(row), turn }, row.at)
+		}
+		turnTo('asker')
+		expect(heard()).toBe(MAIN_RUN)
+		expect(ids(favourCardsForMemory(sql, 'product-2', SINCE))).toEqual([
+			'helped',
+		])
+		turnTo('helper')
+		expect(heard()).toBe(favourRun('favour'))
+		expect(favourCardsForMemory(sql, 'product-2', SINCE)).toEqual([])
 	})
 })
 

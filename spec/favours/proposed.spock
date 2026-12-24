@@ -13,6 +13,8 @@ const ANSWERS: Int;
 type Fav = | NotAsked | Open | Closed | Refused
 type By = | Nobody | Asker | Helper | Limit | Lapsed | Answered | Undelivered | Thread | Admin
 type Run = | Idle | Queued | Running
+// Where the last answer to one of the helper's cards went.
+type Heard = | NoAnswer | InFavour | InMemory
 type Parent = | ThreadOpen | ThreadClosed | Room
 // What the favour's chip shows (chipStates in shared/crew.ts).
 type Chip = | NoChip | ChipRefused | ChipWorking | ChipReplied | ChipDone | ChipLapsed | ChipUndelivered | ChipClosed
@@ -29,6 +31,7 @@ struct State {
     // A card the helper brought in the favour waits on the admin.
     card: Bool,
     answers: Int,
+    heard: Heard,
     parent: Parent,
     budget: Bool,
     replies: Int,
@@ -38,7 +41,7 @@ impl State {
     action init() -> State {
         State {
             fav: NotAsked, by: Nobody, helper: Idle, asker: Idle,
-            helper_posted: false, asker_posted: false, card: false, answers: 0,
+            helper_posted: false, asker_posted: false, card: false, answers: 0, heard: NoAnswer,
             parent: ThreadOpen, budget: true, replies: 0,
         }
     }
@@ -112,17 +115,20 @@ impl State {
         Self { ..self, card: true }
     }
 
-    // The answer goes to the helper's conversation while the favour is open
-    // (conversationOf), and starts a run there if the favour waits on it.
+    // On the helper's turn the answer goes to its conversation in the favour:
+    // it joins the run there, or starts one if the favour waits on it. On the
+    // asker's turn, or once the favour is closed, it goes to the helper's
+    // `memory`, and the favour goes on without it.
     action admin_answers_card(self) -> State {
         require self.card;
         require self.answers < ANSWERS;
-        let waiting = self.fav == Open && self.helper == Idle && self.asker == Idle;
+        let helpers_turn = self.fav == Open && self.asker == Idle;
         Self {
             ..self,
             card: false,
             answers: self.answers + 1,
-            helper: if waiting { Queued } else { self.helper },
+            heard: if helpers_turn { InFavour } else { InMemory },
+            helper: if helpers_turn && self.helper == Idle { Queued } else { self.helper },
         }
     }
 
@@ -231,6 +237,13 @@ impl State {
         !(next.helper == Queued && self.helper != Queued) || next.fav == Open
     }
 
+    // An answer goes to the favour exactly when a helper's run there can still
+    // post in it.
+    fn answer_reaches_a_run_that_can_post(self, next: State) -> Bool {
+        next.answers == self.answers
+            || (next.heard == InFavour) == (next.fav == Open && next.helper != Idle)
+    }
+
     // Once the asker's thread is closed, nobody in the favour is woken again.
     fn quiet_after_thread(self, next: State) -> Bool {
         self.parent != ThreadClosed || self.fav != Closed
@@ -271,7 +284,7 @@ model proposed {
     init = State::init;
     next = State::next;
     invariants = [State::someone_moves_it, State::one_turn, State::within_limit, State::view_is_open];
-    step_properties = [State::wakes_helper_only_while_open, State::quiet_after_thread];
+    step_properties = [State::wakes_helper_only_while_open, State::quiet_after_thread, State::answer_reaches_a_run_that_can_post];
     deadlock = false;
 }
 
