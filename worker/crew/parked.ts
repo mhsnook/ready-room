@@ -11,13 +11,17 @@ import {
 	ITEM_TEXT_MAX,
 	itemRef,
 	type ItemOutcomeType,
+	type ListedType,
+	ParkedStateSchema,
 	type SettleInputType,
 } from '../../shared/pull-request-items'
 import { listPrompt, listTypes } from '../../shared/thread-lists'
 import { plural } from '../../shared/standards'
 import {
 	PARKED_HEADING_MAX,
-	ParkedStateSchema,
+	defaultRitual,
+	PARK_AND_MOVE_ON,
+	triageParked,
 	type ParkedItemType,
 	type ParkedStateType,
 } from '../../shared/rituals'
@@ -217,6 +221,9 @@ type ParkedRow = {
 	listed: number
 }
 
+const parkedState = (state: string) =>
+	ParkedStateSchema.catch('waiting').parse(state)
+
 const toParked = (row: ParkedRow): ParkedItemType => ({
 	id: row.id,
 	project: row.project,
@@ -227,7 +234,7 @@ const toParked = (row: ParkedRow): ParkedItemType => ({
 	heading: row.heading,
 	text: row.text,
 	source: row.source,
-	state: ParkedStateSchema.catch('waiting').parse(row.state),
+	state: parkedState(row.state),
 	issue: row.issue,
 	agent: row.agent && isCrewKey(row.agent) ? row.agent : null,
 	at: row.at,
@@ -278,6 +285,9 @@ export const threadItems = (
 			heading: row.heading,
 			source: row.source,
 			to: row.outcome ? (JSON.parse(row.outcome) as ItemOutcomeType) : null,
+			listed: row.listed
+				? { state: parkedState(row.state), issue: row.issue }
+				: null,
 			proposal: row.proposal
 				? (JSON.parse(row.proposal) as PullRequestItemType['proposal'])
 				: null,
@@ -285,9 +295,7 @@ export const threadItems = (
 	)
 
 export const undecidedItems = (sql: Sql, root: string) =>
-	sql<{ id: number; text: string }>`
-		select id, text from parked_item
-		where thread = ${root} and outcome is null order by id`
+	threadItems(sql, root).filter((item) => !item.to)
 
 // What waits for the admin in every thread, oldest first.
 export const allUndecided = (sql: Sql) =>
@@ -301,15 +309,17 @@ export const threadOfItem = (sql: Sql, id: number) =>
 	sql<{ thread: string | null }>`
 		select thread from parked_item where id = ${id}`[0]?.thread ?? null
 
-// An item's outcome in its thread. Parked puts it on the list, waiting, and
-// any other takes it off.
+// An item's outcome in its thread. Parked puts it on the list, waiting, or
+// leaves it as it stands there, and any other takes it off.
 export function settleItem(sql: Sql, { id, to }: SettleInputType, at: string) {
 	const text = (to.as === 'parked' && to.text) || null
 	const outcome = JSON.stringify(to.as === 'parked' ? { as: 'parked' } : to)
+	const parked = to.as === 'parked' ? 1 : 0
 	sql`
 		update parked_item set outcome = ${outcome}, proposal = null,
 			text = coalesce(${text}, text), updated_at = ${at},
-			state = 'waiting', issue = null
+			state = iif(${parked} and listed, state, 'waiting'),
+			issue = iif(${parked} and listed, issue, null)
 		where id = ${id}`
 }
 
@@ -388,6 +398,18 @@ export function pruneParked(sql: Sql, at = Date.now()) {
 			)`
 }
 
+// Every start: parks what is undecided in a thread that is not open. Closing
+// a thread does it, so only code from before items had threads, back for a
+// while after a rollback, leaves any.
+export function parkStranded(sql: Sql) {
+	sql`
+		update parked_item set outcome = '{"as":"parked"}', proposal = null
+		where thread is not null and outcome is null and not exists (
+			select 1 from thread
+			where thread.root = parked_item.thread and thread.closed_at is null
+		)`
+}
+
 // Items can be in a pull request's thread. One that waited on the list moves
 // into its follow-up thread if that is open; every other stays on the list as
 // it was. Only the run that adds the columns moves any.
@@ -434,6 +456,11 @@ const quotedItem = (
 		`(${item.source})`,
 	].join(' ')
 
+const onTheList = (listed: ListedType | null) =>
+	listed && listed.state !== 'waiting'
+		? `, ${listed.state}${listed.issue ? ` as ${listed.issue}` : ''} on the list since`
+		: ''
+
 // The <crew-context> section for a run in a pull request's thread. Every
 // line of text here came from GitHub: quoted, one line each, and labelled as
 // data, as the briefing does for titles. Every run there reads it again, so a
@@ -443,7 +470,7 @@ export function threadItemsText(items: ReadonlyArray<PullRequestItemType>) {
 	const { name } = listTypes.pullRequest
 	const lines = items.map((item) =>
 		item.to
-			? `- ${itemRef(item.id)}: ${name(item.to)}`
+			? `- ${itemRef(item.id)}: ${name(item.to)}${onTheList(item.listed)}`
 			: item.proposal
 				? `${quotedItem(item)}; ${displayName(item.proposal.by)} proposed: ${name(item.proposal.to)}`
 				: quotedItem(item)
@@ -468,11 +495,14 @@ export function pullRequestRitualText(input: {
 	// Whether it runs in the pull request's thread.
 	inThread: boolean
 }) {
-	const { pr, items } = input
-	const where = input.inThread
+	const { pr, items, inThread } = input
+	const original = defaultRitual(PARK_AND_MOVE_ON)?.prompt
+	const prompt =
+		!inThread && input.prompt === original ? triageParked : input.prompt
+	const where = inThread
 		? `The items wait in this thread's sidebar: ${listPrompt('pullRequest')}. You go first: propose an outcome for each with propose_outcomes, or cover it in a GitHub draft. Neither settles anything. Before you post, set the thread's context with edit_thread_brief to one or two sentences on what the pull request did, which the admin reads at the top of the thread.`
-		: "This pull request has no open thread, so the items are on the project's parked list. Keep them true with mark_parked."
-	return `Ritual "${input.name}". ${input.prompt}
+		: `This pull request has no open thread, so the items are on the project's parked list, and there is nothing to propose with propose_outcomes. Use mark_parked: done, dropped, or filed with its issue; what is to be parked stays waiting.`
+	return `Ritual "${input.name}". ${prompt}
 
 ${where} ${ITEM_FORM}
 

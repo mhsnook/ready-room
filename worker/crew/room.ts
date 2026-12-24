@@ -412,6 +412,7 @@ import {
 	parkedByIds,
 	parkedChangeNotes,
 	parkedItems,
+	parkStranded,
 	proposeOutcome,
 	pruneParked,
 	pullRequestRitualText,
@@ -1397,6 +1398,7 @@ export class CrewRoom extends Agent<Env, RoomStateType> {
 				.sql`insert into schema_version (version) values (${migrations.length})`
 		}
 		seedRituals(this.sql.bind(this), now())
+		parkStranded(this.sql.bind(this))
 	}
 
 	// The room served one app, named in wrangler.jsonc, before it kept
@@ -3114,8 +3116,12 @@ export class CrewRoom extends Agent<Env, RoomStateType> {
 				to: choices.leftovers[index],
 			})),
 			pullRequest: undecidedItems(sql, row.root).map((item) => ({
-				...item,
-				to: outcomes.get(item.id) ?? listTypes.pullRequest.unsettled,
+				id: item.id,
+				text: item.text,
+				to:
+					outcomes.get(item.id) ??
+					item.proposal?.to ??
+					listTypes.pullRequest.unsettled,
 			})),
 		}
 		const ended = this.endThread(row, input, {
@@ -7192,8 +7198,20 @@ export class CrewRoom extends Agent<Env, RoomStateType> {
 		)) {
 			this.adminChanged(note.agent, note.what)
 		}
-		if (changed.length) this.push({ type: 'parked' })
+		this.listChanged(changed)
 		return { changed: changed.length }
+	}
+
+	// Tells the app of items that changed on the parked list, and of the
+	// threads they were left in, which show them too.
+	private listChanged(items: ReadonlyArray<{ id: number }>) {
+		if (!items.length) return
+		const sql = this.sql.bind(this)
+		this.push({ type: 'parked' })
+		for (const root of new Set(items.map(({ id }) => threadOfItem(sql, id)))) {
+			const row = root ? threadRow(sql, root) : null
+			if (row) this.pushThread(row, null)
+		}
 	}
 
 	editParked(id: number, text: string) {
@@ -7207,11 +7225,7 @@ export class CrewRoom extends Agent<Env, RoomStateType> {
 			)) {
 				this.adminChanged(note.agent, note.what)
 			}
-			this.push({ type: 'parked' })
-			// The thread it was left in shows its text too.
-			const root = threadOfItem(sql, id)
-			const row = root ? threadRow(sql, root) : null
-			if (row) this.pushThread(row, null)
+			this.listChanged([edited])
 		}
 		return true
 	}
@@ -7233,7 +7247,7 @@ export class CrewRoom extends Agent<Env, RoomStateType> {
 				),
 				run
 			)
-			this.push({ type: 'parked' })
+			this.listChanged(changed)
 		}
 		return {
 			changed: changed.map((item) => item.id),

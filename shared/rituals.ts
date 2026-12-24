@@ -1,7 +1,17 @@
 import { z } from 'zod'
 import { COACH, COACH_RITUAL } from './weekly-plan'
 import { crewKeys, type CrewKey, GithubRepoSchema } from './crew'
-import { IssueRefSchema, ITEM_TEXT_MAX } from './pull-request-items'
+import {
+	IssueRefSchema,
+	ITEM_TEXT_MAX,
+	ParkedStateSchema,
+} from './pull-request-items'
+
+export {
+	parkedStateLabels,
+	parkedStates,
+	type ParkedStateType,
+} from './pull-request-items'
 
 // What starts a ritual. A closed set, stored as text in `ritual.trigger`, so
 // a new trigger (a schedule, a Dependabot alert) is a new entry here and a
@@ -28,17 +38,33 @@ type DefaultRitual = {
 
 export const PARK_AND_MOVE_ON = 'park-and-move-on'
 
+const EPIC_FIRST = `For work worth doing, find the open epic the pull request belongs to: read the pull request with read_issue for the issues it names, and list_epics for the epic whose checklist holds it or them. When there is one, draft one comment on that epic with draft_comment that lists every follow-up for it. Draft a new issue with draft_issue, in the pull request's repository, only for a group that belongs to no open epic and is big enough to stand alone. Name the items a draft holds in its covers: they are settled as filed when the admin files it.`
+const CHECK_FIRST = `A closed pull request that was not merged usually means the work moved elsewhere: check before drafting anything.`
+
 const parkAndMoveOn = `A pull request just closed, and this message lists the boxes it left unchecked, in its description and in its comments. Help the admin settle each one, so nothing is lost and little is left over.
 
 1. Read them together. Group the ones that are the same piece of work.
 2. Propose "fixed-elsewhere" when the work is already done: in this pull request, in a later one, or in an issue you can see on GitHub.
-3. For work worth doing, find the open epic the pull request belongs to: read the pull request with read_issue for the issues it names, and list_epics for the epic whose checklist holds it or them. When there is one, draft one comment on that epic with draft_comment that lists every follow-up for it. Draft a new issue with draft_issue, in the pull request's repository, only for a group that belongs to no open epic and is big enough to stand alone. Name the items a draft holds in its covers: they are settled as filed when the admin files it.
+3. ${EPIC_FIRST}
 4. Propose "filed" with the issue when an open issue or epic already holds the work.
 5. Propose "not-an-issue" for an item that is obsolete or not worth doing.
 6. Propose "parked" for what should wait on the project's list: a one-time check for the admin after merging (a dashboard step, a permission, a secret), or work with no home yet.
 7. An item marked "Owner" needs the admin's call: propose what you would do, and say what the call is.
 
-Then post one short message with post_to_room: how many items, the groups, and what you propose for each. A closed pull request that was not merged usually means the work moved elsewhere: check before drafting anything.`
+Then post one short message with post_to_room: how many items, the groups, and what you propose for each. ${CHECK_FIRST}`
+
+// "Park and move on" for a pull request with no open thread, whose items are
+// on the parked list, where there is nothing to propose.
+export const triageParked = `A pull request just closed, and this message lists the boxes it left unchecked, in its description and in its comments. They are on the project's list of parked items. Triage them so nothing is lost and the list stays short.
+
+1. Read them together. Group the ones that are the same piece of work.
+2. Mark an item done with mark_parked when the work is already done: in this pull request, in a later one, or in an issue you can see on GitHub.
+3. ${EPIC_FIRST}
+4. Mark an item filed, with the issue, when an open issue or epic already holds the work, and dropped when it is obsolete or not worth doing. Say which, and why, in a few words.
+5. A one-time check for the admin after merging (a dashboard step, a permission, a secret), or work with no home yet, stays waiting.
+6. An item marked "Owner" needs the admin's call: say what you would do, and leave it waiting.
+
+Then post one short message with post_to_room: how many items, the groups, what you drafted and what you marked. ${CHECK_FIRST}`
 
 // The default is plain on purpose: the admin pastes their own coach prompt
 // over it in the app, and it never belongs in this repository.
@@ -111,17 +137,6 @@ export const RitualInputSchema = z
 export type RitualInputType = z.infer<typeof RitualInputSchema>
 
 // ---- Parked items -------------------------------------------------------
-
-export const parkedStates = ['waiting', 'done', 'dropped', 'filed'] as const
-export const ParkedStateSchema = z.enum(parkedStates)
-export type ParkedStateType = z.infer<typeof ParkedStateSchema>
-
-export const parkedStateLabels: Record<ParkedStateType, string> = {
-	waiting: 'Waiting',
-	done: 'Done',
-	dropped: 'Dropped',
-	filed: 'Filed',
-}
 
 export const PARKED_HEADING_MAX = 120
 export const PARKED_BATCH_MAX = 100

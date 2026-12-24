@@ -219,6 +219,12 @@ describe("a pull request's items", () => {
 			{ id: two, to: { as: 'parked' }, text: 'Two, reworded' },
 		])
 		expect(await onTheList(ids)).toEqual([['Two, reworded', 'waiting']])
+		await request('/crew/parked/state', { body: { ids: [two], state: 'done' } })
+		await settle(root, two, { as: 'parked' })
+		expect((await threadOf(root))?.pullRequest[1]).toMatchObject({
+			to: { as: 'parked' },
+			listed: { state: 'done' },
+		})
 		await settle(root, two, { as: 'not-an-issue' })
 		expect(await onTheList(ids)).toEqual([])
 	})
@@ -248,8 +254,13 @@ describe("a pull request's items", () => {
 		expect(later?.pullRequest.map((item) => item.text)).toEqual(['Five'])
 	})
 
-	it('are settled as the admin chose on the wrap-up card, and parked when they chose nothing', async () => {
-		const { root, ids } = await leave(43, ['Six', 'Seven'])
+	it('are settled as the admin chose on the wrap-up card, as proposed when they chose nothing, and else parked', async () => {
+		const { root, ids } = await leave(43, ['Six', 'Seven', 'Proposed'])
+		await milesRuns(root, 'propose_outcomes', {
+			proposals: [
+				{ item: `p#${ids[2]}`, outcome: 'not-an-issue', why: 'It is done.' },
+			],
+		})
 		await milesRuns(root, 'propose_wrap_up', { outcome: 'All read.' })
 		const card = await eventually(async () =>
 			(await threads()).replies[root]?.find(
@@ -262,7 +273,7 @@ describe("a pull request's items", () => {
 			leftovers: [],
 			pullRequest: [filed],
 		})
-		expect(await outcomes(root)).toEqual(['filed', 'parked'])
+		expect(await outcomes(root)).toEqual(['filed', 'parked', 'not-an-issue'])
 		const replies = (await threads()).replies[root]
 		expect(
 			replies.find((message) => message.id === card.id)?.card?.wrapUp
@@ -270,9 +281,10 @@ describe("a pull request's items", () => {
 		).toEqual([
 			{ ...filed, text: 'Six' },
 			{ id: ids[1], text: 'Seven', to: { as: 'parked' } },
+			{ id: ids[2], text: 'Proposed', to: { as: 'not-an-issue' } },
 		])
 		expect(replies.at(-1)?.body).toBe(
-			`Wrapped up: p#${ids[0]}: Filed as tide#12; p#${ids[1]}: Parked`
+			`Wrapped up: p#${ids[0]}: Filed as tide#12; p#${ids[1]}: Parked; p#${ids[2]}: Not an issue`
 		)
 	})
 
