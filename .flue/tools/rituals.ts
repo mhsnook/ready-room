@@ -104,9 +104,9 @@ export function parkedTools(agent: CrewKey, run: RunKey) {
 					why,
 				}))
 			)
-			if (!proposed.length) throw new Error(refused.join(' '))
+			if (!proposed) throw new Error(refused.join(' '))
 			return {
-				output: { proposed: proposed.map(itemRef), refused: [...refused] },
+				output: { proposed, refused: [...refused] },
 			}
 		},
 	})

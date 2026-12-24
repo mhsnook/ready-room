@@ -113,6 +113,11 @@ export const threadMembers = (sql: Sql, root: string): Array<CrewKey> =>
 export const threadRow = (sql: Sql, root: string): ThreadRow | null =>
 	sql<ThreadRow>`select * from thread where root = ${root}`[0] ?? null
 
+export function isThreadOpen(sql: Sql, root: string) {
+	const row = threadRow(sql, root)
+	return !!row && !row.closed_at
+}
+
 export const closedSince = () =>
 	new Date(Date.now() - CLOSED_SHOWN_DAYS * 86_400_000).toISOString()
 

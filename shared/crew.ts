@@ -1,6 +1,6 @@
 import { z } from 'zod'
 import { openingLines } from './blocks'
-import { ItemOutcomeSchema, OutcomeChoiceSchema } from './item-outcomes'
+import { ItemStateSchema, OutcomeChoiceSchema } from './item-outcomes'
 import { COACH } from './weekly-plan'
 import { StatusLineSchema, WaitingBriefSchema } from './weekly'
 
@@ -834,7 +834,7 @@ export const WrapUpSchema = z.object({
 			z.object({
 				id: z.number().int(),
 				text: z.string(),
-				state: ItemOutcomeSchema,
+				state: ItemStateSchema,
 				issue: z.string().nullable(),
 			})
 		)

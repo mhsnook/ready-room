@@ -2,6 +2,7 @@ import type { PhrasingContent, Root } from 'mdast'
 import { SKIP, visit } from 'unist-util-visit'
 import { isBlockKind, type BlockKind } from '../../../shared/blocks'
 import { parseItemRef } from '../../../shared/item-outcomes'
+import { ITEM_REFS } from '../../../shared/refs'
 import { githubHref, itemHref } from '../../lib/refs'
 
 interface CrewBlock {
@@ -24,10 +25,6 @@ const mention = /(^|\s)(@[A-Za-z][\w-]*)/g
 // or a path that is no listed repository, as in "docs/notes.md#3", leaves
 // the whole match as text.
 const issueRef = /(^|[^\w&#/.-])((?:(?:[\w.-]+\/)?[\w.-]+)?#\d+)(?![\w-])/g
-
-// "p#41", an item a closed pull request left. It goes before issueRef, so no
-// project can take the key "p".
-const itemReference = /(^|[^\w&#/.-])(p#\d+)(?![\w-])/gi
 
 // A fenced block in a component's language, or in mermaid, becomes a
 // <figure> that CrewText draws as that component, an @mention in prose
@@ -75,7 +72,8 @@ export function remarkCrew(
 			type: 'strong',
 			children: [{ type: 'text', value: name }],
 		}))
-		splitText(tree, itemReference, (ref) => ({
+		// Before issueRef, which would read "p" as a project's key.
+		splitText(tree, ITEM_REFS, (ref) => ({
 			type: 'link',
 			url: itemHref(parseItemRef(ref)!),
 			children: [{ type: 'text', value: ref }],

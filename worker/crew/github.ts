@@ -472,7 +472,7 @@ export const appLinksIn = (text: string) => [
 			const ref = parseRef(href)
 			return ref && ref.kind !== 'github'
 		}),
-		...(text.match(ITEM_REFS) ?? []),
+		...[...text.matchAll(ITEM_REFS)].map(([, , ref]) => ref),
 	]),
 ]
 

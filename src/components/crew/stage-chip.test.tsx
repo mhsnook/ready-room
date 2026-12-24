@@ -38,11 +38,6 @@ const render = (stage: ThreadStageType, segments = false) =>
 		<StageChip stage={stage} finishedWhen={finishedWhen} segments={segments} />
 	)
 
-const counted = (toDecide: number) =>
-	renderToStaticMarkup(
-		<StageChip stage="opened" finishedWhen={[]} toDecide={toDecide} />
-	)
-
 const segmentCount = (html: string) =>
 	(html.match(/h-1\.5 w-2\.5/g) ?? []).length
 
@@ -60,11 +55,6 @@ describe('the stage chip', () => {
 		const html = render(stage)
 		expect(html).toContain(`data-state="${stage}"`)
 		expect(html.replace(/<[^>]+>/g, '')).toBe(text[stage])
-	})
-
-	it('counts the items to decide, while there are any', () => {
-		expect(counted(3)).toContain('3 to decide')
-		expect(counted(0)).not.toContain('to decide')
 	})
 
 	it('draws a segment for each finished-when item on a row, while the thread is under way or ready to wrap', () => {

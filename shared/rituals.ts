@@ -172,7 +172,6 @@ export type SettleInputType = z.infer<typeof SettleInputSchema>
 // `POST /api/crew/parked/put-back`: settled items, back to waiting in their
 // open thread.
 export const PutBackInputSchema = z.object({ ids: ItemIds })
-export type PutBackInputType = z.infer<typeof PutBackInputSchema>
 
 // `PUT /api/crew/parked/:id`: the admin's rewording of one item.
 export const ParkedTextInputSchema = z.object({ text: ItemTextSchema })

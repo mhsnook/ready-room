@@ -1,4 +1,5 @@
 import { ExternalLink } from 'lucide-react'
+import { safeUrl } from '@/lib/refs'
 import type { GithubEventType } from '../../../shared/crew'
 
 // The top of a closed pull request's follow-up thread: its title, what it
@@ -25,9 +26,7 @@ export function PullRequestTop({
 				</p>
 			)}
 			<a
-				href={
-					event.url.startsWith('https://github.com/') ? event.url : undefined
-				}
+				href={safeUrl(event.url)}
 				target="_blank"
 				rel="noreferrer"
 				className="text-primary-700 inline-flex items-center gap-1 text-xs hover:underline"

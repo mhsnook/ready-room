@@ -9,7 +9,7 @@ import {
 	type ItemStateType,
 } from '../../../shared/item-outcomes'
 import type { ParkedItemType, ProposalType } from '../../../shared/rituals'
-import { ItemStateChip } from './item-state'
+import { ItemStateChip, ToDecide } from './item-state'
 import { choiceOf, proposedDraft } from './outcome-fields'
 import { ThreadItem } from './thread-items'
 
@@ -108,6 +108,13 @@ describe('an item in its thread', () => {
 	})
 })
 
+describe('the count of items to decide', () => {
+	it('shows while there are any', () => {
+		expect(text(render(<ToDecide count={3} />))).toBe('3 to decide')
+		expect(render(<ToDecide count={0} />)).toBe('')
+	})
+})
+
 describe('an outcome as the admin fills it in', () => {
 	it('starts from the proposal, unless filing a draft accepts it', () => {
 		expect(proposedDraft(item({ proposal }))).toEqual({
@@ -128,7 +135,9 @@ describe('an outcome as the admin fills it in', () => {
 		const draft = { issue: '', text: 'Tick it' }
 		expect(choiceOf({ ...draft, outcome: null })).toBeNull()
 		expect(choiceOf({ ...draft, outcome: 'filed' })).toBeNull()
-		expect(choiceOf({ ...draft, outcome: 'filed', issue: 'nope' })).toBeNull()
+		for (const issue of ['nope', 'p#41']) {
+			expect(choiceOf({ ...draft, outcome: 'filed', issue })).toBeNull()
+		}
 		expect(
 			choiceOf({ ...draft, outcome: 'filed', issue: ' tide#40 ' })
 		).toEqual({ outcome: 'filed', issue: 'tide#40', text: null })

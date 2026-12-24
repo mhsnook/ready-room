@@ -6,12 +6,10 @@ import type { Sql } from './paintings'
 import {
 	boxesOf,
 	closedPullRequestOf,
-	editParkedText,
 	giveItemsThreads,
 	itemNotes,
 	itemsInThread,
 	itemsToDecide,
-	itemThread,
 	newBoxes,
 	PARKED_PER_PULL_REQUEST,
 	parkBoxes,
@@ -310,7 +308,7 @@ describe('parked_item', () => {
 		})
 		expect(parkBoxes(sql, pr, boxes, inThread)).toEqual([])
 		// The admin's rewording does not make it new.
-		editParkedText(sql, first[0].id, 'Download the YAML first', AT)
+		saveItem(sql, { ...first[0], text: 'Download the YAML first' }, AT)
 		expect(newBoxes(sql, pr, boxes)).toEqual([])
 		expect(parkedItems(sql)).toHaveLength(4)
 		const later = { ...pr, body: `${pr.body}\n- [ ] One more` }
@@ -323,10 +321,9 @@ describe('parked_item', () => {
 		const sql = ritualRoom()
 		const [item] = parkBoxes(sql, pr, boxesOf(pr, []), onList)
 		expect(item).toMatchObject({ state: 'parked', thread: null })
-		expect(itemThread(sql, item)).toBeNull()
 	})
 
-	it("counts a thread's items to decide, and says whether it is open", () => {
+	it("counts a thread's items to decide", () => {
 		const sql = ritualRoom()
 		openThread(sql)
 		const [a, b] = parkBoxes(
@@ -335,7 +332,6 @@ describe('parked_item', () => {
 			boxesOf(pr, [comment(1, '- [ ] another')]),
 			inThread
 		)
-		expect(itemThread(sql, a)).toBe('open')
 		expect(itemsToDecide(sql, ROOT)).toBe(2)
 		settle(sql, a, 'parked')
 		expect(itemsToDecide(sql, ROOT)).toBe(1)
@@ -343,8 +339,6 @@ describe('parked_item', () => {
 			a.id,
 			b.id,
 		])
-		closeThread(sql)
-		expect(itemThread(sql, a)).toBe('closed')
 	})
 
 	it("saves an item's outcome and proposal", () => {
@@ -362,8 +356,6 @@ describe('parked_item', () => {
 		expect(
 			saveItem(sql, { ...item, state: 'filed', issue: 'ready#40' }, AT)
 		).toMatchObject({ state: 'filed', issue: 'ready#40', proposal: null })
-		expect(editParkedText(sql, item.id, item.text, AT)).toBeNull()
-		expect(editParkedText(sql, 999, 'x', AT)).toBeNull()
 	})
 
 	it('lists what is not settled first, oldest first, then the settled, latest first', () => {
@@ -396,11 +388,17 @@ describe('parked_item', () => {
 })
 
 const rows = (sql: Sql) =>
-	sql<{ id: number; state: string; issue: string | null; text: string }>`
+	sql<{
+		id: number
+		state: string
+		issue: string | null
+		text: string
+		thread: string | null
+	}>`
 		select id, state, issue, text, thread, proposal from parked_item order by id`
 
 describe('giveItemsThreads', () => {
-	const old = () =>
+	const old = (seed: (sql: Sql) => void = () => {}) =>
 		ritualRoom((sql) => {
 			for (const [text, state, issue] of [
 				['a', 'waiting', null],
@@ -412,27 +410,46 @@ describe('giveItemsThreads', () => {
 					insert into parked_item (project, repo, number, pr_title, pr_url, text, found, source, state, issue, at, updated_at)
 					values ('ready', ${pr.repo}, 33, ${pr.title}, ${pr.url}, ${text}, ${text}, ${pr.url}, ${state}, ${issue}, ${AT}, ${AT})`
 			}
+			seed(sql)
 		})
+	// The room's line for a closed pull request, with a thread under it.
+	const followUp = (sql: Sql, root: string, number: number) => {
+		sql`
+			insert into message (id, at, author, author_name, body, place, github)
+			values (${root}, ${AT}, 'github', 'GitHub', 'x', 'project:ready',
+				${JSON.stringify({ kind: 'pr', number, action: 'merged', repo: pr.repo.toUpperCase() })})`
+		openThread(sql, root)
+	}
+	const states = (sql: Sql) =>
+		rows(sql).map(({ text, state, thread }) => [text, state, thread])
 
-	it('keeps every row on the list, with its state under its new name', () => {
-		const none = { thread: null, proposal: null }
-		expect(rows(old())).toEqual([
-			{ id: 1, text: 'a', state: 'parked', issue: null, ...none },
-			{ id: 2, text: 'b', state: 'fixed-elsewhere', issue: null, ...none },
-			{ id: 3, text: 'c', state: 'not-an-issue', issue: null, ...none },
-			{ id: 4, text: 'd', state: 'filed', issue: 'ready#40', ...none },
-		])
+	const settled = [
+		['b', 'fixed-elsewhere', null],
+		['c', 'not-an-issue', null],
+		['d', 'filed', null],
+	]
+
+	it('keeps every row, with its state under its new name, and parks what waited', () => {
+		const sql = old((sql) => {
+			followUp(sql, ROOT, 33)
+			closeThread(sql)
+			followUp(sql, 'line-34', 34)
+		})
+		expect(states(sql)).toEqual([['a', 'parked', null], ...settled])
+		expect(rows(sql).at(-1)).toMatchObject({ issue: 'ready#40' })
+	})
+
+	it("moves what waited, and nothing settled, into its pull request's open thread", () => {
+		const sql = old((sql) => followUp(sql, ROOT, 33))
+		expect(states(sql)).toEqual([['a', 'waiting', ROOT], ...settled])
+		expect(itemsToDecide(sql, ROOT)).toBe(1)
 	})
 
 	it('runs again safely, and leaves an item that waits in a thread', () => {
-		const sql = old()
-		openThread(sql)
-		const later = { ...pr, number: 34 }
-		parkBoxes(sql, later, boxesOf(later, []), inThread)
+		const sql = old((sql) => followUp(sql, ROOT, 33))
 		const before = rows(sql)
 		giveItemsThreads(sql, columnsOf(sql))
 		expect(rows(sql)).toEqual(before)
-		expect(before.at(-1)?.state).toBe('waiting')
 	})
 })
 
@@ -496,8 +513,7 @@ describe('what the agent reads', () => {
 		expect(text).toContain(
 			'(description); Miles proposed "fixed-elsewhere" (ready#40)'
 		)
-		expect(text).toContain('- p#99 under "After merging"')
-		expect(text).toContain('Filed as ready#41')
+		expect(text).toContain('- p#99: Filed as ready#41')
 	})
 })
 

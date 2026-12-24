@@ -266,6 +266,7 @@ import {
 	lifeOf,
 	openThreadRows,
 	openThreadsText,
+	isThreadOpen,
 	saveThread,
 	SEED_MESSAGES,
 	sharedSource,
@@ -391,12 +392,10 @@ import {
 	triageFeedback,
 } from './feedback-store'
 import {
-	editParkedText,
 	giveItemsThreads,
 	itemNotes,
 	itemsInThread,
 	itemsToDecide,
-	itemThread,
 	newBoxes,
 	parkBoxes,
 	parkedByIds,
@@ -3027,13 +3026,6 @@ export class CrewRoom extends Agent<Env, RoomStateType> {
 				error: `Choose an outcome for ${missed.map((item) => itemRef(item.id)).join(', ')} first`,
 			}
 		}
-		const items = waiting.flatMap((item) => {
-			const stepped = stepItem(item, 'open', {
-				type: 'closeThread',
-				choice: outcomes.get(item.id),
-			})
-			return stepped.ok ? [stepped.item] : []
-		})
 		const chosen: WrapUpType = {
 			...wrapUp,
 			learnings: wrapUp.learnings.map((learning, index) => ({
@@ -3044,23 +3036,17 @@ export class CrewRoom extends Agent<Env, RoomStateType> {
 				...leftover,
 				to: choices.leftovers[index],
 			})),
-			items: items.flatMap(({ id, text, state, issue }) =>
-				state === 'waiting' ? [] : [{ id, text, state, issue }]
-			),
 		}
-		const ended = this.endThread(
-			row,
-			input,
-			{
-				id: message.id,
-				outcome: message.body,
-				learnings: chosen.learnings,
-				leftovers: choices.leftovers,
-				members: threadMembers(sql, row.root),
-				card: { ...message.card!, wrapUp: chosen },
-			},
-			outcomes
-		)
+		const ended = this.endThread(row, input, {
+			id: message.id,
+			outcome: message.body,
+			learnings: chosen.learnings,
+			leftovers: choices.leftovers,
+			members: threadMembers(sql, row.root),
+			card: message.card!,
+			chosen,
+			outcomes,
+		})
 		if (!ended.ok) return ended
 		const projects = new Set(this.projects().map((project) => project.key))
 		const went = [
@@ -3071,7 +3057,7 @@ export class CrewRoom extends Agent<Env, RoomStateType> {
 				({ text }) => `"${text}" not kept: it is no longer in the brief`
 			),
 			...chosen.leftovers.map((leftover) => this.sendLeftover(leftover)),
-			...items.map((item) => `${itemRef(item.id)}: ${outcomeText(item)}`),
+			...ended.items.map((item) => `${itemRef(item.id)}: ${outcomeText(item)}`),
 		]
 		if (went.length) {
 			this.insert({
@@ -3195,17 +3181,21 @@ export class CrewRoom extends Agent<Env, RoomStateType> {
 		return { ok: true, thread, withdrewWrapUp: stepped.answers !== null }
 	}
 
-	// The admin closes the thread, from its wrap-up card with `wrapUp`.
-	// Notes the thread's conversation had not read go to `memory`, and the
-	// favours asked in it close. The items that wait get their outcome from
-	// `outcomes`, by id, and any other goes on the parked list.
+	// The admin closes the thread, from its wrap-up card with `wrapUp`, whose
+	// `outcomes` are for the items that wait, by id; without it they go on the
+	// parked list. The card keeps the wrap-up as `chosen`, and what became of
+	// the items. Notes the thread's conversation had not read go to `memory`,
+	// and the favours asked in it close.
 	private endThread(
 		row: ThreadRow,
 		admin: { uid: string; name: string },
-		wrapUp?: NonNullable<CloseEvent['wrapUp']> & { card: CardType },
-		outcomes?: ReadonlyMap<number, OutcomeChoiceType>
+		wrapUp?: NonNullable<CloseEvent['wrapUp']> & {
+			card: CardType
+			chosen: WrapUpType
+			outcomes: ReadonlyMap<number, OutcomeChoiceType>
+		}
 	):
-		| { ok: true; thread: ThreadType }
+		| { ok: true; thread: ThreadType; items: Array<ParkedItemType> }
 		| { ok: false; status: 409; error: string } {
 		const sql = this.sql.bind(this)
 		const stepped = stepThread(lifeOf(sql, row), {
@@ -3215,11 +3205,32 @@ export class CrewRoom extends Agent<Env, RoomStateType> {
 			wrapUp,
 		})
 		if (!stepped.ok) return stepped
-		const closed = this.applyStep(row, stepped, admin.name, wrapUp?.card)
-		this.stepItems(
-			itemsInThread(sql, row.root).filter((item) => item.state === 'waiting'),
-			(item) => ({ type: 'closeThread', choice: outcomes?.get(item.id) }),
+		const settled = this.stepItems(
+			itemsInThread(sql, row.root),
+			(item) => ({
+				type: 'closeThread',
+				choice: wrapUp?.outcomes.get(item.id),
+			}),
 			(item) => (what) => `closed their thread and ${stateChange(item)(what)}`
+		)
+		if (!settled.ok) return settled
+		const items = settled.changed
+		const closed = this.applyStep(
+			row,
+			stepped,
+			admin.name,
+			wrapUp && {
+				...wrapUp.card,
+				wrapUp: {
+					...wrapUp.chosen,
+					items: items.map(({ id, text, state, issue }) => ({
+						id,
+						text,
+						state,
+						issue,
+					})),
+				},
+			}
 		)
 		this.sql`
 			update admin_change set conversation = null
@@ -3228,7 +3239,7 @@ export class CrewRoom extends Agent<Env, RoomStateType> {
 			this.stepFavour(favour, { type: 'threadClosed' })
 		}
 		this.push({ type: 'command' })
-		return { ok: true, thread: this.pushThread(closed, admin.uid) }
+		return { ok: true, thread: this.pushThread(closed, admin.uid), items }
 	}
 
 	// A thread this call just wrote, which is there.
@@ -4952,9 +4963,7 @@ export class CrewRoom extends Agent<Env, RoomStateType> {
 	// An agent bringing the admin something: a card where the run that
 	// brings it is talking (runPlace). A card with no actions (know, brief,
 	// report) has nothing to answer.
-	bringToAdmin(
-		input: CardInput & { run: RunKey; id?: string }
-	): string | CardRefusal {
+	bringToAdmin(input: CardInput & { run: RunKey }): string | CardRefusal {
 		const post = this.cardPoster(input.author, input.run)
 		return typeof post === 'function' ? post(input) : post
 	}
@@ -4978,9 +4987,7 @@ export class CrewRoom extends Agent<Env, RoomStateType> {
 	private cardPoster(
 		agent: CrewKey,
 		run: RunKey
-	):
-		| ((card: Omit<CardInput, 'author'> & { id?: string }) => string)
-		| CardRefusal {
+	): ((card: Omit<CardInput, 'author'>) => string) | CardRefusal {
 		return (
 			this.cardRefusal(agent, run) ??
 			((card) =>
@@ -5014,7 +5021,7 @@ export class CrewRoom extends Agent<Env, RoomStateType> {
 	// A card in the place given. Only a brief chooses its places itself.
 	private postCard(
 		input: CardInput &
-			RunPlace & { run: RunKey | null; wokenBy?: string | null; id?: string }
+			RunPlace & { run: RunKey | null; wokenBy?: string | null }
 	) {
 		const message = this.insert({
 			id: input.id,
@@ -5654,21 +5661,20 @@ export class CrewRoom extends Agent<Env, RoomStateType> {
 		if (unknown !== undefined) {
 			return { ok: false, error: `There is no item ${itemRef(unknown)}.` }
 		}
-		const refusal = this.cardRefusal(input.author, input.run)
-		if (refusal) return refusal
+		const post = this.cardPoster(input.author, input.run)
+		if (typeof post !== 'function') return post
+		const members = this.membersOf()
 		const covered = this.stepItems(items, (item) => ({
 			type: 'draft',
 			by: input.author,
-			members: item.thread ? threadMembers(sql, item.thread) : [],
+			members: members(item.thread),
 			card: id,
 			why: clip(input.why, PROPOSAL_WHY_MAX),
 		}))
 		if (!covered.ok) return covered
-		return this.bringToAdmin({
+		return post({
 			id,
 			covers: input.covers,
-			run: input.run,
-			author: input.author,
 			kind: 'github',
 			title: draftTitle(draft),
 			body: input.why,
@@ -6182,7 +6188,11 @@ export class CrewRoom extends Agent<Env, RoomStateType> {
 			this.sql`update thread set project = null where project = ${key}`
 			const items = this.parked().filter((item) => item.project === key)
 			forgetProjectRituals(this.sql.bind(this), key)
-			this.itemsChanged(items)
+			this.itemsChanged(
+				items
+					.filter((item) => item.state === 'waiting')
+					.map((item) => item.thread)
+			)
 			this.push({ type: 'rituals' })
 			forgetProjectChecks(this.sql.bind(this), key)
 			this.push({ type: 'verification' })
@@ -6981,7 +6991,7 @@ export class CrewRoom extends Agent<Env, RoomStateType> {
 			thread,
 			at: now(),
 		})
-		this.itemsChanged(items)
+		this.itemsChanged([thread])
 		const ref = `${githubPrefix(this.projects(), pr)}#${pr.number}`
 		return due.flatMap((one) => {
 			const body = pullRequestRitualText({
@@ -7032,7 +7042,7 @@ export class CrewRoom extends Agent<Env, RoomStateType> {
 				and json_extract(github, '$.action') in ('merged', 'closed')
 				and lower(json_extract(github, '$.repo')) = ${pr.repo.toLowerCase()}
 			order by at desc, id desc`.map((line) => line.id)
-		const open = lines.find((id) => this.isThreadOpen(id))
+		const open = lines.find((id) => isThreadOpen(sql, id))
 		const root = open ?? lines[0]
 		if (!root || (!open && threadRow(sql, root))) return null
 		if (!open) {
@@ -7056,91 +7066,91 @@ export class CrewRoom extends Agent<Env, RoomStateType> {
 		return parkedItems(this.sql.bind(this))
 	}
 
-	private isThreadOpen(root: string) {
-		const row = threadRow(this.sql.bind(this), root)
-		return !!row && !row.closed_at
-	}
-
-	// Tells the app, with each open thread's count of items to decide.
-	private itemsChanged(items: ReadonlyArray<ParkedItemType>) {
-		if (!items.length) return
+	// Tells the app, with the count of items to decide of each thread in
+	// `counts`.
+	private itemsChanged(counts: Iterable<string | null>) {
 		this.push({ type: 'parked' })
-		for (const root of new Set(items.map((item) => item.thread))) {
+		for (const root of new Set(counts)) {
 			const row = root ? threadRow(this.sql.bind(this), root) : null
 			const thread = row && this.toThread(row, null)
 			if (thread) this.push({ type: 'thread', thread })
 		}
 	}
 
-	// Takes each item a step, all or none, and returns the ones that changed.
-	// `told`, for a change of the admin's, is how the agent a ritual told
-	// about an item hears of it.
+	// Takes each item a step and returns the ones that changed. When one is
+	// refused none is taken, unless `refused` is there to collect why. `told`,
+	// for a change of the admin's, is how the agent a ritual told about an item
+	// hears of it.
 	private stepItems(
 		items: ReadonlyArray<ParkedItemType>,
 		event: (item: ParkedItemType) => ItemEvent,
-		told?: (item: ParkedItemType) => (what: string) => string
+		told: ((item: ParkedItemType) => (what: string) => string) | null = null,
+		refused?: Array<string>
 	):
 		| { ok: true; changed: Array<ParkedItemType> }
 		| { ok: false; status: 409; error: string } {
 		const sql = this.sql.bind(this)
-		const next: Array<ItemLife> = []
-		for (const item of items) {
-			const stepped = stepItem(item, itemThread(sql, item), event(item))
-			if (!stepped.ok) return stepped
-			if (JSON.stringify(stepped.item) !== JSON.stringify(item)) {
-				next.push(stepped.item)
-			}
+		const open = new Map<string | null, boolean>([[null, false]])
+		const isOpen = (root: string | null) => {
+			if (!open.has(root)) open.set(root, isThreadOpen(sql, root!))
+			return open.get(root)!
 		}
+		const next: Array<{ before: ParkedItemType; after: ItemLife }> = []
+		for (const before of items) {
+			const stepped = stepItem(before, isOpen(before.thread), event(before))
+			if (stepped.ok) {
+				if (JSON.stringify(stepped.item) !== JSON.stringify(before)) {
+					next.push({ before, after: stepped.item })
+				}
+			} else if (refused) refused.push(stepped.error)
+			else return stepped
+		}
+		if (!next.length) return { ok: true, changed: [] }
 		const at = now()
-		const changed = next.map((item) => saveItem(sql, item, at))
+		const changed = next.map(({ after }) => saveItem(sql, after, at))
 		if (told) {
-			const notes = itemNotes(changed, (root) => this.isThreadOpen(root), told)
-			for (const note of notes) {
+			for (const note of itemNotes(changed, isOpen, told)) {
 				this.adminChanged(note.agent, note.what, note.run)
 			}
 		}
-		this.itemsChanged(changed)
+		this.itemsChanged(
+			next
+				.filter(
+					({ before, after }) =>
+						(before.state === 'waiting') !== (after.state === 'waiting')
+				)
+				.map(({ before }) => before.thread)
+		)
 		return { ok: true, changed }
 	}
 
-	// The admin's outcome for a batch of items, in their thread or on the
-	// list. Each agent a ritual told about them hears once, and is not woken.
+	// The admin's change to a batch of items, in their thread or on the list.
+	// Each agent a ritual told about them hears once, and is not woken.
+	private adminSteps(
+		ids: Array<number>,
+		event: ItemEvent,
+		told: (item: ParkedItemType) => (what: string) => string = stateChange
+	): { ok: true } | { ok: false; status: 404 | 409; error: string } {
+		const items = parkedByIds(this.sql.bind(this), ids)
+		if (!items.length) return { ok: false, status: 404, error: 'No such item' }
+		const stepped = this.stepItems(items, () => event, told)
+		return stepped.ok ? { ok: true } : stepped
+	}
+
 	settleItems(ids: Array<number>, choice: OutcomeChoiceType) {
-		const settled = this.stepItems(
-			parkedByIds(this.sql.bind(this), ids),
-			() => ({ type: 'settle', choice }),
-			stateChange
-		)
-		return settled.ok
-			? { ok: true as const, changed: settled.changed.length }
-			: settled
+		return this.adminSteps(ids, { type: 'settle', choice })
 	}
 
-	// The admin puts settled items back to waiting, in their open thread.
 	putBackItems(ids: Array<number>) {
-		const back = this.stepItems(
-			parkedByIds(this.sql.bind(this), ids),
-			() => ({ type: 'putBack' }),
-			stateChange
-		)
-		return back.ok ? { ok: true as const, changed: back.changed.length } : back
+		return this.adminSteps(ids, { type: 'putBack' })
 	}
 
-	editParked(id: number, text: string) {
-		const sql = this.sql.bind(this)
-		if (!parkedByIds(sql, [id]).length) return false
-		const edited = editParkedText(sql, id, text, now())
-		if (edited) {
-			for (const note of itemNotes(
-				[edited],
-				(root) => this.isThreadOpen(root),
-				() => (what) => `reworded ${what}`
-			)) {
-				this.adminChanged(note.agent, note.what, note.run)
-			}
-			this.push({ type: 'parked' })
-		}
-		return true
+	rewordItem(id: number, text: string) {
+		return this.adminSteps(
+			[id],
+			{ type: 'reword', text },
+			() => (what) => `reworded ${what}`
+		)
 	}
 
 	// An agent's proposals for items that wait in a thread it is in, from any
@@ -7150,26 +7160,37 @@ export class CrewRoom extends Agent<Env, RoomStateType> {
 		agent: CrewKey,
 		proposals: Array<{ id: number; choice: OutcomeChoiceType; why: string }>
 	) {
-		const sql = this.sql.bind(this)
-		const proposed: Array<number> = []
-		const refused: Array<string> = []
-		for (const { id, choice, why } of proposals) {
-			const item = parkedByIds(sql, [id])[0]
-			if (!item) {
-				refused.push(`There is no item ${itemRef(id)}.`)
-				continue
-			}
-			const stepped = this.stepItems([item], () => ({
+		const byId = new Map(proposals.map((one) => [one.id, one]))
+		const items = parkedByIds(this.sql.bind(this), [...byId.keys()])
+		const refused = [...byId.keys()]
+			.filter((id) => !items.some((item) => item.id === id))
+			.map((id) => `There is no item ${itemRef(id)}.`)
+		const unknown = refused.length
+		const members = this.membersOf()
+		this.stepItems(
+			items,
+			(item) => ({
 				type: 'propose',
 				by: agent,
-				members: item.thread ? threadMembers(sql, item.thread) : [],
-				choice,
-				why,
-			}))
-			if (stepped.ok) proposed.push(id)
-			else refused.push(stepped.error)
+				members: members(item.thread),
+				...byId.get(item.id)!,
+			}),
+			null,
+			refused
+		)
+		return { proposed: items.length - (refused.length - unknown), refused }
+	}
+
+	// Each thread's members, read once a call.
+	private membersOf() {
+		const known = new Map<string, Array<CrewKey>>()
+		return (root: string | null) => {
+			if (!root) return []
+			if (!known.has(root)) {
+				known.set(root, threadMembers(this.sql.bind(this), root))
+			}
+			return known.get(root)!
 		}
-		return { proposed, refused }
 	}
 
 	// An agent's own changes to items on the list go in its run's receipt,
@@ -7923,6 +7944,8 @@ export class CrewRoom extends Agent<Env, RoomStateType> {
 
 // A card an agent brings the admin.
 type CardInput = {
+	// Its message's, when the caller needs it before the card is posted.
+	id?: string
 	author: CrewKey
 	kind: CardType['kind']
 	title: string

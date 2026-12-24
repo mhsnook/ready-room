@@ -51,10 +51,10 @@ export const validateItemSearch = (
 
 // Selects a tab on whichever room's route is showing; null selects General.
 export const withThread =
-	(root: string | null, item?: number) => (prev: Record<string, unknown>) => ({
+	(root: string | null) => (prev: Record<string, unknown>) => ({
 		...prev,
 		thread: root ?? undefined,
-		item,
+		item: undefined,
 	})
 
 // For each thread whose tab the admin took off the strip, by its first

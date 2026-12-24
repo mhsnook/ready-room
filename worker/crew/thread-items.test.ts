@@ -1,12 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import { itemStates, type ItemStateType } from '../../shared/item-outcomes'
-import {
-	foundIn,
-	step,
-	type ItemEvent,
-	type ItemLife,
-	type ItemThread,
-} from './thread-items'
+import { step, type ItemEvent, type ItemLife } from './thread-items'
 
 const MILES = 'product-1'
 const MEMBERS = [MILES]
@@ -34,7 +28,7 @@ const choice = (outcome: Exclude<ItemStateType, 'waiting'>) => ({
 // them. Each line logs the spec's state, for `spock trace` (the module_trace
 // model of items.spock) to check.
 class Traced {
-	thread: ItemThread = null
+	thread: 'open' | 'closed' | null = null
 	items = new Map<Key, ItemLife>()
 	private drafted = new Set<Key>()
 	private lines: Array<string> = []
@@ -51,7 +45,7 @@ class Traced {
 		for (const key of found) {
 			this.items.set(key, {
 				id: IDS[key],
-				state: foundIn(this.thread),
+				state: this.thread === 'open' ? 'waiting' : 'parked',
 				issue: null,
 				text: `Item ${key}`,
 				proposal: null,
@@ -141,7 +135,7 @@ class Traced {
 	}
 
 	private take(key: Key, event: ItemEvent) {
-		const stepped = step(this.items.get(key)!, this.thread, event)
+		const stepped = step(this.items.get(key)!, this.thread === 'open', event)
 		if (!stepped.ok) throw new Error(stepped.error)
 		this.items.set(key, stepped.item)
 	}
@@ -285,13 +279,13 @@ const propose = (by: string): ItemEvent => ({
 
 describe('step', () => {
 	it("refuses a proposal from outside the thread, or for an item that doesn't wait", () => {
-		expect(step(item('waiting'), 'open', propose('product-2'))).toEqual({
+		expect(step(item('waiting'), true, propose('product-2'))).toEqual({
 			ok: false,
 			status: 409,
 			error: 'You are not in the thread p#41 waits in.',
 		})
 		for (const state of itemStates.filter((one) => one !== 'waiting')) {
-			expect(step(item(state), 'open', propose(MILES))).toMatchObject({
+			expect(step(item(state), true, propose(MILES))).toMatchObject({
 				ok: false,
 			})
 		}
@@ -302,29 +296,27 @@ describe('step', () => {
 			type: 'mark',
 			choice: { outcome: 'not-an-issue' },
 		}
-		expect(step(item('waiting'), 'open', mark)).toMatchObject({
+		expect(step(item('waiting'), true, mark)).toMatchObject({
 			ok: false,
 			error: expect.stringContaining('propose_outcomes') as string,
 		})
-		expect(step(item('filed'), 'open', mark)).toMatchObject({ ok: false })
-		expect(step(item('parked'), null, mark)).toMatchObject({
+		expect(step(item('filed'), true, mark)).toMatchObject({ ok: false })
+		expect(step(item('parked'), false, mark)).toMatchObject({
 			ok: true,
 			item: { state: 'not-an-issue' },
 		})
 	})
 
 	it('puts an item back only into an open thread', () => {
-		for (const thread of ['closed', null] as const) {
-			expect(step(item('parked'), thread, { type: 'putBack' })).toMatchObject({
-				ok: false,
-				error: 'The thread p#41 came from is not open: park it instead.',
-			})
-		}
+		expect(step(item('parked'), false, { type: 'putBack' })).toMatchObject({
+			ok: false,
+			error: 'The thread p#41 came from is not open: park it instead.',
+		})
 	})
 
 	it('keeps an issue only where the outcome takes one, and a rewording only when parked', () => {
 		const settle = (choice: Extract<ItemEvent, { type: 'settle' }>['choice']) =>
-			step(item('waiting'), 'open', { type: 'settle', choice })
+			step(item('waiting'), true, { type: 'settle', choice })
 		expect(
 			settle({ outcome: 'fixed-elsewhere', issue: 'sunlo#7', text: 'Other' })
 		).toMatchObject({

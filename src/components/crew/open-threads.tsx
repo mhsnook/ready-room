@@ -1,4 +1,4 @@
-import { useState, type ReactNode } from 'react'
+import type { ReactNode } from 'react'
 import { Link, useNavigate } from '@tanstack/react-router'
 import { useQuery } from '@tanstack/react-query'
 import {
@@ -56,10 +56,11 @@ import { ThreadBody } from './dm-thread'
 import { FavourChip } from './favour-chip'
 import { ThreadDetailsPanel } from './thread-details'
 import { ThreadTitle } from './thread-title'
+import { ToDecide } from './item-state'
 import { StageChip } from './stage-chip'
 import { ThreadBriefButton } from './thread-brief'
 import { WaitingChip } from './waiting-chip'
-import { SidePanel } from './side-panel'
+import { SidePanel, useSidePanel } from './side-panel'
 
 export type OpenThreadsSearch = {
 	thread?: string
@@ -298,9 +299,9 @@ function ThreadRowItem({
 					<StageChip
 						stage={row.stage}
 						finishedWhen={row.thread.brief.finishedWhen}
-						toDecide={row.thread.toDecide}
 						segments
 					/>
+					<ToDecide count={row.thread.toDecide} />
 					{row.closedAt && (
 						<span className="shrink-0">{shortWhen(row.closedAt)}</span>
 					)}
@@ -427,8 +428,8 @@ export function ThreadAddressBar({
 			<StageChip
 				stage={row.stage}
 				finishedWhen={row.thread.brief.finishedWhen}
-				toDecide={row.thread.toDecide}
 			/>
+			<ToDecide count={row.thread.toDecide} />
 			<ThreadBriefButton row={row} />
 			{row.thread.source && <SourceLink source={row.thread.source} />}
 			{children}
@@ -470,7 +471,7 @@ function SourceLink({ source }: { source: NonNullable<ThreadType['source']> }) {
 
 // Where the sidebar fits beside the list and the thread (the `2xl` classes
 // below). On a narrower screen it covers the thread.
-const BESIDE_THREAD = '(min-width: 96rem)'
+const BESIDE_THREAD = '96rem'
 
 // The selected thread, read and answered here as in its room.
 export function OpenThreadPane({
@@ -482,8 +483,9 @@ export function OpenThreadPane({
 }) {
 	const label = usePlaceLabel()
 	const openInRoom = `Open in ${label(row.place)}`
-	const [details, setDetails] = useState(
-		() => row.thread.toDecide > 0 && window.matchMedia(BESIDE_THREAD).matches
+	const [details, setDetails] = useSidePanel<'details'>(
+		row.thread.toDecide > 0 ? 'details' : null,
+		BESIDE_THREAD
 	)
 	return (
 		<div className="relative flex min-h-0 flex-1">
@@ -519,8 +521,8 @@ export function OpenThreadPane({
 					<AddressBarButton
 						label="Details"
 						testId="open-thread-details"
-						pressed={details}
-						onClick={() => setDetails(!details)}
+						pressed={details !== null}
+						onClick={() => setDetails(details ? null : 'details')}
 					>
 						<Info />
 					</AddressBarButton>
@@ -531,8 +533,8 @@ export function OpenThreadPane({
 				<div className="max-2xl:absolute max-2xl:inset-y-0 max-2xl:end-0 max-2xl:z-30 max-2xl:shadow-lg max-md:start-0 2xl:shrink-0">
 					<ThreadDetailsPanel
 						row={row}
-						covers={!window.matchMedia(BESIDE_THREAD).matches}
-						onClose={() => setDetails(false)}
+						covers={!window.matchMedia(`(min-width: ${BESIDE_THREAD})`).matches}
+						onClose={() => setDetails(null)}
 					/>
 				</div>
 			)}

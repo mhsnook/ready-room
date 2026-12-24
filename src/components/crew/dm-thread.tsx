@@ -36,6 +36,7 @@ import { StreamingReply, useStreamingLength } from './streaming-reply'
 import { AddressBar } from './address-bar'
 import { ClosedReceipt } from './closed-receipt'
 import { useComposer } from './composer'
+import { ToDecide } from './item-state'
 import { RoutedCompose } from './room-compose'
 
 const repliesText = (count: number) => plural(count, 'reply', 'replies')
@@ -89,11 +90,7 @@ export function ThreadFooter({ row }: { row: ThreadRow }) {
 					· {cardsWaitingText(row.waiting)}
 				</span>
 			)}
-			{row.thread.toDecide > 0 && (
-				<span data-testid="crew-dm-thread-to-decide">
-					· {row.thread.toDecide} to decide
-				</span>
-			)}
+			<ToDecide count={row.thread.toDecide} />
 		</Link>
 	)
 }

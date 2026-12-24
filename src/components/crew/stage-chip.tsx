@@ -21,13 +21,10 @@ const looks: Record<ThreadStageType, string> = {
 export function StageChip({
 	stage,
 	finishedWhen,
-	toDecide = 0,
 	segments = false,
 }: {
 	stage: ThreadStageType
 	finishedWhen: ReadonlyArray<ChecklistItemType>
-	// The items its pull request left that wait for an outcome.
-	toDecide?: number
 	segments?: boolean
 }) {
 	const listed =
@@ -65,14 +62,6 @@ export function StageChip({
 							)}
 						/>
 					))}
-				</span>
-			)}
-			{toDecide > 0 && (
-				<span
-					className="text-warning-800 text-meta font-medium"
-					data-testid="thread-to-decide"
-				>
-					{toDecide} to decide
 				</span>
 			)}
 		</span>

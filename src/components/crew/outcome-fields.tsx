@@ -13,6 +13,8 @@ import {
 	itemRef,
 	itemStateLabels,
 	OutcomeChoiceSchema,
+	takesIssue,
+	trimmedChoice,
 	type ItemOutcomeType,
 	type OutcomeChoiceType,
 } from '../../../shared/item-outcomes'
@@ -39,19 +41,14 @@ export const proposedDraft = (
 }
 
 // What the draft sends, or null while it is not a whole outcome.
-export function choiceOf(draft: OutcomeDraft): OutcomeChoiceType | null {
-	const { outcome, issue, text } = draft
-	return (
-		OutcomeChoiceSchema.safeParse({
-			outcome,
-			issue:
-				outcome === 'filed' || outcome === 'fixed-elsewhere'
-					? issue.trim() || null
-					: null,
-			text: outcome === 'parked' ? text.trim() || null : null,
-		}).data ?? null
-	)
-}
+export const choiceOf = (draft: OutcomeDraft): OutcomeChoiceType | null =>
+	OutcomeChoiceSchema.safeParse(
+		trimmedChoice({
+			outcome: draft.outcome,
+			issue: draft.issue.trim(),
+			text: draft.text.trim(),
+		})
+	).data ?? null
 
 const options = itemOutcomes.map((outcome) => ({
 	value: outcome,
@@ -94,7 +91,7 @@ export function OutcomeFields({
 					))}
 				</SelectContent>
 			</Select>
-			{(outcome === 'filed' || outcome === 'fixed-elsewhere') && (
+			{takesIssue(outcome) && (
 				<Input
 					value={draft.issue}
 					onChange={(event) =>

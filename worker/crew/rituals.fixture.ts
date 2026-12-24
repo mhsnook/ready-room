@@ -14,7 +14,10 @@ export const roomTable = (name: string) =>
 // `seed` writes rows as they were before the items' migration.
 export function ritualRoom(seed: (sql: Sql) => void = () => {}) {
 	const db = new DatabaseSync(':memory:')
-	db.exec(['ritual', 'parked_item', 'thread'].map(roomTable).join('\n'))
+	db.exec(
+		['ritual', 'parked_item', 'thread', 'message'].map(roomTable).join('\n')
+	)
+	db.exec('alter table message add column github text')
 	const sql: Sql = <T>(
 		strings: TemplateStringsArray,
 		...values: Array<string | number | null>

@@ -28,24 +28,27 @@ export const itemStateLabels: Record<ItemStateType, string> = {
 	parked: 'Parked',
 }
 
-// "Filed as sunlo#812", "Fixed elsewhere in sunlo#40", "Parked".
+// Before the reference: "Filed as sunlo#812", "Fixed elsewhere in sunlo#40".
+export const issueWord = (state: ItemStateType) =>
+	state === 'filed' ? 'as' : 'in'
+
 export const outcomeText = (item: {
 	state: ItemStateType
 	issue: string | null
 }) =>
-	`${itemStateLabels[item.state]}${item.issue ? ` ${item.state === 'filed' ? 'as' : 'in'} ${item.issue}` : ''}`
+	`${itemStateLabels[item.state]}${item.issue ? ` ${issueWord(item.state)} ${item.issue}` : ''}`
 
 // An item's text is anyone's text on a public repository, kept as one line.
 export const ITEM_TEXT_MAX = 300
 export const ItemTextSchema = z.string().trim().min(1).max(ITEM_TEXT_MAX)
 
 // An issue or a pull request, as the crew writes one: "sunlo#812" or
-// "owner/name#812".
+// "owner/name#812". "p#41" is an item (itemRef).
 export const IssueRefSchema = z
 	.string()
 	.trim()
 	.regex(
-		/^[\w.-]+(\/[\w.-]+)?#\d+$/,
+		/^(?!p#)[\w.-]+(\/[\w.-]+)?#\d+$/i,
 		'An issue is project#123 or owner/name#123'
 	)
 
@@ -70,3 +73,17 @@ export const OutcomeChoiceSchema = z
 		path: ['issue'],
 	})
 export type OutcomeChoiceType = z.infer<typeof OutcomeChoiceSchema>
+
+export const takesIssue = (outcome: ItemOutcomeType | null) =>
+	outcome === 'filed' || outcome === 'fixed-elsewhere'
+
+// A choice with only what its outcome takes: an issue, or a rewording.
+export const trimmedChoice = <T extends ItemOutcomeType | null>(choice: {
+	outcome: T
+	issue?: string | null
+	text?: string | null
+}) => ({
+	outcome: choice.outcome,
+	issue: (takesIssue(choice.outcome) && choice.issue) || null,
+	text: (choice.outcome === 'parked' && choice.text) || null,
+})

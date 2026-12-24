@@ -102,10 +102,10 @@ export function ritualRoutes(api: ReturnType<typeof createApi>) {
 		),
 		async (c) => {
 			const { ids, ...choice } = c.req.valid('json')
-			const settled = await (await roomFor()).settleItems(ids, choice)
-			return settled.ok
-				? c.json({ changed: settled.changed })
-				: c.json({ error: settled.error }, settled.status)
+			const done = await (await roomFor()).settleItems(ids, choice)
+			return done.ok
+				? c.json({ ok: true })
+				: c.json({ error: done.error }, done.status)
 		}
 	)
 
@@ -113,10 +113,10 @@ export function ritualRoutes(api: ReturnType<typeof createApi>) {
 		'/crew/parked/put-back',
 		json(PutBackInputSchema, `Send { ids }, at most ${PARKED_BATCH_MAX} ids`),
 		async (c) => {
-			const back = await (await roomFor()).putBackItems(c.req.valid('json').ids)
-			return back.ok
-				? c.json({ changed: back.changed })
-				: c.json({ error: back.error }, back.status)
+			const done = await (await roomFor()).putBackItems(c.req.valid('json').ids)
+			return done.ok
+				? c.json({ ok: true })
+				: c.json({ error: done.error }, done.status)
 		}
 	)
 
@@ -130,10 +130,12 @@ export function ritualRoutes(api: ReturnType<typeof createApi>) {
 		}),
 		json(ParkedTextInputSchema, 'Send { text }'),
 		async (c) => {
-			const ok = await (
+			const done = await (
 				await roomFor()
-			).editParked(c.req.valid('param').id, c.req.valid('json').text)
-			return ok ? c.json({ ok }) : c.json({ error: 'No such item' }, 404)
+			).rewordItem(c.req.valid('param').id, c.req.valid('json').text)
+			return done.ok
+				? c.json({ ok: true })
+				: c.json({ error: done.error }, done.status)
 		}
 	)
 }

@@ -64,11 +64,11 @@ export function SidePanel({
 // screen each keep their own, as the app sidebar does: the panel covers the
 // timeline on a phone (SidePanelSlot), so one left open on a wide screen must
 // not cover it once the window narrows. `wide` opens on a screen with room
-// for it beside the timeline.
-export function useSidePanel<T>(wide: T | null) {
+// for it beside the timeline, at least `beside` wide.
+export function useSidePanel<T>(wide: T | null, beside = '64rem') {
 	const isMobile = useIsMobile()
 	const [onWide, setOnWide] = useState<T | null>(() =>
-		window.matchMedia('(min-width: 64rem)').matches ? wide : null
+		window.matchMedia(`(min-width: ${beside})`).matches ? wide : null
 	)
 	const [onPhone, setOnPhone] = useState<T | null>(null)
 	return isMobile

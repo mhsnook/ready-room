@@ -2,7 +2,7 @@ import { isCrewKey } from '../../shared/crew'
 import {
 	itemRef,
 	outcomeText,
-	type ItemOutcomeType,
+	trimmedChoice,
 	type ItemStateType,
 	type OutcomeChoiceType,
 } from '../../shared/item-outcomes'
@@ -11,7 +11,7 @@ import type { ProposalType } from '../../shared/rituals'
 // An item a closed pull request left unchecked (docs/threads.md, "A pull
 // request's items"). `step` follows spec/threads/items.spock; the room's item
 // methods save what it returns, and nothing else writes an item's state,
-// issue or proposal.
+// issue, text or proposal.
 
 export type ItemLife = {
 	id: number
@@ -20,9 +20,6 @@ export type ItemLife = {
 	text: string
 	proposal: ProposalType | null
 }
-
-// The follow-up thread that owns the item, or null for one with none.
-export type ItemThread = 'open' | 'closed' | null
 
 export type ItemEvent =
 	// propose_outcomes. `members`: the agents in the item's thread.
@@ -47,6 +44,7 @@ export type ItemEvent =
 	| { type: 'dismissDraft'; card: string }
 	| { type: 'settle'; choice: OutcomeChoiceType }
 	| { type: 'putBack' }
+	| { type: 'reword'; text: string }
 	// mark_parked.
 	| { type: 'mark'; choice: OutcomeChoiceType }
 	// The admin closes the thread, with a choice for the item when it is from
@@ -63,32 +61,29 @@ const refuse = (error: string) => ({
 	error,
 })
 
-// Where a box that is new on a closed pull request starts.
-export const foundIn = (thread: ItemThread): ItemStateType =>
-	thread === 'open' ? 'waiting' : 'parked'
-
-const takesIssue = (outcome: ItemOutcomeType) =>
-	outcome === 'filed' || outcome === 'fixed-elsewhere'
-
-const settled = (item: ItemLife, choice: OutcomeChoiceType) => ({
-	ok: true as const,
-	item: {
-		...item,
-		state: choice.outcome,
-		issue: takesIssue(choice.outcome) ? (choice.issue ?? null) : null,
-		text: (choice.outcome === 'parked' && choice.text) || item.text,
-		proposal: null,
-	},
-})
+const settled = (item: ItemLife, choice: OutcomeChoiceType) => {
+	const { outcome, issue, text } = trimmedChoice(choice)
+	return {
+		ok: true as const,
+		item: {
+			...item,
+			state: outcome,
+			issue,
+			text: text ?? item.text,
+			proposal: null,
+		},
+	}
+}
 
 const onlyTheAdmin = (item: ItemLife) =>
 	refuse(
 		`${itemRef(item.id)} is settled already: ${outcomeText(item)}. Only the admin changes that.`
 	)
 
+// `threadOpen`: whether the item has a follow-up thread, and it is open.
 export function step(
 	item: ItemLife,
-	thread: ItemThread,
+	threadOpen: boolean,
 	event: ItemEvent
 ): ItemStepped {
 	switch (event.type) {
@@ -100,14 +95,7 @@ export function step(
 			}
 			if (item.state !== 'waiting') return onlyTheAdmin(item)
 			return proposed(item, event, {
-				outcome: event.choice.outcome,
-				issue: takesIssue(event.choice.outcome)
-					? (event.choice.issue ?? null)
-					: null,
-				text:
-					event.choice.outcome === 'parked'
-						? (event.choice.text ?? null)
-						: null,
+				...trimmedChoice(event.choice),
 				draft: null,
 			})
 		}
@@ -136,14 +124,14 @@ export function step(
 		case 'settle':
 			return settled(item, event.choice)
 		case 'putBack':
-			if (thread !== 'open') {
+			if (!threadOpen) {
 				return refuse(
 					`The thread ${itemRef(item.id)} came from is not open: park it instead.`
 				)
 			}
-			return item.state === 'waiting'
-				? { ok: true, item }
-				: { ok: true, item: { ...item, state: 'waiting', issue: null } }
+			return { ok: true, item: { ...item, state: 'waiting', issue: null } }
+		case 'reword':
+			return { ok: true, item: { ...item, text: event.text } }
 		case 'mark':
 			if (item.state === 'waiting') {
 				return refuse(
@@ -151,7 +139,6 @@ export function step(
 				)
 			}
 			if (item.state !== 'parked') return onlyTheAdmin(item)
-			if (event.choice.outcome === 'parked') return { ok: true, item }
 			return settled(item, event.choice)
 		case 'closeThread':
 			return item.state === 'waiting'

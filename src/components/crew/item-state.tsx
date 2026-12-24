@@ -1,5 +1,6 @@
 import { cn } from '@/lib/utils'
 import {
+	issueWord,
 	itemStateLabels,
 	type ItemStateType,
 } from '../../../shared/item-outcomes'
@@ -35,7 +36,7 @@ export function ItemStateChip({
 			{itemStateLabels[state]}
 			{issue && (
 				<span className="font-normal">
-					{state === 'filed' ? 'as' : 'in'} <IssueLink issue={issue} />
+					{issueWord(state)} <IssueLink issue={issue} />
 				</span>
 			)}
 		</span>
@@ -47,4 +48,17 @@ export function IssueLink({ issue }: { issue: string }) {
 	const [on, number] = issue.split('#')
 	const target = parseRef(githubHref(Number(number), on))
 	return target ? <RefLink target={target}>{issue}</RefLink> : issue
+}
+
+// How many of the items a thread's pull request left wait for an outcome.
+export function ToDecide({ count }: { count: number }) {
+	if (!count) return null
+	return (
+		<span
+			className="text-warning-800 text-meta shrink-0 font-medium"
+			data-testid="thread-to-decide"
+		>
+			{count} to decide
+		</span>
+	)
 }

@@ -6,7 +6,11 @@ import { toastError } from '@/components/ui/sonner'
 import { flash } from '@/lib/flash'
 import { parkedQuery, usePutBackItems, useSettleItems } from '@/lib/rituals'
 import { displayName } from '../../../shared/crew'
-import { itemRef, itemStateLabels } from '../../../shared/item-outcomes'
+import {
+	issueWord,
+	itemRef,
+	itemStateLabels,
+} from '../../../shared/item-outcomes'
 import type { ParkedItemType, ProposalType } from '../../../shared/rituals'
 import { IssueLink, ItemStateChip } from './item-state'
 import { MessageRef } from './message-ref'
@@ -111,7 +115,9 @@ export function ThreadItem({
 				)}
 			</div>
 			<p>{item.text}</p>
-			<ItemSource item={item} />
+			<p className="text-muted-foreground text-xs">
+				<ItemSource item={item} />
+			</p>
 			{item.proposal && (
 				<Proposal proposal={item.proposal} onFollow={onFollow} />
 			)}
@@ -129,13 +135,14 @@ export function useFlashedEntry(shown: boolean) {
 	return entry
 }
 
+// The heading an item sat under, and a link to where it was written.
 export function ItemSource({
 	item,
 }: {
 	item: Pick<ParkedItemType, 'heading' | 'source' | 'prUrl'>
 }) {
 	return (
-		<p className="text-muted-foreground text-xs">
+		<>
 			{item.heading && `${item.heading} · `}
 			<a
 				href={item.source}
@@ -146,7 +153,7 @@ export function ItemSource({
 				{item.source === item.prUrl ? 'description' : 'comment'}
 				<ExternalLink className="size-3" />
 			</a>
-		</p>
+		</>
 	)
 }
 
@@ -171,7 +178,7 @@ function Proposal({
 			</span>
 			{proposal.issue && (
 				<>
-					{proposal.outcome === 'filed' ? ' as ' : ' in '}
+					{` ${issueWord(proposal.outcome)} `}
 					<IssueLink issue={proposal.issue} />
 				</>
 			)}

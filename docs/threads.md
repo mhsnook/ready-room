@@ -154,7 +154,7 @@ A closed thread shows the receipt under its first message in its room, in place 
 | `close`         | Close thread on the wrap-up card (`answer`, with its outcome and ticks), or `POST /api/crew/threads/:root/close`, from the address bar or "Close it?" |
 | `reopen`        | `POST /api/crew/threads/:root/reopen`, from the closed receipt                                                                                        |
 
-An item has a `step` of its own, in `worker/crew/thread-items.ts`, which takes the item, whether its thread is open, and an event. `stepItems` on the room saves what it returns, and nothing else writes an item's state, issue or proposal.
+An item has a `step` of its own, in `worker/crew/thread-items.ts`, which takes the item, whether its thread is open, and an event. `stepItems` on the room saves what it returns, and nothing else writes an item's state, issue, text or proposal.
 
 | Item event in  | Sent by                                                                                                                 |
 | -------------- | ----------------------------------------------------------------------------------------------------------------------- |
@@ -165,6 +165,7 @@ An item has a `step` of its own, in `worker/crew/thread-items.ts`, which takes t
 | `dismissDraft` | dismissing that card (`answer`)                                                                                         |
 | `settle`       | `POST /api/crew/parked/settle`, from the thread's sidebar or the list                                                   |
 | `putBack`      | `POST /api/crew/parked/put-back`, from the thread's sidebar                                                             |
+| `reword`       | `PUT /api/crew/parked/:id`, from the list                                                                               |
 | `mark`         | an agent's `mark_parked` (`markParked`)                                                                                 |
 | `closeThread`  | closing the thread (`endThread`), with the wrap-up card's outcomes (`wrapUp.items` in its answer) when it is from there |
 
