@@ -2547,6 +2547,32 @@ export class CrewRoom extends Agent<Env, RoomStateType> {
 			: []
 	}
 
+	// What became of a card could not be delivered to the helper's run in a
+	// favour: its `memory` hears it. The turn ends, unless a run there is
+	// going or on its way, which will end it.
+	favourReportFailed({ agent, body, run }: CardReport): Array<Wake> {
+		const sql = this.sql.bind(this)
+		const root = favourOfRun(run)
+		const row = root ? favourRow(sql, root) : null
+		if (!row) return []
+		this.adminChanged(
+			agent,
+			`Your run could not hear this, so it waits here. ${body}`
+		)
+		const coming =
+			row.turn_message !== null ||
+			this.runStart(agent, run) !== null ||
+			queuedConversations(sql, agent).includes(run)
+		return row.turn === 'helper' && !coming
+			? this.stepFavour(row, {
+					type: 'turnEnded',
+					side: 'helper',
+					cardWaiting: this.openCards(threadPlace(row.root)).length > 0,
+					failed: true,
+				})
+			: []
+	}
+
 	private endAskerTurn(row: FavourRow, failed: boolean): Array<Wake> {
 		// A run that posted in the favour before failing heard the reply.
 		const heard = row.turn === 'asker' && row.posted === 1
@@ -3911,12 +3937,16 @@ export class CrewRoom extends Agent<Env, RoomStateType> {
 			const from = message.card.from
 			const picked =
 				from?.kind === 'redo'
-					? this.pickForStep(from, sketch, message.id)
+					? this.pickForStep(from, sketch, message.id, input.name)
 					: null
+			const run = this.postedIn(message)
+			// The flow's own conversation hears it too when it is not this one.
+			const approved =
+				picked?.approved && picked.approved.run !== run ? [picked.approved] : []
 			return {
 				ok: true,
 				reports: atRun(
-					this.postedIn(message),
+					run,
 					sketchPickReports({
 						agent,
 						title: subject,
@@ -3931,7 +3961,7 @@ export class CrewRoom extends Agent<Env, RoomStateType> {
 									}
 								: undefined,
 					})
-				),
+				).concat(approved),
 			}
 		}
 		const painting = message.card.paintings?.find(
@@ -3983,11 +4013,13 @@ export class CrewRoom extends Agent<Env, RoomStateType> {
 
 	// The admin went with one of the versions a redo offered: it becomes the
 	// step's picture in the flow, unless it was the step's current picture.
-	// Null when the flow is gone.
+	// `approved` is the wake when that approved the last step. Null when the
+	// flow is gone.
 	private pickForStep(
 		from: SketchOriginType,
 		sketch: SketchType,
-		messageId: string
+		messageId: string,
+		by: string
 	) {
 		const flow = this.messageById(from.messageId)
 		const steps = flow?.card?.sketches
@@ -3995,11 +4027,31 @@ export class CrewRoom extends Agent<Env, RoomStateType> {
 		if (!flow || !steps || !step) return null
 		const kept = currentSketch(step).id === sketch.id
 		const { id, label, idea } = sketch
-		this.saveSteps(
-			flow,
-			pickVersion(steps, from.step, { id, label, idea, messageId }, messageId)
+		const marked = pickVersion(
+			steps,
+			from.step,
+			{ id, label, idea, messageId },
+			messageId
 		)
-		return { kept }
+		this.saveSteps(flow, marked)
+		return { kept, approved: this.flowApprovedReport(flow, marked, by) }
+	}
+
+	// Wakes the helper of a favour that waited on this flow, once `marked`
+	// has every step approved. Null while a step is not, or if no favour did.
+	private flowApprovedReport(
+		flow: CrewMessageType,
+		marked: Array<SketchType>,
+		by: string
+	): CardReport | null {
+		if (!isCrewKey(flow.author) || !isApproved(marked)) return null
+		if (!holdsFavour(this.sql.bind(this), flow)) return null
+		const title = flow.card?.title ?? flow.body
+		return {
+			agent: flow.author,
+			body: `${by} ${approvalNote(title, { all: true })}`,
+			run: this.postedIn(flow),
+		}
 	}
 
 	// ---- Agent runs ---------------------------------------------------------
@@ -5316,10 +5368,8 @@ export class CrewRoom extends Agent<Env, RoomStateType> {
 				? approveFlow(steps)
 				: setApproval(steps, input.step, approved)
 			this.saveSteps(message, marked)
-			if (isApproved(marked) && holdsFavour(this.sql.bind(this), message)) {
-				const body = `${input.name} ${approvalNote(title, { all: true })}`
-				return { ok: true, report: { agent, run, body } }
-			}
+			const report = this.flowApprovedReport(message, marked, input.name)
+			if (report) return { ok: true, report }
 			this.adminChanged(
 				agent,
 				approvalNote(
