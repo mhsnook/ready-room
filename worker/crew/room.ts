@@ -233,6 +233,7 @@ import {
 	addSubflow,
 	approvalNote,
 	approveFlow,
+	isApproved,
 	findStep,
 	mixInCurrent,
 	pickVersion,
@@ -352,6 +353,7 @@ import {
 	conversationOf,
 	favourCardsForMemory,
 	githubDraftsInRun,
+	holdsFavour,
 	openCardCounts,
 } from './cards'
 import { keepsakesYaml } from './export'
@@ -3957,14 +3959,19 @@ export class CrewRoom extends Agent<Env, RoomStateType> {
 					: message.card.kind === 'handbook'
 						? 'suggestion for the handbook'
 						: `${message.card.kind} card`
-		// A dismissal wakes nobody: it would join whatever the agent is in the
-		// middle of. Its conversation hears it at its next run.
+		// A dismissal wakes nobody, unless a favour waits on the card: it would
+		// join whatever the agent is in the middle of. Its conversation hears it
+		// at its next run.
 		if (dismissed) {
-			this.adminChanged(
-				agent,
-				`dismissed your ${what}: ${subject}${mine ? `, and ${mine === 1 ? 'an older one' : `${mine} older ones`} with it` : ''}${input.feedback ? `. Their feedback: ${input.feedback}` : ''}`,
-				this.postedIn(message)
-			)
+			const run = this.postedIn(message)
+			const dismissal = `dismissed your ${what}: ${subject}${mine ? `, and ${mine === 1 ? 'an older one' : `${mine} older ones`} with it` : ''}${input.feedback ? `. Their feedback: ${input.feedback}` : ''}`
+			if (holdsFavour(this.sql.bind(this), message)) {
+				return {
+					ok: true,
+					reports: [{ agent, body: `${input.name} ${dismissal}`, run }],
+				}
+			}
+			this.adminChanged(agent, dismissal, run)
 			return { ok: true, reports: [] }
 		}
 		const body = `${input.name} answered "${action.label}" to your ${what}: ${subject}`
@@ -5275,7 +5282,8 @@ export class CrewRoom extends Agent<Env, RoomStateType> {
 	}
 
 	// The admin's controls on a flow. Approving is noted for the agent's next
-	// run; a redo or an expand wakes it.
+	// run, unless it ends a favour's wait on the flow; a redo or an expand
+	// wakes it.
 	stepAction(input: {
 		messageId: string
 		step: number
@@ -5297,17 +5305,27 @@ export class CrewRoom extends Agent<Env, RoomStateType> {
 		const title = message.card?.title ?? message.body
 		const { action } = input
 		const run = this.postedIn(message)
-		if (action.action === 'approve-all') {
-			this.saveSteps(message, approveFlow(steps))
-			this.adminChanged(agent, approvalNote(title, { all: true }), run)
-			return { ok: true, report: null }
-		}
-		if (action.action === 'approve' || action.action === 'unapprove') {
-			const approved = action.action === 'approve'
-			this.saveSteps(message, setApproval(steps, input.step, approved))
+		if (
+			action.action === 'approve-all' ||
+			action.action === 'approve' ||
+			action.action === 'unapprove'
+		) {
+			const all = action.action === 'approve-all'
+			const approved = action.action !== 'unapprove'
+			const marked = all
+				? approveFlow(steps)
+				: setApproval(steps, input.step, approved)
+			this.saveSteps(message, marked)
+			if (isApproved(marked) && holdsFavour(this.sql.bind(this), message)) {
+				const body = `${input.name} ${approvalNote(title, { all: true })}`
+				return { ok: true, report: { agent, run, body } }
+			}
 			this.adminChanged(
 				agent,
-				approvalNote(title, { index: input.step, step, approved }),
+				approvalNote(
+					title,
+					all ? { all } : { index: input.step, step, approved }
+				),
 				run
 			)
 			return { ok: true, report: null }

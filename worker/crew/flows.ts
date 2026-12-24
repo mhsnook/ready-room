@@ -90,6 +90,9 @@ export const addSubflow = (
 export const approveFlow = (steps: ReadonlyArray<SketchType>) =>
 	steps.map((step) => ({ ...step, status: 'approved' as const }))
 
+export const isApproved = (steps: ReadonlyArray<SketchType>) =>
+	steps.every((step) => step.status === 'approved')
+
 const stepName = (title: string, index: number, step: SketchType) => {
 	const current = currentSketch(step)
 	return `step ${stepLabel(index)} of your flow "${title}" (sketch ${current.id}: ${current.idea})`
@@ -115,8 +118,8 @@ export function stepRequestReport(input: {
 	return `${request.by} wants ${stepName(title, index, step)} expanded into a sub-flow.${note}\n\nDraw the sub-flow with sketch_screens: layout "flow", expands ${id}. Start from the screen this step shows, and end where the next step of the flow begins.`
 }
 
-// What product-2 notes, without waking, when the admin approves a step or
-// the whole flow.
+// What product-2 hears when the admin approves a step or the whole flow: a
+// note for its next run, or a wake for a favour that waits on the flow.
 export const approvalNote = (
 	title: string,
 	approval:
