@@ -13,6 +13,7 @@ import {
 	type CrewMessageType,
 	type GithubDraftType,
 } from '../../../shared/crew'
+import { itemRef } from '../../../shared/pull-request-items'
 import { filedPrompt } from '@/lib/claude-session'
 import { useFileDraft } from '@/lib/crew'
 import { projectsQuery } from '@/lib/projects'
@@ -99,6 +100,16 @@ export function GithubCard({
 					data-testid="github-draft-username-words"
 				>
 					{usernameWordsNote(message.card.usernameWords)}.
+				</p>
+			)}
+			{!!message.card?.covers?.length && (
+				<p
+					className="text-muted-foreground text-xs"
+					data-testid="github-draft-covers"
+				>
+					<CrewText
+						text={`${open ? 'Filing this settles' : 'Covers'} ${message.card.covers.map(itemRef).join(', ')}`}
+					/>
 				</p>
 			)}
 			{editing ? (

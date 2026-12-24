@@ -6,7 +6,12 @@ import {
 } from '../../shared/crew'
 import { linkHrefs, parseRef, type RefTarget } from '../../shared/refs'
 
-export { githubHref, parseRef, type RefTarget } from '../../shared/refs'
+export {
+	githubHref,
+	itemHref,
+	parseRef,
+	type RefTarget,
+} from '../../shared/refs'
 
 // The documents a message's text links to, in the order it first names
 // them.
@@ -51,3 +56,7 @@ export function resolveGithubRef(
 	const withRepos = projects.filter((project) => project.repos.length)
 	return withRepos.length === 1 ? at(withRepos[0]) : null
 }
+
+// The server only keeps github.com links; this holds if one slips through.
+export const safeUrl = (url: string) =>
+	url.startsWith('https://github.com/') ? url : undefined

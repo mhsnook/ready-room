@@ -1,0 +1,187 @@
+import { useState } from 'react'
+import { ExternalLink } from 'lucide-react'
+import { Button } from '@/components/ui/button'
+import { useSettleItem } from '@/lib/crew'
+import { useFlashItem } from '@/lib/flash'
+import type { ThreadRow } from '@/lib/open-threads'
+import {
+	displayName,
+	undecided,
+	type PullRequestItemType,
+	type ThreadType,
+} from '../../../shared/crew'
+import { itemRef } from '../../../shared/pull-request-items'
+import { listTypes } from '../../../shared/thread-lists'
+import { CrewText } from './crew-parts'
+import { ListOutcome } from './list-outcome'
+import { MessageRef } from './message-ref'
+import {
+	draftOf,
+	outcomeOf,
+	OutcomePicker,
+	type OutcomeDraft,
+} from './outcome-picker'
+import { Section } from './workspace-parts'
+
+const { title, name } = listTypes.pullRequest
+
+// How many of the items a thread's pull request left wait for an outcome.
+export function ToDecide({
+	thread,
+}: {
+	thread: Pick<ThreadType, 'pullRequest'>
+}) {
+	const count = undecided(thread).length
+	if (!count) return null
+	return (
+		<span
+			className="text-warning-800 text-meta shrink-0 font-medium"
+			data-testid="thread-to-decide"
+		>
+			{count} to decide
+		</span>
+	)
+}
+
+// In a thread's sidebar: what its pull request left, each with its outcome
+// or a way to give it one.
+export function ThreadItems({
+	row,
+	shownItem,
+}: {
+	row: ThreadRow
+	// The one a link led to.
+	shownItem: number | undefined
+}) {
+	const list = useFlashItem(shownItem)
+	const { pullRequest } = row.thread
+	if (!pullRequest.length) return null
+	const left = undecided(row.thread).length
+	return (
+		<Section title={`${title} · ${left ? `${left} to decide` : 'all settled'}`}>
+			<ul ref={list} className="divide-y" data-testid="thread-items">
+				{pullRequest.map((item) => (
+					<ThreadItem
+						key={item.id}
+						root={row.root.id}
+						item={item}
+						open={!row.closedAt}
+						draftCard={
+							row.replies.find(
+								(reply) =>
+									!reply.answer && reply.card?.covers?.includes(item.id)
+							)?.id
+						}
+					/>
+				))}
+			</ul>
+		</Section>
+	)
+}
+
+export function ThreadItem({
+	root,
+	item,
+	open,
+	draftCard,
+}: {
+	root: string
+	item: PullRequestItemType
+	open: boolean
+	// The message with a GitHub draft that holds the item, not filed yet.
+	draftCard?: string
+}) {
+	const settle = useSettleItem()
+	const [picked, setPicked] = useState<OutcomeDraft | null>(null)
+	const { proposal } = item
+	const draft = picked ?? draftOf(item.text, proposal?.to ?? null)
+	const to = outcomeOf(draft)
+	const choosing = open && (!item.to || !!picked)
+	return (
+		<li
+			className="space-y-1.5 rounded py-3 text-sm first:pt-0"
+			data-testid="thread-item"
+			data-state={item.to?.as ?? 'waiting'}
+			data-key={item.id}
+		>
+			<p>
+				<span className="text-muted-foreground text-meta me-1.5">
+					{itemRef(item.id)}
+				</span>
+				{item.text}
+			</p>
+			<p className="text-muted-foreground text-xs">
+				{item.heading && `${item.heading} · `}
+				<a
+					href={item.source}
+					target="_blank"
+					rel="noreferrer"
+					className="inline-flex items-center gap-0.5 hover:underline"
+				>
+					on GitHub
+					<ExternalLink className="size-3" />
+				</a>
+			</p>
+			{!item.to && proposal && (
+				<div
+					className="bg-muted/60 rounded px-2 py-1 text-xs"
+					data-testid="thread-item-proposal"
+				>
+					<CrewText
+						text={`${displayName(proposal.by)} proposes: ${name(proposal.to)}. ${proposal.why}`}
+					/>
+				</div>
+			)}
+			{!item.to && draftCard && (
+				<p className="text-xs">
+					In a draft for GitHub:{' '}
+					<MessageRef
+						id={draftCard}
+						className="text-primary-700 underline"
+						testId="thread-item-draft"
+					>
+						read and file it
+					</MessageRef>
+				</p>
+			)}
+			<div className="flex items-start gap-2">
+				<ListOutcome
+					list="pullRequest"
+					to={item.to}
+					state={choosing ? 'waiting' : 'settled'}
+					picker={
+						<OutcomePicker id={item.id} draft={draft} onChange={setPicked} />
+					}
+				/>
+				{choosing ? (
+					<Button
+						size="sm"
+						disabled={!to || settle.isPending}
+						data-testid="thread-item-settle"
+						onClick={() =>
+							to &&
+							settle.mutate(
+								{ root, id: item.id, to },
+								{ onSuccess: () => setPicked(null) }
+							)
+						}
+					>
+						{to && !picked ? 'Accept' : 'Settle'}
+					</Button>
+				) : (
+					open && (
+						<Button
+							size="sm"
+							variant="ghost"
+							className="-my-1"
+							data-testid="thread-item-change"
+							onClick={() => setPicked(draftOf(item.text, item.to))}
+						>
+							Change
+						</Button>
+					)
+				)}
+			</div>
+		</li>
+	)
+}

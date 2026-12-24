@@ -5,10 +5,12 @@ import { Button } from '@/components/ui/button'
 import { toastError } from '@/components/ui/sonner'
 import { cn } from '@/lib/utils'
 import { dayLabel } from '@/lib/format'
+import { useFlashItem } from '@/lib/flash'
 import { parkedPrompt } from '@/lib/claude-session'
 import { projectsQuery } from '@/lib/projects'
 import { parkedQuery, useEditParked, useSetParkedState } from '@/lib/rituals'
 import { githubPrefix } from '../../../shared/crew'
+import { itemRef } from '../../../shared/pull-request-items'
 import {
 	PARKED_BATCH_MAX,
 	parkedStateLabels,
@@ -41,12 +43,22 @@ function byPullRequest(items: Array<ParkedItemType>) {
 // What closed pull requests left unchecked, to triage later: one project's
 // in its room's details, or every project's on the settings page. The text
 // is from GitHub, so it is shown as plain text only.
-export function ParkedList({ project }: { project?: string }) {
+export function ParkedList({
+	project,
+	shownItem,
+}: {
+	project?: string
+	// The item a link led to, shown also when it is decided.
+	shownItem?: number
+}) {
+	const list = useFlashItem(shownItem)
 	const { data: all } = useSuspenseQuery(parkedQuery())
 	const { data: projects } = useSuspenseQuery(projectsQuery())
 	const [showAll, setShowAll] = useState(false)
 	const mine = all.filter((item) => !project || item.project === project)
-	const shown = mine.filter((item) => showAll || item.state === 'waiting')
+	const shown = mine.filter(
+		(item) => showAll || item.state === 'waiting' || item.id === shownItem
+	)
 	const decided = mine.length - mine.filter((i) => i.state === 'waiting').length
 	const setState = useSetParkedState()
 	const edit = useEditParked()
@@ -57,12 +69,12 @@ export function ParkedList({ project }: { project?: string }) {
 	return (
 		<div className="space-y-3 text-sm" data-testid="parked">
 			<p className="text-muted-foreground">
-				The boxes a pull request left unchecked when it closed, in its
-				description or its comments. Tick what is done, drop what is not worth
-				doing. The crew triages them too.
+				What closed pull requests left unchecked and you parked for later, or
+				had not settled when you closed their thread. Tick what is done, drop
+				what is not worth doing. The crew triages them too.
 			</p>
 			{shown.length ? (
-				<ul className="space-y-4">
+				<ul ref={list} className="space-y-4">
 					{byPullRequest(shown).map((group) => {
 						const first = group.items[0]
 						const waiting = group.items.filter(
@@ -215,7 +227,7 @@ function ParkedEntry({
 						{item.issue ? ` as ${item.issue}` : ''} ·{' '}
 					</span>
 				)}
-				{item.heading ? `${item.heading} · ` : ''}
+				{itemRef(item.id)} · {item.heading ? `${item.heading} · ` : ''}
 				<a
 					href={item.source}
 					target="_blank"

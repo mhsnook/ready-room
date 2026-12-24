@@ -15,17 +15,25 @@ import {
 	learningTargetName,
 	wrapUpAnswers,
 	wrapUpChoices,
+	undecided,
 	wrapUpState,
 	type CrewKey,
 	type CrewMessageType,
 	type LeftoverToType,
 	type WrapUpType,
 } from '../../../shared/crew'
+import { itemRef } from '../../../shared/pull-request-items'
 import { listTypes } from '../../../shared/thread-lists'
 import { CardFrame, useCardResolved } from './card-fold'
 import { AgentAvatar, ProjectAvatar, CrewText } from './crew-parts'
 import { DestinationPicker } from './destination-picker'
 import { ListOutcome } from './list-outcome'
+import {
+	draftOf,
+	outcomeOf,
+	OutcomePicker,
+	type OutcomeDraft,
+} from './outcome-picker'
 import { tick } from './thread-brief'
 
 // A member's proposal to close its thread. Folded once answered, to one
@@ -77,6 +85,9 @@ export function wrapUpOutcome(
 					([agent, count]) =>
 						`${plural(count, 'leftover', 'leftovers')} to ${displayName(agent)}`
 				),
+				...(wrapUp.pullRequest?.length
+					? [`${plural(wrapUp.pullRequest.length, 'item', 'items')} settled`]
+					: []),
 			].join(' · ')
 		}
 		default:
@@ -96,11 +107,26 @@ export function WrapUpBody({
 	const resolved = useCardResolved()
 	const answer = useAnswerCard()
 	const { data: projects = [] } = useQuery(projectsQuery())
-	const { data: members = [] } = useQuery({
+	const { data: thread } = useQuery({
 		...threadsQuery(),
 		select: (list) =>
-			list.threads.find((thread) => thread.root.id === message.parent)?.members,
+			list.threads.find((one) => one.root.id === message.parent),
 	})
+	const [outcomes, setOutcomes] = useState<
+		Readonly<Record<number, OutcomeDraft>>
+	>({})
+	// Until the card is answered, the thread's own items as they are now.
+	const items = message.answer
+		? (wrapUp.pullRequest ?? []).map((item) => ({
+				...item,
+				draft: draftOf(item.text, item.to),
+			}))
+		: (thread ? undecided(thread) : []).map(({ id, text, proposal }) => {
+				const draft =
+					outcomes[id] ??
+					draftOf(text, proposal?.to ?? listTypes.pullRequest.unsettled)
+				return { id, text, draft, to: outcomeOf(draft) }
+			})
 	const [picked, setPicked] = useState(() => wrapUpChoices(wrapUp))
 	const choices = resolved ? wrapUpChoices(wrapUp) : picked
 	const leftoverState = !message.answer
@@ -113,13 +139,21 @@ export function WrapUpBody({
 			{
 				messageId: message.id,
 				actionId,
-				wrapUp: actionId === 'close' ? choices : undefined,
+				wrapUp:
+					actionId === 'close'
+						? {
+								...choices,
+								pullRequest: items.flatMap(({ id, to }) =>
+									to ? [{ id, to }] : []
+								),
+							}
+						: undefined,
 			},
 			{ onError: (error) => toastError(error.message) }
 		)
 	const destinations = [
 		...new Set([
-			...members,
+			...(thread?.members ?? []),
 			...(isCrewKey(message.author) ? [message.author] : []),
 		]),
 	]
@@ -236,11 +270,47 @@ export function WrapUpBody({
 					))}
 				</Part>
 			)}
+			{items.length > 0 && (
+				<Part title={listTypes.pullRequest.title}>
+					{items.map((item) => (
+						<li
+							key={item.id}
+							className="space-y-1.5 py-1"
+							data-testid="thread-wrap-up-item"
+							data-key={item.id}
+						>
+							<p>
+								<span className="text-muted-foreground text-meta me-1.5">
+									{itemRef(item.id)}
+								</span>
+								{item.text}
+							</p>
+							<ListOutcome
+								list="pullRequest"
+								to={item.to}
+								state={message.answer ? 'settled' : 'waiting'}
+								picker={
+									<OutcomePicker
+										id={item.id}
+										draft={item.draft}
+										onChange={(draft) =>
+											setOutcomes({ ...outcomes, [item.id]: draft })
+										}
+									/>
+								}
+							/>
+						</li>
+					))}
+				</Part>
+			)}
 			{!resolved && (
 				<div className="flex flex-wrap gap-1">
 					<Button
 						size="sm"
-						disabled={answer.isPending}
+						// Without the thread, its items are not on the card yet.
+						disabled={
+							answer.isPending || !thread || items.some(({ to }) => !to)
+						}
 						data-testid="thread-wrap-up-close"
 						onClick={() => send('close')}
 					>

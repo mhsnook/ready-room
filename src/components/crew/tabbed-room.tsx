@@ -5,6 +5,7 @@ import {
 	MessageSquarePlus,
 	MessagesSquare,
 } from 'lucide-react'
+import { useNavigate, useSearch } from '@tanstack/react-router'
 import { useSuspenseQuery } from '@tanstack/react-query'
 import {
 	startsNoThread,
@@ -85,7 +86,23 @@ export function TabbedRoom({
 	// General's conversation and compose bar.
 	children: ReactNode
 }) {
-	const [panel, setPanel] = useSidePanel<'details' | 'threads'>('details')
+	const [chosenPanel, setChosenPanel] = useSidePanel<'details' | 'threads'>(
+		'details'
+	)
+	// A link to an item opens the sidebar on it, until the admin picks a panel.
+	const { item } = useSearch({ strict: false })
+	const navigate = useNavigate()
+	const panel = item ? 'details' : chosenPanel
+	const setPanel = (next: typeof chosenPanel) => {
+		setChosenPanel(next)
+		if (item) {
+			void navigate({
+				to: '.',
+				search: (prev) => ({ ...prev, item: undefined }),
+				replace: true,
+			})
+		}
+	}
 	const isNew = !!newThread && selected === NEW_THREAD
 	const openThread = useOpenThread()
 	const selectedRow = rows.find((row) => row.root.id === selected)
@@ -101,7 +118,11 @@ export function TabbedRoom({
 	const sidebar = !selected
 		? details?.(closePanel)
 		: selectedRow && (
-				<ThreadDetailsPanel row={selectedRow} onClose={closePanel} />
+				<ThreadDetailsPanel
+					row={selectedRow}
+					shownItem={item}
+					onClose={closePanel}
+				/>
 			)
 	const side =
 		panel === 'threads' ? (

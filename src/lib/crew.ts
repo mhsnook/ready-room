@@ -61,6 +61,7 @@ import {
 	type RunType,
 	type StepActionInputType,
 } from '../../shared/crew'
+import type { SettleInputType } from '../../shared/pull-request-items'
 import { isWeeklyCard, olderThan } from '../../shared/weekly'
 import { toastError } from '@/components/ui/sonner'
 import { adminFetch, adminRequest } from './api'
@@ -1167,6 +1168,24 @@ export function useCloseThread() {
 		mutationFn: async (root: string) =>
 			ThreadSchema.parse(
 				await adminFetch(`crew/threads/${root}/close`, { method: 'POST' })
+			),
+		onSuccess: (thread) => upsertThread(queryClient, thread),
+		onError: (error) => toastError(error.message),
+	})
+}
+
+export function useSettleItem() {
+	const queryClient = useQueryClient()
+	return useMutation({
+		mutationFn: async ({
+			root,
+			...input
+		}: SettleInputType & { root: string }) =>
+			ThreadSchema.parse(
+				await adminFetch(`crew/threads/${root}/settle`, {
+					method: 'POST',
+					json: input,
+				})
 			),
 		onSuccess: (thread) => upsertThread(queryClient, thread),
 		onError: (error) => toastError(error.message),

@@ -48,3 +48,33 @@ describe('a doc: link on a line of its own', () => {
 		})
 	})
 })
+
+// Each link's target, by its text.
+const targets = (markdown: string) => {
+	const tree = fromMarkdown(markdown)
+	remarkCrew({ projects: ['tide'], repos: ['example/tide'] })(tree)
+	const found: Array<[string, string]> = []
+	visit(tree, 'link', (node: Link) => {
+		const [child] = node.children
+		found.push([child.type === 'text' ? child.value : '', node.url])
+	})
+	return found
+}
+
+describe('references in prose', () => {
+	it('links an item apart from an issue', () => {
+		expect(
+			targets('p#41 is in tide#40; see #41, (p#42) and example/tide#3.')
+		).toEqual([
+			['p#41', 'item:41'],
+			['tide#40', 'github:tide#40'],
+			['#41', 'github:41'],
+			['p#42', 'item:42'],
+			['example/tide#3', 'github:example/tide#3'],
+		])
+	})
+
+	it('leaves code and longer words alone', () => {
+		expect(targets('`p#41`, app#41 and p#41x')).toEqual([])
+	})
+})

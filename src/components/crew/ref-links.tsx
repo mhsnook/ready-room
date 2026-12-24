@@ -7,10 +7,14 @@ import {
 	githubIssueUrl,
 	type SharedPlaceType,
 } from '../../../shared/crew'
-import { documentsQuery } from '@/lib/crew'
+import { itemRef } from '../../../shared/pull-request-items'
+import { parkedStateLabels } from '../../../shared/rituals'
+import { listTypes } from '../../../shared/thread-lists'
+import { documentsQuery, threadsQuery } from '@/lib/crew'
 import { documentStatus } from '@/lib/documents'
 import { dayLabel } from '@/lib/format'
 import { projectsQuery } from '@/lib/projects'
+import { parkedQuery } from '@/lib/rituals'
 import { placeLink, threadLink } from '@/lib/room-tabs'
 import { resolveGithubRef, type RefTarget } from '@/lib/refs'
 import { DocumentLink } from './document-link'
@@ -59,6 +63,8 @@ export function RefLink({
 			)
 		case 'room':
 			return <RoomLink place={target.place}>{children}</RoomLink>
+		case 'item':
+			return <ItemLink id={target.id}>{children}</ItemLink>
 		default:
 			return target satisfies never
 	}
@@ -120,6 +126,59 @@ function DocumentRef({
 			<p className="font-medium">{document.name}</p>
 			<p className="text-muted-foreground mt-1">
 				{documentRoomName(document.room)} · {documentStatus(document)}
+			</p>
+		</RefCard>
+	)
+}
+
+// "p#41", an item a closed pull request left: it opens in its thread's
+// sidebar, or on the parked list once the thread is closed and it is there.
+function ItemLink({ id, children }: { id: number; children: ReactNode }) {
+	const { data: thread } = useQuery({
+		...threadsQuery(),
+		select: ({ threads }) =>
+			threads.find((one) => one.pullRequest.some((item) => item.id === id)),
+	})
+	const { data: listed } = useQuery({
+		...parkedQuery(),
+		select: (items) => items.find((item) => item.id === id),
+	})
+	const left = thread?.pullRequest.find((item) => item.id === id)
+	const item = left ?? listed
+	if (!item) return <>{children}</>
+	const link = {
+		className: refLinkClass,
+		'data-testid': 'crew-item-link',
+		'data-key': id,
+		children: Children.count(children) ? children : itemRef(id),
+	}
+	return (
+		<RefCard
+			testId="crew-item-card"
+			testKey={String(id)}
+			trigger={
+				thread && !(thread.closedAt && listed) ? (
+					<Link
+						{...placeLink(thread.place)}
+						search={{ thread: thread.root.id, item: id }}
+						{...link}
+					/>
+				) : (
+					<Link
+						to="/settings/memories"
+						search={{ kind: 'parked', owner: listed?.project, item: id }}
+						{...link}
+					/>
+				)
+			}
+		>
+			<p>{item.text}</p>
+			<p className="text-muted-foreground mt-1 text-xs">
+				{listed
+					? `Parked: ${parkedStateLabels[listed.state]}`
+					: left?.to
+						? listTypes.pullRequest.name(left.to)
+						: 'To decide'}
 			</p>
 		</RefCard>
 	)

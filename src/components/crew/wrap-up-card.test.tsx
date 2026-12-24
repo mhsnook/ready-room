@@ -135,6 +135,27 @@ describe('the wrap-up card', () => {
 		}
 	})
 
+	it("lists the pull request's items the close settled", () => {
+		const pullRequest = [
+			{
+				id: 41,
+				text: 'Tick the dashboard',
+				to: { as: 'filed' as const, ref: 'tide#40' },
+			},
+		]
+		const settled = { ...wrapUp, pullRequest }
+		const html = renderToStaticMarkup(
+			<QueryClientProvider client={new QueryClient()}>
+				<WrapUpBody message={card('close')} wrapUp={settled} />
+			</QueryClientProvider>
+		)
+		expect(text(html)).toContain('p#41Tick the dashboard')
+		expect(text(html)).toContain('Filed as tide#40')
+		expect(wrapUpOutcome(card('close').answer!, settled)).toContain(
+			'1 item settled'
+		)
+	})
+
 	it('offers its answers and its ticks only while it waits', () => {
 		const waiting = text(render(null))
 		expect(waiting).toContain('Close thread')

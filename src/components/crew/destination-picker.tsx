@@ -16,7 +16,8 @@ export function DestinationPicker<T>({
 	onChoose,
 }: {
 	label: string
-	value: T
+	// Null until one is chosen.
+	value: T | null
 	options: ReadonlyArray<T>
 	keyOf: (option: T) => string
 	nameOf: (option: T) => string
@@ -28,7 +29,7 @@ export function DestinationPicker<T>({
 	}))
 	return (
 		<Select
-			value={keyOf(value)}
+			value={value === null ? null : keyOf(value)}
 			items={items}
 			onValueChange={(key) => {
 				const chosen = options.find((option) => keyOf(option) === key)
@@ -36,7 +37,7 @@ export function DestinationPicker<T>({
 			}}
 		>
 			<SelectTrigger className="text-meta h-8 w-auto gap-1" aria-label={label}>
-				<SelectValue />
+				<SelectValue placeholder="Choose an outcome" />
 			</SelectTrigger>
 			<SelectContent>
 				{items.map((item) => (
