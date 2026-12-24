@@ -407,6 +407,9 @@ describe("a pull request's items in its thread", () => {
 		expect(threadItemsText(threadItems(sql, 't'))).toContain(
 			`- p#${b}: Not an issue`
 		)
+		setParkedState(sql, [a], 'dropped', null, AT)
+		settleItem(sql, { id: a, to: { as: 'parked' } }, AT)
+		expect(listed(sql)).toEqual([['a, reworded', 'waiting']])
 		setParkedState(sql, [a], 'filed', 'ready#40', AT)
 		settleItem(sql, { id: a, to: { as: 'fixed-elsewhere' } }, AT)
 		expect(listed(sql)).toEqual([])
