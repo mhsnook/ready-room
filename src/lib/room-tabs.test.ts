@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import type { CrewMessageType, ThreadType } from '../../shared/crew'
 import { threadsIn } from './open-threads'
-import { placeLink, tabRows } from './room-tabs'
+import { placeLink, tabRows, validateItemSearch } from './room-tabs'
 
 const ME = 'admin:dev'
 
@@ -108,5 +108,15 @@ describe('placeLink', () => {
 			params: { key: 'sunlo' },
 		})
 		expect(placeLink('ready')).toEqual({ to: '/' })
+	})
+})
+
+describe('validateItemSearch', () => {
+	it('keeps an id, as a number or as text, and nothing else', () => {
+		expect(validateItemSearch({ item: 41 })).toEqual({ item: 41 })
+		expect(validateItemSearch({ item: '41' })).toEqual({ item: 41 })
+		for (const item of [undefined, null, '', 'p#41', 0, -1, 1.5, true, [41]]) {
+			expect(validateItemSearch({ item })).toEqual({})
+		}
 	})
 })

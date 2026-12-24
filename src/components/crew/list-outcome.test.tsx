@@ -50,5 +50,14 @@ function check<K extends ListKey>(list: K) {
 	)
 }
 
+it('has no outcome to name while it waits with no proposal', () => {
+	const html = renderToStaticMarkup(
+		<ListOutcome list="pullRequest" to={null} state="waiting" picker="Pick" />
+	)
+	expect(html).toContain('data-state="waiting"')
+	expect(html).not.toContain('data-key')
+	expect(html).toContain('Pick')
+})
+
 describe('the outcome of a leftover', () => check('leftovers'))
 describe("the outcome of a pull request's item", () => check('pullRequest'))

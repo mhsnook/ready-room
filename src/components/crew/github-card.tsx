@@ -13,6 +13,7 @@ import {
 	type CrewMessageType,
 	type GithubDraftType,
 } from '../../../shared/crew'
+import { itemRef } from '../../../shared/pull-request-items'
 import { filedPrompt } from '@/lib/claude-session'
 import { useFileDraft } from '@/lib/crew'
 import { projectsQuery } from '@/lib/projects'
@@ -100,6 +101,9 @@ export function GithubCard({
 				>
 					{usernameWordsNote(message.card.usernameWords)}.
 				</p>
+			)}
+			{!!message.card?.covers?.length && (
+				<DraftCovers ids={message.card.covers} waiting={open} />
 			)}
 			{editing ? (
 				<DraftEditor draft={shown} onChange={setShown} />
@@ -249,6 +253,27 @@ function DraftEditor({
 				className="font-mono text-xs"
 				aria-label="Text, in Markdown"
 				data-testid="github-draft-body"
+			/>
+		</div>
+	)
+}
+
+// The items a closed pull request left that the draft holds.
+export function DraftCovers({
+	ids,
+	waiting,
+}: {
+	ids: ReadonlyArray<number>
+	waiting: boolean
+}) {
+	return (
+		<div
+			className="text-muted-foreground text-xs"
+			data-testid="github-draft-covers"
+			data-state={waiting ? 'waiting' : 'answered'}
+		>
+			<CrewText
+				text={`${waiting ? 'Filing this settles' : 'Covers'} ${ids.map(itemRef).join(', ')}`}
 			/>
 		</div>
 	)

@@ -1,7 +1,9 @@
 import type { PhrasingContent, Root } from 'mdast'
 import { SKIP, visit } from 'unist-util-visit'
 import { isBlockKind, type BlockKind } from '../../../shared/blocks'
-import { githubHref } from '../../lib/refs'
+import { parseItemRef } from '../../../shared/pull-request-items'
+import { ITEM_REFS } from '../../../shared/refs'
+import { githubHref, itemHref } from '../../lib/refs'
 
 interface CrewBlock {
 	type: 'crewBlock'
@@ -27,7 +29,7 @@ const issueRef = /(^|[^\w&#/.-])((?:(?:[\w.-]+\/)?[\w.-]+)?#\d+)(?![\w-])/g
 // A fenced block in a component's language, or in mermaid, becomes a
 // <figure> that CrewText draws as that component, an @mention in prose
 // renders bold, "#854" or "sunlo#854" becomes a link to that issue or
-// pull request, and a `doc:` link alone in its paragraph or list item is
+// pull request, "p#41" a link to that item, and a `doc:` link alone in its paragraph or list item is
 // marked a block, for CrewText to draw as a chip. `projects` are the
 // projects' keys, and `repos` the repositories they list.
 // Code is never touched, so JSON in a block keeps its "@name".
@@ -69,6 +71,12 @@ export function remarkCrew(
 		splitText(tree, mention, (name) => ({
 			type: 'strong',
 			children: [{ type: 'text', value: name }],
+		}))
+		// Before issueRef, which would read "p" as a project's key.
+		splitText(tree, ITEM_REFS, (ref) => ({
+			type: 'link',
+			url: itemHref(parseItemRef(ref)!),
+			children: [{ type: 'text', value: ref }],
 		}))
 		splitText(tree, issueRef, (ref) => {
 			const at = ref.lastIndexOf('#')

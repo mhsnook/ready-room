@@ -33,6 +33,7 @@ import {
 } from '../../../shared/crew'
 import { githubLogQuery } from '@/lib/crew'
 import { projectsQuery } from '@/lib/projects'
+import { safeUrl } from '@/lib/refs'
 import { dayLabel, timeLabel } from '@/lib/format'
 import { verifyOrigin } from '../../../shared/verify'
 import { issuePrompt } from '@/lib/claude-session'
@@ -62,10 +63,6 @@ const icons: Record<
 		merged: GitMerge,
 	},
 }
-
-// The server only keeps github.com links; this holds if one slips through.
-const safeUrl = (url: string) =>
-	url.startsWith('https://github.com/') ? url : undefined
 
 const itemPrompt = (item: GithubItemType) =>
 	issuePrompt({

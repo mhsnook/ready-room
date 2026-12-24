@@ -4,6 +4,7 @@ import {
 	type ListKey,
 	type OutcomeOf,
 } from '../../../shared/thread-lists'
+import { CrewText } from './crew-parts'
 
 // `proposed` is an outcome the item never got, on a card the thread moved
 // past.
@@ -19,21 +20,22 @@ export function ListOutcome<K extends ListKey>({
 	picker,
 }: {
 	list: K
-	to: OutcomeOf<K>
+	// Null while it waits with no proposal.
+	to: OutcomeOf<K> | null
 	state: ListOutcomeState
 	picker: ReactNode
 }) {
 	const { name, outcomeOf } = listTypes[list]
 	return (
-		<span
+		<div
 			className={
 				state === 'waiting' ? undefined : 'text-muted-foreground text-meta'
 			}
 			data-testid="list-outcome"
 			data-state={state}
-			data-key={outcomeOf(to)}
+			data-key={to ? outcomeOf(to) : undefined}
 		>
-			{state === 'waiting' ? picker : name(to)}
-		</span>
+			{state === 'waiting' ? picker : to && <CrewText text={name(to)} />}
+		</div>
 	)
 }

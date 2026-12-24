@@ -9,6 +9,7 @@ import {
 // Where a line of a thread goes: an agent, a project, or nowhere.
 export function DestinationPicker<T>({
 	label,
+	placeholder,
 	value,
 	options,
 	keyOf,
@@ -16,7 +17,9 @@ export function DestinationPicker<T>({
 	onChoose,
 }: {
 	label: string
-	value: T
+	// Shown while `value` is null.
+	placeholder?: string
+	value: T | null
 	options: ReadonlyArray<T>
 	keyOf: (option: T) => string
 	nameOf: (option: T) => string
@@ -28,7 +31,7 @@ export function DestinationPicker<T>({
 	}))
 	return (
 		<Select
-			value={keyOf(value)}
+			value={value === null ? null : keyOf(value)}
 			items={items}
 			onValueChange={(key) => {
 				const chosen = options.find((option) => keyOf(option) === key)
@@ -36,7 +39,7 @@ export function DestinationPicker<T>({
 			}}
 		>
 			<SelectTrigger className="text-meta h-8 w-auto gap-1" aria-label={label}>
-				<SelectValue />
+				<SelectValue placeholder={placeholder} />
 			</SelectTrigger>
 			<SelectContent>
 				{items.map((item) => (

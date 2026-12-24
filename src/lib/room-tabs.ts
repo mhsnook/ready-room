@@ -33,17 +33,30 @@ export const messagePlaceLink = (place: MessagePlaceType) =>
 		: placeLink(place)
 
 // A room route's search: its selected tab, by the thread's first message,
-// or a new thread. Without it, General.
+// or a new thread. Without it, General. `item` is the one of the thread's
+// items a link led to, by id, which its sidebar shows.
 export const validateThreadSearch = (
 	search: Record<string, unknown>
-): { thread?: string } =>
-	typeof search.thread === 'string' ? { thread: search.thread } : {}
+): { thread?: string; item?: number } => ({
+	...(typeof search.thread === 'string' && { thread: search.thread }),
+	...validateItemSearch(search),
+})
+
+export function validateItemSearch(search: Record<string, unknown>): {
+	item?: number
+} {
+	const { item } = search
+	const id =
+		typeof item === 'number' || typeof item === 'string' ? Number(item) : 0
+	return Number.isInteger(id) && id > 0 ? { item: id } : {}
+}
 
 // Selects a tab on whichever room's route is showing; null selects General.
 export const withThread =
 	(root: string | null) => (prev: Record<string, unknown>) => ({
 		...prev,
 		thread: root ?? undefined,
+		item: undefined,
 	})
 
 // For each thread whose tab the admin took off the strip, by its first

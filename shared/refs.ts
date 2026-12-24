@@ -1,9 +1,10 @@
 import { isSharedPlace, type SharedPlaceType } from './crew'
 
 // What a link in an agent's text points at inside the app: a room's document,
-// a thread, a message, a shared room, or an issue or pull request on GitHub. remarkCrew turns a bare "#854",
-// "sunlo#854" or "owner/name#854" into a `github:` link, so every kind
-// reaches CrewText as a link.
+// a thread, a message, a shared room, an item a pull request left, or an issue
+// or pull request on GitHub. remarkCrew turns a bare "#854", "sunlo#854" or
+// "owner/name#854" into a `github:` link, and "p#41" into an `item:` link, so
+// every kind reaches CrewText as a link.
 export type RefTarget =
 	| { kind: 'doc'; id: number }
 	// `on` is what came before the "#": a project's key or owner/name.
@@ -14,10 +15,13 @@ export type RefTarget =
 	| { kind: 'message'; id: string }
 	// A shared room, as in `room:project:sunlo` or `room:ready`.
 	| { kind: 'room'; place: SharedPlaceType }
+	// An item a closed pull request left (shared/pull-request-items.ts).
+	| { kind: 'item'; id: number }
 
 // "p#41" in prose, as the crew writes an item (itemRef), after the character
 // before it. No project can take the key "p".
 export const ITEM_REFS = /(^|[^\w&#/.-])(p#\d+)(?![\w-])/gi
+export const itemHref = (id: number) => `item:${id}`
 
 export const githubHref = (number: number, on?: string) =>
 	`github:${on ? `${on}#` : ''}${number}`
@@ -35,6 +39,8 @@ export function parseRef(href: string): RefTarget | null {
 	if (room) {
 		return isSharedPlace(room[1]) ? { kind: 'room', place: room[1] } : null
 	}
+	const item = /^item:(\d+)$/.exec(href)
+	if (item) return { kind: 'item', id: Number(item[1]) }
 	const github = /^github:(?:([\w.-]+(?:\/[\w.-]+)?)#)?(\d+)$/i.exec(href)
 	if (!github) return null
 	const number = Number(github[2])

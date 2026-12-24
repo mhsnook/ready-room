@@ -10,6 +10,9 @@ import {
 	type WrapUpStateType,
 	type WrapUpType,
 } from '../../../shared/crew'
+import type { ItemOutcomeType } from '../../../shared/pull-request-items'
+import { threadsQuery } from '@/lib/crew'
+import { renderOnPage, textOf } from './router.fixture'
 import { WrapUpBody, wrapUpOutcome } from './wrap-up-card'
 
 const AT = '2026-12-01T10:00:00.000Z'
@@ -88,6 +91,13 @@ const shown: Record<WrapUpStateType, [WrapUpAnswerType | null, RegExp | null]> =
 		withdrawn: ['withdrawn', /^Withdrawn: the thread went on$/],
 	}
 
+const waitingItem = (to: ItemOutcomeType | null, id: number) => ({
+	id,
+	text: 'Tick the dashboard',
+	to: null,
+	proposal: to && { to, why: '', by: 'product-1' },
+})
+
 describe('the wrap-up card', () => {
 	it('has a state for each way it is answered, and no other', () => {
 		const answers = [
@@ -133,6 +143,53 @@ describe('the wrap-up card', () => {
 		for (const outcome of outcomes ?? []) {
 			expect(outcome).toContain(`data-state="${state}"`)
 		}
+	})
+
+	it("lists the pull request's items the close settled", () => {
+		const pullRequest = [
+			{
+				id: 41,
+				text: 'Tick the dashboard',
+				to: { as: 'filed' as const, ref: 'tide#40' },
+			},
+		]
+		const settled = { ...wrapUp, pullRequest }
+		const html = renderToStaticMarkup(
+			<QueryClientProvider client={new QueryClient()}>
+				<WrapUpBody message={card('close')} wrapUp={settled} />
+			</QueryClientProvider>
+		)
+		expect(html).toContain(
+			'data-testid="thread-wrap-up-item" data-state="settled"'
+		)
+		expect(text(html)).toContain('p#41Tick the dashboard')
+		expect(text(html)).toContain('Filed as tide#40')
+		expect(wrapUpOutcome(card('close').answer!, settled)).toContain(
+			'1 item settled'
+		)
+	})
+
+	it("lists the pull request's items that wait, and names one that blocks closing", async () => {
+		const withItems = (
+			pullRequest: ReadonlyArray<ReturnType<typeof waitingItem>>
+		) =>
+			renderOnPage(<WrapUpBody message={card(null)} wrapUp={wrapUp} />, [
+				[
+					threadsQuery().queryKey,
+					{ threads: [{ root: { id: 'root' }, members: [], pullRequest }] },
+				],
+			])
+		const whole = await withItems([waitingItem(null, 41)])
+		expect(whole).toContain(
+			'data-testid="thread-wrap-up-item" data-state="waiting"'
+		)
+		expect(whole).not.toContain('thread-wrap-up-blocked')
+		const blocked = await withItems([
+			waitingItem({ as: 'parked' }, 41),
+			waitingItem({ as: 'filed', ref: '' }, 42),
+		])
+		expect(textOf(blocked)).toContain('Finish p#42 to close')
+		expect(textOf(render(null))).toContain('Loading what the thread holds')
 	})
 
 	it('offers its answers and its ticks only while it waits', () => {
