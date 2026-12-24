@@ -5823,21 +5823,28 @@ export class CrewRoom extends Agent<Env, RoomStateType> {
 		}
 	}
 
-	// The items a filed draft held, settled as filed where each waits: in its
-	// thread, or on the parked list. One the admin settled since stays as it is.
+	// The items a filed draft held, settled as filed in their thread while it
+	// is open, and on the parked list after. One decided since stays as it is.
 	private fileItems(ids: Array<number>, ref: string) {
-		const items = fileableItems(this.sql.bind(this), ids)
+		const sql = this.sql.bind(this)
+		const items = fileableItems(sql, ids).map((item) => ({
+			...item,
+			openThread:
+				item.thread && !threadRow(sql, item.thread)?.closed_at
+					? item.thread
+					: null,
+		}))
 		this.setParkedState({
-			ids: items.filter((item) => item.listed).map((item) => item.id),
+			ids: items.filter((item) => !item.openThread).map((item) => item.id),
 			state: 'filed',
 			issue: ref,
 		})
-		const inThreads = items.filter((item) => !item.listed)
-		for (const root of new Set(inThreads.map((item) => item.thread))) {
+		for (const root of new Set(items.map((item) => item.openThread))) {
+			if (!root) continue
 			this.settleInThread(
-				root!,
-				inThreads
-					.filter((item) => item.thread === root)
+				root,
+				items
+					.filter((item) => item.openThread === root)
 					.map(({ id }) => ({ id, to: { as: 'filed' as const, ref } }))
 			)
 		}

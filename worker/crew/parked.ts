@@ -304,14 +304,12 @@ export const threadOfItem = (sql: Sql, id: number) =>
 // An item's outcome in its thread. Parked puts it on the list, waiting, and
 // any other takes it off.
 export function settleItem(sql: Sql, { id, to }: SettleInputType, at: string) {
-	const parked = to.as === 'parked'
 	const text = (to.as === 'parked' && to.text) || null
-	const outcome = JSON.stringify(parked ? { as: 'parked' } : to)
+	const outcome = JSON.stringify(to.as === 'parked' ? { as: 'parked' } : to)
 	sql`
 		update parked_item set outcome = ${outcome}, proposal = null,
 			text = coalesce(${text}, text), updated_at = ${at},
-			state = iif(${parked ? 1 : 0}, state, 'waiting'),
-			issue = iif(${parked ? 1 : 0}, issue, null)
+			state = 'waiting', issue = null
 		where id = ${id}`
 }
 
@@ -328,8 +326,8 @@ export function proposeOutcome(
 // Which of these filing a draft settles: those no one has settled, in the
 // thread each waits in, or on the list.
 export const fileableItems = (sql: Sql, ids: ReadonlyArray<number>) =>
-	sql<{ id: number; text: string; thread: string | null; listed: number }>`
-		select id, text, thread, listed from parked_item
+	sql<{ id: number; thread: string | null }>`
+		select id, thread from parked_item
 		where id in (select value from json_each(${JSON.stringify(ids)}))
 			and iif(listed, state = 'waiting', outcome is null)
 		order by id`
