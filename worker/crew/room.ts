@@ -3118,9 +3118,10 @@ export class CrewRoom extends Agent<Env, RoomStateType> {
 			pullRequest: undecidedItems(sql, row.root).map((item) => ({
 				id: item.id,
 				text: item.text,
+				// An item the card's list leaves out came after the admin read it,
+				// so what an agent proposes for it is not taken as read.
 				to:
-					outcomes.get(item.id) ??
-					item.proposal?.to ??
+					(choices.pullRequest ? outcomes.get(item.id) : item.proposal?.to) ??
 					listTypes.pullRequest.unsettled,
 			})),
 		}
@@ -7210,7 +7211,10 @@ export class CrewRoom extends Agent<Env, RoomStateType> {
 		this.push({ type: 'parked' })
 		for (const root of new Set(items.map(({ id }) => threadOfItem(sql, id)))) {
 			const row = root ? threadRow(sql, root) : null
-			if (row) this.pushThread(row, null)
+			// The app would list an older one, without its replies.
+			if (row && (!row.closed_at || row.closed_at >= closedSince())) {
+				this.pushThread(row, null)
+			}
 		}
 	}
 
