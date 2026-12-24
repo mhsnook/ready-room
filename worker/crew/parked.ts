@@ -289,6 +289,18 @@ export const undecidedItems = (sql: Sql, root: string) =>
 		select id, text from parked_item
 		where thread = ${root} and outcome is null order by id`
 
+// What waits for the admin in every thread, oldest first.
+export const allUndecided = (sql: Sql) =>
+	sql<ParkedRow>`
+		select * from parked_item
+		where thread is not null and outcome is null order by at, id`.map(
+		(row) => ({ ...toParked(row), thread: row.thread! })
+	)
+
+export const threadOfItem = (sql: Sql, id: number) =>
+	sql<{ thread: string | null }>`
+		select thread from parked_item where id = ${id}`[0]?.thread ?? null
+
 // An item's outcome in its thread. Parked puts it on the list, waiting, and
 // any other takes it off.
 export function settleItem(sql: Sql, { id, to }: SettleInputType, at: string) {

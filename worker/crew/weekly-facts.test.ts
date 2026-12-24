@@ -5,6 +5,7 @@ import type { ProjectDataType } from '../../shared/project-data'
 import type { ParkedItemType } from '../../shared/rituals'
 import type { VerificationType } from '../../shared/verify'
 import {
+	followUpsWaiting,
 	briefFactsText,
 	briefNumbersPost,
 	FACTS_LIST_MAX,
@@ -133,6 +134,7 @@ const input = (change: Partial<WeeklyFactsInput> = {}): WeeklyFactsInput => ({
 		check({ id: 5, finishedAt: DAYS_AGO(9) }),
 	],
 	parked: [parked('waiting'), parked('waiting'), parked('done')],
+	undecided: [{ project: 'sunlo' }],
 	standards: { standards: [], adoption: [] },
 	readers: [reader('sunlo', true)],
 	crew: [
@@ -158,7 +160,9 @@ describe('weeklyFacts', () => {
 		// Closed ten days ago is in the copy but not in the week.
 		expect(sunlo.closed.map((one) => one.number)).toEqual([4])
 		expect(sunlo.copied).toBe(true)
-		expect(sunlo.parked).toBe(2)
+		expect(followUpsWaiting(sunlo)).toBe(
+			"2, and 1 to decide in pull requests' threads"
+		)
 		expect(sunlo.reader).toBe('activity')
 		expect(sunlo.standing).toBeNull()
 	})
@@ -269,7 +273,7 @@ describe('the numbers posted with the brief', () => {
 					'- Pull requests: 1 open (PR sunlo#1), 1 merged this week (PR sunlo#6)',
 					'- Issues: 1 open in the focus milestone (sunlo#2), 1 closed this week (sunlo#4), 2 open in all; 1 open item updated this week',
 					'- Browser checks this week: 1 passed, 1 failed (PR sunlo#6), 1 skipped; 1 waiting',
-					'- Parked items waiting: 2. Database: a database reader that the activity queries fit.',
+					"- Parked items waiting: 2, and 1 to decide in pull requests' threads. Database: a database reader that the activity queries fit.",
 				].join('\n'),
 				'**Parked projects**\n- Scenetest: 1 open pull request, 0 merged and 0 issues closed this week.',
 				'### The crew',

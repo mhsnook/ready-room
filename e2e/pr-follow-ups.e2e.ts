@@ -8,6 +8,7 @@ import {
 	eventually,
 	faux,
 	parked,
+	postInRoom,
 	postInThread,
 	postWebhook,
 	request,
@@ -192,6 +193,19 @@ describe("a pull request's items", () => {
 				by: 'product-1',
 			},
 		})
+
+		// From his own room too, as when the ritual could not wake him.
+		await postInRoom(
+			'product-1',
+			faux('propose_outcomes', {
+				proposals: [
+					{ item: `p#${two}`, outcome: 'not-an-issue', why: 'It is done.' },
+				],
+			})
+		)
+		await eventually(
+			async () => (await threadOf(root))?.pullRequest[1].proposal
+		)
 
 		const elsewhere = { as: 'fixed-elsewhere', ref: 'tide#9' } as const
 		expect((await settle(root, one, elsewhere)).status).toBe(200)
