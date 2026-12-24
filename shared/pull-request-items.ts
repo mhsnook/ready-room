@@ -36,7 +36,12 @@ export const ItemOutcomeSchema = z.discriminatedUnion('as', [
 	// `text` rewords it.
 	z.object({
 		as: z.literal('parked'),
-		text: z.string().trim().min(1).max(ITEM_TEXT_MAX).optional(),
+		text: z
+			.string()
+			.trim()
+			.min(1, 'A parked item needs some wording')
+			.max(ITEM_TEXT_MAX)
+			.optional(),
 	}),
 ])
 export type ItemOutcomeType = z.infer<typeof ItemOutcomeSchema>
