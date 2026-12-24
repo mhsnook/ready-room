@@ -527,13 +527,16 @@ export const githubRef = (
 ) => `${item.kind === 'pr' ? 'PR ' : ''}${prefix}#${item.number}`
 
 // How to name an issue in `at` from anywhere: "<project key>#854" for the
-// project's main repository, "owner/name#854" for any other.
+// project's main repository, "owner/name#854" for any other, and for a
+// project keyed "p", since "p#41" is an item a pull request left.
 export const githubPrefix = (
 	projects: Array<Pick<ProjectType, 'key' | 'repos'>>,
 	at: GithubRepoType
 ) => {
 	const project = projects.find((project) => project.key === at.project)
-	return project && sameRepo(mainRepo(project) ?? '', at.repo)
+	return project &&
+		project.key !== 'p' &&
+		sameRepo(mainRepo(project) ?? '', at.repo)
 		? project.key
 		: at.repo
 }
@@ -1311,7 +1314,6 @@ export const ThreadSchema = z.object({
 })
 export type ThreadType = z.infer<typeof ThreadSchema>
 
-// The items that wait for the admin's outcome.
 export const undecided = (thread: Pick<ThreadType, 'pullRequest'>) =>
 	thread.pullRequest.filter((item) => !item.to)
 

@@ -37,7 +37,6 @@ const IssueRef = v.pipe(
 	)
 )
 
-// An agent's proposals for the items its thread's pull request left.
 const proposeOutcomesTool = (agent: CrewKey) =>
 	defineTool({
 		name: 'propose_outcomes',

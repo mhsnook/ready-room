@@ -41,7 +41,7 @@ const DROPPED: Leftover = { dropped: true }
 const emptyLists: ThreadLists = { leftovers: [], pullRequest: [] }
 const outcomeIn = (items: ReadonlyArray<{ to: Leftover }>) =>
 	items.length ? ('agent' in items[0].to ? 'Sent' : 'Dropped') : null
-const ITEM = { id: 41, text: 'Tick the dashboard' }
+const ITEM = { id: 41 }
 const memberOf = (key: string) =>
 	(Object.keys(MEMBERS) as Array<Member>).find((m) => MEMBERS[m] === key)!
 
@@ -261,6 +261,7 @@ class Traced {
 		this.root ??= message(ROOT, 'github')
 		this.item = {
 			...ITEM,
+			text: 'Tick the dashboard',
 			heading: null,
 			source: 'https://github.com/example/tide/pull/7',
 			to: null,
@@ -285,7 +286,9 @@ class Traced {
 	}
 
 	adminSettles(to: ItemOutcomeType) {
-		this.settles(this.step({ type: 'settle', item: { ...ITEM, to } }).settled)
+		this.settles(
+			this.step({ type: 'settle', items: [{ id: ITEM.id, to }] }).settled
+		)
 		return this.log('State::admin_settles')
 	}
 
@@ -1006,12 +1009,16 @@ describe("a pull request's items", () => {
 	it('settles one, again if the admin changes their mind, while the thread is open', () => {
 		const item = { ...ITEM, to: { as: 'not-an-issue' as const } }
 		const settled = [{ ...item, list: 'pullRequest' }]
-		expect(step(holding, { type: 'settle', item })).toMatchObject({
+		expect(step(holding, { type: 'settle', items: [item] })).toMatchObject({
 			thread: life,
 			settled,
 		})
-		expect(step(life, { type: 'settle', item })).toMatchObject({ settled })
-		expect(step(closed, { type: 'settle', item })).toMatchObject({ ok: false })
+		expect(step(life, { type: 'settle', items: [item] })).toMatchObject({
+			settled,
+		})
+		expect(step(closed, { type: 'settle', items: [item] })).toMatchObject({
+			ok: false,
+		})
 	})
 })
 

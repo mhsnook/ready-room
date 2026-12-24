@@ -14,9 +14,7 @@ import { itemRef, type SettleInputType } from '../../shared/pull-request-items'
 import {
 	listKeys,
 	listTypes,
-	type ListItem,
 	type ListKey,
-	type Settled,
 	type SettledItem,
 	type SettledLists,
 	type ThreadLists,
@@ -73,9 +71,9 @@ export type ThreadEvent =
 			members: ReadonlyArray<string>
 			ids: ReadonlyArray<number>
 	  }
-	// The admin settles one of them, from the sidebar or by filing a draft that
-	// covers it. One settled already can be settled another way.
-	| { type: 'settle'; item: SettleInputType & { text: string } }
+	// The admin settles some of them, from the sidebar or by filing a draft
+	// that covers them. One settled already can be settled another way.
+	| { type: 'settle'; items: ReadonlyArray<SettleInputType> }
 	| { type: 'keepWorking'; id: string }
 	// `wrapUp` when the admin closes from the wrap-up card: its outcome,
 	// the learnings they left ticked or not, and its lists' items with the
@@ -120,6 +118,9 @@ const CLOSED = 'The admin closed this thread.'
 const NOT_IN = 'You are not in that thread.'
 const GONE = 'That wrap-up no longer waits.'
 
+// A closed thread's.
+const noLists: ThreadLists = { leftovers: [], pullRequest: [] }
+
 const moved = (thread: ThreadLife, wakesMembers = false) => ({
 	ok: true as const,
 	thread,
@@ -157,24 +158,17 @@ const strayLeftover = (
 		: null
 }
 
-// Each item as its list's type sends one nobody settled.
-export const unsettled = <K extends ListKey>(
-	list: K,
-	items: ReadonlyArray<ListItem<K>>
-): Array<Settled<K>> =>
-	items.map((item) => ({
-		...item,
-		to: listTypes[list].unsettled,
-	}))
-
+// Each item of a list with the outcome the admin chose, or without any
+// chosen, the one its type gives an item nobody settled.
 const settleList = <K extends ListKey>(
 	list: K,
 	waiting: ThreadLists,
 	chosen: SettledLists | undefined
 ) =>
-	(chosen?.[list] ?? unsettled(list, waiting[list])).map(
-		(item) => ({ ...item, list }) as SettledItem
-	)
+	(
+		chosen?.[list] ??
+		waiting[list].map((item) => ({ ...item, to: listTypes[list].unsettled }))
+	).map((item) => ({ ...item, list }) as SettledItem)
 
 // The admin and the members talk, and the admin's posts go to the members
 // (postInThread says which). A wrap-up describes the thread as it stood, so
@@ -230,18 +224,13 @@ export function step(thread: ThreadLife, event: ThreadEvent): Stepped {
 		}
 		case 'settle': {
 			if (thread.closedAt) return refuse(CLOSED)
-			const { item } = event
+			const settled = new Set(event.items.map(({ id }) => id))
+			const pullRequest = thread.lists.pullRequest.filter(
+				({ id }) => !settled.has(id)
+			)
 			return {
-				...moved({
-					...thread,
-					lists: {
-						...thread.lists,
-						pullRequest: thread.lists.pullRequest.filter(
-							({ id }) => id !== item.id
-						),
-					},
-				}),
-				settled: [{ ...item, list: 'pullRequest' }],
+				...moved({ ...thread, lists: { ...thread.lists, pullRequest } }),
+				settled: event.items.map((item) => ({ ...item, list: 'pullRequest' })),
 			}
 		}
 		case 'keepWorking':
@@ -259,7 +248,6 @@ export function step(thread: ThreadLife, event: ThreadEvent): Stepped {
 			)
 			const closed = withoutWrapUp(thread, wrapUp ? 'close' : 'closed', {
 				...thread,
-				lists: { ...thread.lists, pullRequest: [] },
 				closedAt: event.at,
 				closedBy: event.by,
 				brief: {
@@ -273,6 +261,7 @@ export function step(thread: ThreadLife, event: ThreadEvent): Stepped {
 			})
 			return {
 				...closed,
+				thread: { ...closed.thread, lists: noLists },
 				settled: listKeys.flatMap((list) =>
 					settleList(list, thread.lists, wrapUp?.lists)
 				),
