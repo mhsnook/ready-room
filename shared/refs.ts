@@ -23,6 +23,10 @@ export type RefTarget =
 export const ITEM_REFS = /(^|[^\w&#/.-])(p#\d+)(?![\w-])/gi
 export const itemHref = (id: number) => `item:${id}`
 
+// "p#41" in prose, as the crew writes an item (itemRef), after the character
+// before it. No project can take the key "p".
+export const ITEM_REFS = /(^|[^\w&#/.-])(p#\d+)(?![\w-])/gi
+
 export const githubHref = (number: number, on?: string) =>
 	`github:${on ? `${on}#` : ''}${number}`
 
