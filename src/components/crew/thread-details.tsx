@@ -16,7 +16,6 @@ export function ThreadDetailsPanel({
 	onClose,
 }: {
 	row: ThreadRow
-	// The item a link led to.
 	shownItem?: number
 	onClose: () => void
 }) {

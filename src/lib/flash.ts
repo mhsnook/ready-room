@@ -1,6 +1,5 @@
 import { useEffect, useRef } from 'react'
 
-// Scrolls to an element and flashes it.
 export function flash(element: Element) {
 	element.scrollIntoView({ behavior: 'smooth', block: 'center' })
 	element.animate(

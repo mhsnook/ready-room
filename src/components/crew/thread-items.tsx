@@ -1,4 +1,4 @@
-import { useState } from 'react'
+import { useState, type ReactNode } from 'react'
 import { ExternalLink } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import { useSettleItem } from '@/lib/crew'
@@ -10,13 +10,13 @@ import {
 	type PullRequestItemType,
 	type ThreadType,
 } from '../../../shared/crew'
-import { itemRef } from '../../../shared/pull-request-items'
 import { listTypes } from '../../../shared/thread-lists'
 import { CrewText } from './crew-parts'
 import { ListOutcome } from './list-outcome'
 import { MessageRef } from './message-ref'
 import {
 	draftOf,
+	ItemLine,
 	outcomeOf,
 	OutcomePicker,
 	type OutcomeDraft,
@@ -51,7 +51,6 @@ export function ThreadItems({
 	onFollow,
 }: {
 	row: ThreadRow
-	// The one a link led to.
 	shownItem: number | undefined
 	// Before a link in the list goes to a message in the thread.
 	onFollow?: () => void
@@ -83,6 +82,32 @@ export function ThreadItems({
 	)
 }
 
+// The heading an item sat under, and a link to where it was written.
+export function ItemSource({
+	heading,
+	href,
+	children,
+}: {
+	heading: string | null
+	href: string
+	children: ReactNode
+}) {
+	return (
+		<>
+			{heading && `${heading} · `}
+			<a
+				href={href}
+				target="_blank"
+				rel="noreferrer"
+				className="inline-flex items-center gap-0.5 hover:underline"
+			>
+				{children}
+				<ExternalLink className="size-3" />
+			</a>
+		</>
+	)
+}
+
 export function ThreadItem({
 	root,
 	item,
@@ -110,23 +135,11 @@ export function ThreadItem({
 			data-state={item.to?.as ?? 'waiting'}
 			data-key={item.id}
 		>
-			<p>
-				<span className="text-muted-foreground text-meta me-1.5">
-					{itemRef(item.id)}
-				</span>
-				{item.text}
-			</p>
+			<ItemLine id={item.id} text={item.text} />
 			<p className="text-muted-foreground text-xs">
-				{item.heading && `${item.heading} · `}
-				<a
-					href={item.source}
-					target="_blank"
-					rel="noreferrer"
-					className="inline-flex items-center gap-0.5 hover:underline"
-				>
+				<ItemSource heading={item.heading} href={item.source}>
 					on GitHub
-					<ExternalLink className="size-3" />
-				</a>
+				</ItemSource>
 			</p>
 			{!item.to && proposal && (
 				<div

@@ -3,13 +3,13 @@ import { Textarea } from '@/components/ui/textarea'
 import {
 	ITEM_TEXT_MAX,
 	ItemOutcomeSchema,
+	itemOutcomeNames,
 	itemRef,
 	type ItemOutcomeType,
 } from '../../../shared/pull-request-items'
 import { outcomesOf } from '../../../shared/thread-lists'
 import { DestinationPicker } from './destination-picker'
 
-// An outcome for a pull request's item, as the admin fills it in.
 export type OutcomeDraft = {
 	as: ItemOutcomeType['as'] | null
 	ref: string
@@ -30,15 +30,17 @@ export const outcomeOf = ({ as, ref, text }: OutcomeDraft) =>
 	ItemOutcomeSchema.safeParse({ as, ref: ref.trim() || undefined, text })
 		.data ?? null
 
-const names: Record<ItemOutcomeType['as'], string> = {
-	'not-an-issue': 'Not an issue',
-	'fixed-elsewhere': 'Fixed elsewhere',
-	filed: 'Filed',
-	parked: 'Park it',
+export function ItemLine({ id, text }: { id: number; text: string }) {
+	return (
+		<p>
+			<span className="text-muted-foreground text-meta me-1.5">
+				{itemRef(id)}
+			</span>
+			{text}
+		</p>
+	)
 }
 
-// The outcome, with the one field it takes: a reference, or the wording of a
-// parked item.
 export function OutcomePicker({
 	id,
 	draft,
@@ -55,7 +57,7 @@ export function OutcomePicker({
 				value={draft.as}
 				options={outcomesOf('pullRequest')}
 				keyOf={(as) => as}
-				nameOf={(as) => names[as]}
+				nameOf={(as) => itemOutcomeNames[as]}
 				onChoose={(as) => onChange({ ...draft, as })}
 			/>
 			{(draft.as === 'filed' || draft.as === 'fixed-elsewhere') && (

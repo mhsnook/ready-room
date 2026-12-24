@@ -1,6 +1,6 @@
 import { useState } from 'react'
 import { useSuspenseQuery } from '@tanstack/react-query'
-import { Check, ExternalLink, Undo2, X } from 'lucide-react'
+import { Check, Undo2, X } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import { toastError } from '@/components/ui/sonner'
 import { cn } from '@/lib/utils'
@@ -18,6 +18,7 @@ import {
 } from '../../../shared/rituals'
 import { ClaudeSessionLink } from './claude-session-link'
 import { EditableEntry } from './editable-entry'
+import { ItemSource } from './thread-items'
 import { Empty } from './workspace-parts'
 
 const fail = (error: Error) => toastError(error.message)
@@ -227,16 +228,10 @@ function ParkedEntry({
 						{item.issue ? ` as ${item.issue}` : ''} ·{' '}
 					</span>
 				)}
-				{itemRef(item.id)} · {item.heading ? `${item.heading} · ` : ''}
-				<a
-					href={item.source}
-					target="_blank"
-					rel="noreferrer"
-					className="inline-flex items-center gap-0.5 hover:underline"
-				>
+				{itemRef(item.id)} ·{' '}
+				<ItemSource heading={item.heading} href={item.source}>
 					{item.source === item.prUrl ? 'description' : 'comment'}
-					<ExternalLink className="size-3" />
-				</a>
+				</ItemSource>
 				{' · '}
 				{dayLabel(item.at)}
 				{waiting && (

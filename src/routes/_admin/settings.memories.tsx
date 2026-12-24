@@ -51,7 +51,6 @@ type SettingsSearch = {
 	owner?: string
 	q?: string
 	memory?: MemoryFilter
-	// The parked item a link led to.
 	item?: number
 }
 

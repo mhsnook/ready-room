@@ -3,6 +3,8 @@
 // sessions" (code.claude.com/docs/en/web-quickstart). Nothing is sent until
 // the admin presses send there.
 
+import { safeUrl } from './refs'
+
 const CLAUDE_CODE = 'https://claude.ai/code'
 
 export const TITLE_MAX = 120
@@ -46,9 +48,6 @@ export function claudeSessionUrl({
 	return `${CLAUDE_CODE}?${params.join('&')}`
 }
 
-const githubUrl = (url: string) =>
-	url.startsWith('https://github.com/') ? url : null
-
 export const issuePrompt = ({
 	repo,
 	number,
@@ -60,7 +59,7 @@ export const issuePrompt = ({
 	title: string
 	url: string
 }) =>
-	`Please address ${repo}#${number}: ${oneLine(title, TITLE_MAX)} (${githubUrl(url) ?? `https://github.com/${repo}/issues/${number}`})`
+	`Please address ${repo}#${number}: ${oneLine(title, TITLE_MAX)} (${safeUrl(url) ?? `https://github.com/${repo}/issues/${number}`})`
 
 export const parkedPrompt = ({
 	repo,
@@ -73,7 +72,7 @@ export const parkedPrompt = ({
 	prUrl: string
 	text: string
 }) =>
-	`Please address an item left unchecked on ${repo}#${number} (${githubUrl(prUrl) ?? `https://github.com/${repo}/pull/${number}`}): ${oneLine(text, 500)}`
+	`Please address an item left unchecked on ${repo}#${number} (${safeUrl(prUrl) ?? `https://github.com/${repo}/pull/${number}`}): ${oneLine(text, 500)}`
 
 // A filed card's brief, with the issue's link first so a clip keeps it.
 export const filedPrompt = (url: string, brief: Array<string | null>) =>

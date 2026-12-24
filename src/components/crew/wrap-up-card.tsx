@@ -22,7 +22,6 @@ import {
 	type LeftoverToType,
 	type WrapUpType,
 } from '../../../shared/crew'
-import { itemRef } from '../../../shared/pull-request-items'
 import { listTypes } from '../../../shared/thread-lists'
 import { CardFrame, useCardResolved } from './card-fold'
 import { AgentAvatar, ProjectAvatar, CrewText } from './crew-parts'
@@ -30,6 +29,7 @@ import { DestinationPicker } from './destination-picker'
 import { ListOutcome } from './list-outcome'
 import {
 	draftOf,
+	ItemLine,
 	outcomeOf,
 	OutcomePicker,
 	type OutcomeDraft,
@@ -117,10 +117,7 @@ export function WrapUpBody({
 	>({})
 	// Until the card is answered, the thread's own items as they are now.
 	const items = message.answer
-		? (wrapUp.pullRequest ?? []).map((item) => ({
-				...item,
-				draft: draftOf(item.text, item.to),
-			}))
+		? (wrapUp.pullRequest ?? [])
 		: (thread ? undecided(thread) : []).map(({ id, text, proposal }) => {
 				const draft =
 					outcomes[id] ??
@@ -279,24 +276,21 @@ export function WrapUpBody({
 							data-testid="thread-wrap-up-item"
 							data-key={item.id}
 						>
-							<p>
-								<span className="text-muted-foreground text-meta me-1.5">
-									{itemRef(item.id)}
-								</span>
-								{item.text}
-							</p>
+							<ItemLine id={item.id} text={item.text} />
 							<ListOutcome
 								list="pullRequest"
 								to={item.to}
 								state={message.answer ? 'settled' : 'waiting'}
 								picker={
-									<OutcomePicker
-										id={item.id}
-										draft={item.draft}
-										onChange={(draft) =>
-											setOutcomes({ ...outcomes, [item.id]: draft })
-										}
-									/>
+									'draft' in item && (
+										<OutcomePicker
+											id={item.id}
+											draft={item.draft}
+											onChange={(draft) =>
+												setOutcomes({ ...outcomes, [item.id]: draft })
+											}
+										/>
+									)
 								}
 							/>
 						</li>
