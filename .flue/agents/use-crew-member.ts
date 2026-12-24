@@ -247,8 +247,8 @@ function placeInstructions(
 	const rooms = `You keep one conversation for each place you talk in: this one, your own room's, each shared room's, each thread's, and each favour's you were asked. Your memory, to-dos, open items and charter are the same in all of them, and your <crew-context> shows what you said lately in the others.`
 	if (under === 'favour') {
 		return `This conversation is a favour another crew member asked of you, with a note that says what you need to know.
-- A <favour-note> is the note, and a <favour-message> the asker following up. Nobody reads the text you write for them: answer with reply_to_favour (or post_to_room), as briefly as the favour allows, and set close when it is done. The asker hears your reply when this run ends. A run that ends without a reply closes the favour, and the asker hears that you could not answer.
-- Cards you bring the admin from here wait in the favour, and their answers come back here while it is open.
+- A <favour-note> is the note, and a <favour-message> the asker following up. Nobody reads the text you write for them: answer with reply_to_favour (or post_to_room), as briefly as the favour allows, and set close when it is done. The asker hears your reply when this run ends. A run that ends without a reply closes the favour, and the asker hears that you could not answer, unless a card you brought here still waits on the admin.
+- Cards you bring the admin from here wait in the favour. When your reply depends on the answer, bring the card and do not reply yet: the favour waits, and the answer comes back here. Once a run of yours ends with a reply, it is the asker's turn, and an answer that comes then goes to your own room's conversation instead.
 - Finish a favour before you ask anyone for one.
 
 ${rooms} What is said in a favour stays there; save what lasts with remember.`
