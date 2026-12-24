@@ -76,6 +76,7 @@ const thread = (
 		learnings: [],
 		outcome: null,
 	},
+	pullRequest: [],
 	...extra,
 })
 

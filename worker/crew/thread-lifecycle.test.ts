@@ -12,14 +12,17 @@ import {
 	type AgentStatusType,
 	type BriefEditType,
 	type CrewMessageType,
+	type PullRequestItemType,
 	type ThreadBriefType,
 	type WaitingOnType,
 } from '../../shared/crew'
 import {
 	listPrompt,
 	type OutcomeOf,
+	type SettledItem,
 	type ThreadLists,
 } from '../../shared/thread-lists'
+import type { ItemOutcomeType } from '../../shared/pull-request-items'
 import { settledStatus } from './runs'
 import {
 	step,
@@ -35,9 +38,10 @@ type Leftover = OutcomeOf<'leftovers'>
 // The spec's two outcomes.
 const SENT: Leftover = { agent: 'product-1', as: 'todo' }
 const DROPPED: Leftover = { dropped: true }
-const emptyLists: ThreadLists = { leftovers: [] }
+const emptyLists: ThreadLists = { leftovers: [], pullRequest: [] }
 const outcomeIn = (items: ReadonlyArray<{ to: Leftover }>) =>
 	items.length ? ('agent' in items[0].to ? 'Sent' : 'Dropped') : null
+const ITEM = { id: 41 }
 const memberOf = (key: string) =>
 	(Object.keys(MEMBERS) as Array<Member>).find((m) => MEMBERS[m] === key)!
 
@@ -99,7 +103,8 @@ class Traced {
 		wrapUp: null,
 		lists: emptyLists,
 	}
-	settled: Extract<Stepped, { ok: true }>['settled'] = []
+	leftover: ReadonlyArray<{ to: Leftover }> = []
+	item: PullRequestItemType | null = null
 	root: CrewMessageType | null = null
 	replies: Array<CrewMessageType> = []
 	private running = new Set<Member>()
@@ -127,7 +132,11 @@ class Traced {
 
 	get waiting(): WaitingOnType {
 		return waitingOn(
-			{ root: this.root!, closedAt: this.life.closedAt },
+			{
+				root: this.root!,
+				closedAt: this.life.closedAt,
+				pullRequest: this.item ? [this.item] : [],
+			},
 			this.replies,
 			this.statuses
 		)
@@ -244,8 +253,65 @@ class Traced {
 	adminCloses() {
 		const closed = this.step({ type: 'close', by: ADMIN, at: AT })
 		this.answer(closed.answers)
-		this.settled = closed.settled
+		this.closes(closed.settled)
 		return this.log('State::admin_closes')
+	}
+
+	prCloses(woken: Array<Member> = []) {
+		this.root ??= message(ROOT, 'github')
+		this.item = {
+			...ITEM,
+			text: 'Tick the dashboard',
+			heading: null,
+			source: 'https://github.com/example/tide/pull/7',
+			to: null,
+			listed: null,
+			proposal: null,
+		}
+		this.life = {
+			...this.life,
+			lists: { ...this.life.lists, pullRequest: [ITEM] },
+		}
+		this.wake(woken)
+		return this.log('State::pr_closes')
+	}
+
+	agentProposesOutcome(m: Member) {
+		this.step({
+			type: 'proposeOutcomes',
+			by: MEMBERS[m],
+			members: Object.values(MEMBERS),
+			ids: [ITEM.id],
+		})
+		return this.log('State::agent_proposes_outcome', [m])
+	}
+
+	adminSettles(to: ItemOutcomeType) {
+		this.settles(
+			this.step({ type: 'settle', items: [{ id: ITEM.id, to }] }).settled
+		)
+		return this.log('State::admin_settles')
+	}
+
+	private closes(settled: Array<SettledItem>) {
+		this.leftover = settled.flatMap((item) =>
+			item.list === 'leftovers' ? [item] : []
+		)
+		this.settles(settled)
+	}
+
+	private settles(settled: Array<SettledItem>) {
+		for (const item of settled) {
+			if (item.list === 'pullRequest') {
+				this.item = { ...this.item!, to: item.to }
+			}
+		}
+	}
+
+	private get itemState() {
+		if (!this.item) return 'Unfound'
+		if (!this.item.to) return 'Undecided'
+		return this.item.to.as === 'parked' ? 'Parked' : 'Done'
 	}
 
 	agentProposesWrap(m: Member, leftover?: Leftover) {
@@ -284,7 +350,7 @@ class Traced {
 		return this.log('State::admin_keeps_working')
 	}
 
-	adminWrapsUp(leftovers: Array<Leftover> = []) {
+	adminWrapsUp(leftovers: Array<Leftover> = [], to?: ItemOutcomeType) {
 		const wrapUp = this.life.wrapUp!
 		const card = this.replies.find((reply) => reply.id === wrapUp.id)!
 		const closed = this.step({
@@ -296,13 +362,17 @@ class Traced {
 				outcome: card.body,
 				learnings: [],
 				lists: {
-					leftovers: leftovers.map((to) => ({ text: 'Announce it', to })),
+					leftovers: leftovers.map((place) => ({
+						text: 'Announce it',
+						to: place,
+					})),
+					pullRequest: to ? [{ ...ITEM, to }] : [],
 				},
 				members: Object.values(MEMBERS),
 			},
 		})
 		this.answer(closed.answers)
-		this.settled = closed.settled
+		this.closes(closed.settled)
 		return this.log('State::admin_wraps_up')
 	}
 
@@ -386,7 +456,8 @@ class Traced {
 					wrap: this.life.wrapUp ? memberOf(this.life.wrapUp.by) : null,
 					wrapped: this.life.brief.outcome !== null,
 					leftover: outcomeIn(this.life.lists.leftovers),
-					settled: outcomeIn(this.settled),
+					settled: outcomeIn(this.leftover),
+					item: this.itemState,
 				},
 			})
 		)
@@ -573,6 +644,35 @@ describe('what a thread waits on', () => {
 		expect(run.stage).toBe('ready-to-wrap')
 		expect(state(run)).toBe('you')
 		await traced('wrap-up-brief-edited', run)
+	})
+
+	it("pr_closes, agent_proposes_outcome and admin_settles: the pull request's item waits on the admin until they settle it", async () => {
+		const run = new Traced().prCloses(['a'])
+		expect(run.waiting.state).toBe('working')
+		run.runStarts('a').agentProposesOutcome('a').runEnds('a')
+		expect(state(run)).toBe('you')
+		run.adminSettles({ as: 'filed', ref: 'tide#9' })
+		expect(state(run)).toBe('no-answer')
+		run.adminSettles({ as: 'parked' })
+		await traced('pull-request-items', run)
+	})
+
+	it('pr_closes with nobody woken, and closing: an item nobody settled is parked, or goes where the card says', async () => {
+		const elsewhere = new Traced().prCloses()
+		expect(state(elsewhere)).toBe('you')
+		elsewhere.adminCloses()
+		expect(elsewhere.item?.to).toEqual({ as: 'parked' })
+		await traced('pull-request-closed', elsewhere)
+
+		const card = new Traced()
+			.prCloses(['a'])
+			.runStarts('a')
+			.agentProposesWrap('a')
+			.runEnds('a')
+			.prCloses()
+			.adminWrapsUp([], { as: 'not-an-issue' })
+		expect(card.item?.to).toEqual({ as: 'not-an-issue' })
+		await traced('pull-request-wrapped-up', card)
 	})
 
 	it('admin_posts after a quiet answer: no answer once the woken run ends without a word', async () => {
@@ -773,7 +873,7 @@ describe('a wrap-up', () => {
 		]
 		const ticked: ThreadLife = {
 			...waiting,
-			lists: { leftovers },
+			lists: { leftovers, pullRequest: [ITEM] },
 			brief: {
 				...EMPTY,
 				outcome: 'An older outcome',
@@ -804,6 +904,7 @@ describe('a wrap-up', () => {
 							to: { agent: 'product-2', as: 'open-item' },
 						},
 					],
+					pullRequest: [{ ...ITEM, to: { as: 'not-an-issue' } }],
 				},
 				members: ['product-2'],
 			},
@@ -827,17 +928,21 @@ describe('a wrap-up', () => {
 					text: 'Old palette',
 					to: { agent: 'product-2', as: 'open-item' },
 				},
+				{ ...ITEM, list: 'pullRequest', to: { as: 'not-an-issue' } },
 			],
 		})
 		expect(step(ticked, { type: 'close', by: ADMIN, at: AT })).toMatchObject({
 			ok: true,
 			thread: { brief: { outcome: null } },
 			answers: { id: 'w1', as: 'closed' },
-			settled: leftovers.map(({ text }) => ({
-				list: 'leftovers',
-				text,
-				to: DROPPED,
-			})),
+			settled: [
+				...leftovers.map(({ text }) => ({
+					list: 'leftovers',
+					text,
+					to: DROPPED,
+				})),
+				{ ...ITEM, list: 'pullRequest', to: { as: 'parked' } },
+			],
 		})
 		expect(
 			step(life, {
@@ -848,7 +953,7 @@ describe('a wrap-up', () => {
 					id: 'w1',
 					outcome: 'x',
 					learnings: [],
-					lists: { leftovers: [] },
+					lists: { leftovers: [], pullRequest: [] },
 					members: ['product-2'],
 				},
 			})
@@ -869,6 +974,51 @@ describe('a wrap-up', () => {
 			ok: false,
 			status: 409,
 			error: 'This thread is open.',
+		})
+	})
+})
+
+const propose = (thread: ThreadLife, by: string, ids: Array<number>) =>
+	step(thread, {
+		type: 'proposeOutcomes',
+		by,
+		members: ['product-1'],
+		ids,
+	})
+
+describe("a pull request's items", () => {
+	const holding = {
+		...life,
+		lists: { ...emptyLists, pullRequest: [ITEM] },
+	}
+	it("takes a member's proposals only for items that wait there", () => {
+		expect(propose(holding, 'product-1', [41])).toMatchObject({
+			ok: true,
+			thread: holding,
+			settled: [],
+		})
+		expect(propose(holding, 'product-2', [41])).toMatchObject({ ok: false })
+		expect(propose(holding, 'product-1', [41, 42])).toMatchObject({
+			error:
+				'Nothing was proposed: p#42 does not wait in this thread. The admin may have settled it already.',
+		})
+		expect(
+			propose({ ...holding, closedAt: AT }, 'product-1', [41])
+		).toMatchObject({ error: 'The admin closed this thread.' })
+	})
+
+	it('settles one, again if the admin changes their mind, while the thread is open', () => {
+		const item = { ...ITEM, to: { as: 'not-an-issue' as const } }
+		const settled = [{ ...item, list: 'pullRequest' }]
+		expect(step(holding, { type: 'settle', items: [item] })).toMatchObject({
+			thread: life,
+			settled,
+		})
+		expect(step(life, { type: 'settle', items: [item] })).toMatchObject({
+			settled,
+		})
+		expect(step(closed, { type: 'settle', items: [item] })).toMatchObject({
+			ok: false,
 		})
 	})
 })

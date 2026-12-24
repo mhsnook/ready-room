@@ -18,9 +18,9 @@ import { deliver, roomFor } from './crew'
 
 type Room = Awaited<ReturnType<typeof roomFor>>
 
-// A pull request closed: the room parks what it left unchecked, in its
-// description and its comments, then tells each ritual on for it about
-// what is new, in the thread under the pull request's line. Runs after the
+// A pull request closed: what it left unchecked, in its description and its
+// comments, goes in the thread under the pull request's line, where each
+// ritual on for it hears about what is new. Runs after the
 // webhook has answered, for every delivery of the close, so a failure is
 // logged and GitHub's redelivery tries again.
 export async function pullRequestClosed(room: Room, pr: ClosedPullRequest) {

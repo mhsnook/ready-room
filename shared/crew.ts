@@ -1,5 +1,10 @@
 import { z } from 'zod'
 import { openingLines } from './blocks'
+import {
+	ItemOutcomeSchema,
+	ListedSchema,
+	SettleInputSchema,
+} from './pull-request-items'
 import { COACH } from './weekly-plan'
 import { StatusLineSchema, WaitingBriefSchema } from './weekly'
 
@@ -526,13 +531,16 @@ export const githubRef = (
 ) => `${item.kind === 'pr' ? 'PR ' : ''}${prefix}#${item.number}`
 
 // How to name an issue in `at` from anywhere: "<project key>#854" for the
-// project's main repository, "owner/name#854" for any other.
+// project's main repository, "owner/name#854" for any other, and for a
+// project keyed "p", since "p#41" is an item a pull request left.
 export const githubPrefix = (
 	projects: Array<Pick<ProjectType, 'key' | 'repos'>>,
 	at: GithubRepoType
 ) => {
 	const project = projects.find((project) => project.key === at.project)
-	return project && sameRepo(mainRepo(project) ?? '', at.repo)
+	return project &&
+		project.key !== 'p' &&
+		sameRepo(mainRepo(project) ?? '', at.repo)
 		? project.key
 		: at.repo
 }
@@ -825,14 +833,21 @@ export const WrapUpSchema = z.object({
 	finishedWhen: z.array(ChecklistItemSchema),
 	learnings: z.array(LearningSchema),
 	leftovers: z.array(z.object({ text: z.string(), to: LeftoverToSchema })),
+	// What the thread's pull request left that closing from the card settled.
+	// Until then the card shows the thread's own, as they are now.
+	pullRequest: z
+		.array(SettleInputSchema.extend({ text: z.string() }))
+		.optional(),
 })
 export type WrapUpType = z.infer<typeof WrapUpSchema>
 
 // The admin's ticks on the card when they close the thread from it: one
-// per learning, and where each leftover goes.
+// per learning, where each leftover goes, and an outcome for each item the
+// thread's pull request left.
 export const WrapUpChoicesSchema = z.object({
 	keep: z.array(z.boolean()),
 	leftovers: z.array(LeftoverToSchema),
+	pullRequest: z.array(SettleInputSchema).optional(),
 })
 export type WrapUpChoicesType = z.infer<typeof WrapUpChoicesSchema>
 
@@ -895,6 +910,9 @@ export const CardSchema = z.object({
 	// repositories have none, and file to the oldest project's main one.
 	repo: GithubRepoSchema.optional(),
 	usernameWords: z.array(UsernameWordSchema).optional(),
+	// The items a closed pull request left that a "github" draft holds, by id:
+	// filing it settles them.
+	covers: z.array(z.number().int()).optional(),
 	sketches: z.array(SketchSchema).optional(),
 	// A sketches card without it shows options. Only a flow stores it now;
 	// cards from before keep 'options'.
@@ -1245,6 +1263,27 @@ export const BriefEditSchema = z
 	.partial()
 export type BriefEditType = z.infer<typeof BriefEditSchema>
 
+// An item the thread's pull request left. `to` is null until the admin
+// settles it, or closes the thread; `proposal` settles nothing.
+export const PullRequestItemSchema = z.object({
+	id: z.number().int(),
+	text: z.string(),
+	heading: z.string().nullable(),
+	// The description or the comment the box was in.
+	source: z.string(),
+	to: ItemOutcomeSchema.nullable(),
+	// Set once it is parked, and changed on the list from then on.
+	listed: ListedSchema.nullable(),
+	proposal: z
+		.object({
+			to: ItemOutcomeSchema,
+			why: z.string(),
+			by: z.enum(crewKeys),
+		})
+		.nullable(),
+})
+export type PullRequestItemType = z.infer<typeof PullRequestItemSchema>
+
 // A thread: a conversation of its own with the agent that owns it. The
 // admin's thread with an agent starts from the compose bar, from a message
 // in the room, or from a message in a project's room. Its first message is
@@ -1277,8 +1316,12 @@ export const ThreadSchema = z.object({
 	// message.
 	title: z.string().nullable(),
 	brief: ThreadBriefSchema,
+	pullRequest: z.array(PullRequestItemSchema),
 })
 export type ThreadType = z.infer<typeof ThreadSchema>
+
+export const undecided = (thread: Pick<ThreadType, 'pullRequest'>) =>
+	thread.pullRequest.filter((item) => !item.to)
 
 // What a thread or a favour is called.
 export const threadTitle = (
@@ -1400,7 +1443,7 @@ export type WaitingOnType = {
 
 // A run queued or going says so before a card that waits does (#99).
 export function waitingOn(
-	thread: Pick<ThreadType, 'root' | 'closedAt'>,
+	thread: Pick<ThreadType, 'root' | 'closedAt' | 'pullRequest'>,
 	replies: ReadonlyArray<CrewMessageType>,
 	statuses: Readonly<Record<string, AgentStatusType>>
 ): WaitingOnType {
@@ -1413,7 +1456,11 @@ export function waitingOn(
 		(key) => runIn(statuses[key], conversation) !== 'idle'
 	)
 	if (working.length) return { state: 'working', working }
-	if (cardWaits || lastWord(thread.root, replies) === 'agent') {
+	if (
+		cardWaits ||
+		undecided(thread).length ||
+		lastWord(thread.root, replies) === 'agent'
+	) {
 		return { state: 'you', working }
 	}
 	return { state: 'no-answer', working }

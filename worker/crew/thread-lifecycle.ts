@@ -10,11 +10,13 @@ import {
 	type ThreadBriefType,
 	type WrapUpAnswerType,
 } from '../../shared/crew'
+import { itemRef, type SettleInputType } from '../../shared/pull-request-items'
 import {
 	listKeys,
 	listTypes,
 	type ListKey,
 	type SettledItem,
+	type SettledLists,
 	type ThreadLists,
 } from '../../shared/thread-lists'
 
@@ -61,6 +63,17 @@ export type ThreadEvent =
 			members: ReadonlyArray<string>
 			leftovers: ThreadLists['leftovers']
 	  }
+	// A member's run with propose_outcomes, for these of its pull request's
+	// items. The room keeps the proposals, which settle nothing.
+	| {
+			type: 'proposeOutcomes'
+			by: string
+			members: ReadonlyArray<string>
+			ids: ReadonlyArray<number>
+	  }
+	// The admin settles some of them, from the sidebar or by filing a draft
+	// that covers them. One settled already can be settled another way.
+	| { type: 'settle'; items: ReadonlyArray<SettleInputType> }
 	| { type: 'keepWorking'; id: string }
 	// `wrapUp` when the admin closes from the wrap-up card: its outcome,
 	// the learnings they left ticked or not, and its lists' items with the
@@ -73,7 +86,7 @@ export type ThreadEvent =
 				id: string
 				outcome: string
 				learnings: ReadonlyArray<{ text: string; keep: boolean }>
-				lists: ThreadLists
+				lists: SettledLists
 				members: ReadonlyArray<string>
 			}
 	  }
@@ -90,7 +103,7 @@ export type Stepped =
 			// What a brief edit changed, a line each, for its receipt.
 			changes: Array<string>
 			answers: WrapUpAnswer | null
-			// The items a close settled, for the room to send.
+			// The items this settled, for the room to send.
 			settled: Array<SettledItem>
 	  }
 	| { ok: false; status: 409; error: string }
@@ -104,6 +117,9 @@ const refuse = (error: string) => ({
 const CLOSED = 'The admin closed this thread.'
 const NOT_IN = 'You are not in that thread.'
 const GONE = 'That wrap-up no longer waits.'
+
+// A closed thread's.
+const noLists: ThreadLists = { leftovers: [], pullRequest: [] }
 
 const moved = (thread: ThreadLife, wakesMembers = false) => ({
 	ok: true as const,
@@ -142,10 +158,17 @@ const strayLeftover = (
 		: null
 }
 
-// The items a list's type settles by itself, when the admin chose no
-// outcome for them.
-const unsettled = <K extends ListKey>(list: K, lists: ThreadLists) =>
-	lists[list].map((item) => ({ ...item, to: listTypes[list].unsettled }))
+// Each item of a list with the outcome the admin chose, or without any
+// chosen, the one its type gives an item nobody settled.
+const settleList = <K extends ListKey>(
+	list: K,
+	waiting: ThreadLists,
+	chosen: SettledLists | undefined
+) =>
+	(
+		chosen?.[list] ??
+		waiting[list].map((item) => ({ ...item, to: listTypes[list].unsettled }))
+	).map((item) => ({ ...item, list }) as SettledItem)
 
 // The admin and the members talk, and the admin's posts go to the members
 // (postInThread says which). A wrap-up describes the thread as it stood, so
@@ -188,6 +211,28 @@ export function step(thread: ThreadLife, event: ThreadEvent): Stepped {
 				},
 			}
 		}
+		case 'proposeOutcomes': {
+			if (!event.members.includes(event.by)) return refuse(NOT_IN)
+			if (thread.closedAt) return refuse(CLOSED)
+			const waiting = new Set(thread.lists.pullRequest.map(({ id }) => id))
+			const others = event.ids.filter((id) => !waiting.has(id))
+			return others.length
+				? refuse(
+						`Nothing was proposed: ${others.map(itemRef).join(', ')} ${others.length === 1 ? 'does' : 'do'} not wait in this thread. The admin may have settled ${others.length === 1 ? 'it' : 'them'} already.`
+					)
+				: moved(thread)
+		}
+		case 'settle': {
+			if (thread.closedAt) return refuse(CLOSED)
+			const settled = new Set(event.items.map(({ id }) => id))
+			const pullRequest = thread.lists.pullRequest.filter(
+				({ id }) => !settled.has(id)
+			)
+			return {
+				...moved({ ...thread, lists: { ...thread.lists, pullRequest } }),
+				settled: event.items.map((item) => ({ ...item, list: 'pullRequest' })),
+			}
+		}
 		case 'keepWorking':
 			if (thread.wrapUp?.id !== event.id) return refuse(GONE)
 			return withoutWrapUp(thread, 'keep-working')
@@ -216,10 +261,9 @@ export function step(thread: ThreadLife, event: ThreadEvent): Stepped {
 			})
 			return {
 				...closed,
+				thread: { ...closed.thread, lists: noLists },
 				settled: listKeys.flatMap((list) =>
-					(wrapUp?.lists[list] ?? unsettled(list, thread.lists)).map(
-						(item) => ({ ...item, list })
-					)
+					settleList(list, thread.lists, wrapUp?.lists)
 				),
 			}
 		}

@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest'
 import { COACH_RITUAL } from '../../shared/weekly-plan'
 import { defaultRituals, PARK_AND_MOVE_ON } from '../../shared/rituals'
 import { ritualRoom } from './rituals.fixture'
-import { boxesOf, parkBoxes, parkedItems } from './parked'
+import { boxesOf, keepBoxes, parkedItems } from './parked'
 import {
 	forgetProjectRituals,
 	ritual,
@@ -126,7 +126,7 @@ describe('rituals', () => {
 			merged: true,
 			body: '- [ ] a',
 		}
-		parkBoxes(sql, pr, boxesOf(pr, []), null, AT)
+		keepBoxes(sql, pr, boxesOf(pr, []), null, AT)
 		forgetProjectRituals(sql, 'sunlo')
 		expect(parkedItems(sql)).toEqual([])
 		expect(ritual(sql, PARK_AND_MOVE_ON)).toMatchObject({

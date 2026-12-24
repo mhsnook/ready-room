@@ -1,0 +1,3 @@
+{"action":"State::init","state":{"started":false,"closed":false,"goal":false,"runs":[["a","Idle"],["b","Idle"]],"last":"NoWord","cards":[],"wrap":null,"wrapped":false,"leftover":null,"settled":null,"item":"Unfound"}}
+{"action":"State::pr_closes","state":{"started":true,"closed":false,"goal":false,"runs":[["a","Idle"],["b","Idle"]],"last":"AdminWord","cards":[],"wrap":null,"wrapped":false,"leftover":null,"settled":null,"item":"Undecided"}}
+{"action":"State::admin_closes","state":{"started":true,"closed":true,"goal":false,"runs":[["a","Idle"],["b","Idle"]],"last":"AdminWord","cards":[],"wrap":null,"wrapped":false,"leftover":null,"settled":null,"item":"Parked"}}

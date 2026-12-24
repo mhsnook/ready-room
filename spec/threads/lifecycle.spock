@@ -10,14 +10,16 @@
 //   last and of the cards that wait, which is never stored.
 //
 // A thread also has lists, whose items the admin settles by giving each an
-// outcome (shared/thread-lists.ts). The model follows one item of one list,
-// the leftovers, which are there only while a wrap-up card waits.
+// outcome (shared/thread-lists.ts). The model follows one item of each: a
+// leftover, which is there only while a wrap-up card waits, and an item the
+// thread's pull request left (`item`), which is there from the moment the
+// pull request closed.
 
 type Member;
 
 // How many times the admin writes, answers a card, keeps a thread going or
-// reopens one. Each of those can wake a member, so an admin who never stops
-// keeps runs going for ever.
+// reopens one, or the thread's pull request closes. Each of those can wake a
+// member, so an admin who never stops keeps runs going for ever.
 const ACTS: Int;
 // How many times members wake each other with an @mention in a shared
 // room's thread. The hourly wake limit (takeAgentWake) bounds it in the room.
@@ -52,9 +54,18 @@ type Outcome =
     | Sent
     | Dropped
 
-// Where an item goes when the thread closes and nobody settled it, as its
+// Where a leftover goes when the thread closes and nobody settled it, as its
 // list's type says (`unsettled`).
 const UNSETTLED: Outcome = Dropped;
+
+type Item =
+    | Unfound
+    // For the admin to settle, whether an agent has proposed an outcome or not.
+    | Undecided
+    // On the project's parked list.
+    | Parked
+    // Not an issue, fixed elsewhere, or filed.
+    | Done
 
 struct State {
     started: Bool,
@@ -75,6 +86,7 @@ struct State {
     leftover: Option<Outcome>,
     // What became of the leftover when the thread was last closed.
     settled: Option<Outcome>,
+    item: Item,
     acts: Int,
     mentions: Int,
 }
@@ -92,6 +104,7 @@ impl State {
             wrapped: false,
             leftover: None,
             settled: None,
+            item: Unfound,
             acts: 0,
             mentions: 0,
         }
@@ -140,6 +153,47 @@ impl State {
             started: true,
             last: if by_agent { AgentWord } else { AdminWord },
             runs: self.wake(woken),
+        }
+    }
+
+    // The thread's pull request closes with a box that is new, for the first
+    // time or again: the room opens the thread under its line, or adds the item
+    // to the open one, and wakes the ritual's agents, or none when the ritual
+    // is off or the hour's wakes are spent. The line is nobody's word to
+    // answer, as the admin's own first message is.
+    action pr_closes(self) -> State {
+        require !self.closed;
+        require self.acts < ACTS;
+        let woken = one_of({m for m: Member}.subsets());
+        Self {
+            ..self,
+            started: true,
+            last: if self.started { self.last } else { AdminWord },
+            runs: self.wake(woken),
+            item: Undecided,
+            acts: self.acts + 1,
+        }
+    }
+
+    // propose_outcomes. A proposal is on the item for the admin to read, and
+    // moves nothing.
+    action agent_proposes_outcome(self, m: Member) -> State {
+        require self.runs[m] == Running;
+        require self.is_open();
+        require self.item == Undecided;
+        self
+    }
+
+    // From the thread's sidebar, or by filing a draft that covers the item. A
+    // settled item can be settled another way. It wakes nobody, and a wrap-up
+    // goes on waiting: its card shows the items as they are now.
+    action admin_settles(self) -> State {
+        require self.is_open();
+        require self.item != Unfound;
+        let to = one_of({Parked, Done});
+        Self {
+            ..self,
+            item: to,
         }
     }
 
@@ -292,7 +346,8 @@ impl State {
 
     // Close in the address bar, or "Close it?" on a quiet row, at any open
     // stage. A wrap-up that waits is answered "Closed", and nothing on it
-    // is kept: its leftovers go where their type sends an unsettled item.
+    // is kept: its leftovers go where their type sends an unsettled item, and
+    // so do the pull request's items, to the parked list.
     action admin_closes(self) -> State {
         require self.is_open();
         Self {
@@ -302,6 +357,7 @@ impl State {
             wrapped: false,
             leftover: None,
             settled: if self.leftover == None { None } else { Some(UNSETTLED) },
+            item: if self.item == Undecided { Parked } else { self.item },
         }
     }
 
@@ -311,6 +367,7 @@ impl State {
     action admin_wraps_up(self) -> State {
         require self.wrap != None;
         let chosen = one_of({Sent, Dropped});
+        let to = one_of({Parked, Done});
         Self {
             ..self,
             closed: true,
@@ -318,6 +375,7 @@ impl State {
             wrapped: true,
             leftover: None,
             settled: if self.leftover == None { None } else { Some(chosen) },
+            item: if self.item == Undecided { to } else { self.item },
         }
     }
 
@@ -335,6 +393,9 @@ impl State {
         any m: Member,
         has: Bool {
             self.open(has),
+            self.pr_closes(),
+            self.agent_proposes_outcome(m),
+            self.admin_settles(),
             self.admin_posts(),
             self.admin_edits_brief(has),
             self.agent_edits_brief(m, has),
@@ -364,8 +425,8 @@ impl State {
     }
 
     // A run going, or about to, says so before anything else. A thread with
-    // nothing running waits on the admin when a card waits or an agent wrote
-    // last, and has had no answer when the admin wrote last.
+    // nothing running waits on the admin when a card or an item waits or an
+    // agent wrote last, and has had no answer when the admin wrote last.
     fn waiting_on(self) -> WaitingOn {
         if !self.started {
             Nothing
@@ -373,7 +434,7 @@ impl State {
             if self.card_waits() { OnYou } else { Nothing }
         } else if self.owed() {
             OnAgent
-        } else if self.card_waits() || self.last == AgentWord {
+        } else if self.card_waits() || self.item == Undecided || self.last == AgentWord {
             OnYou
         } else {
             NoAnswer
@@ -388,7 +449,24 @@ impl State {
         self.leftover == None || self.wrap != None
     }
 
-    // Closing settles an item that waits, however the thread is closed.
+    fn undecided_only_while_open(self) -> Bool {
+        self.item != Undecided || self.is_open()
+    }
+
+    // No item is lost, and one the admin settled is not undecided again
+    // unless the pull request closes with another.
+    fn found_stays_found(self, next: State) -> Bool {
+        (self.item == Unfound || next.item != Unfound)
+        && (next.item != Undecided || self.item == Undecided || next.acts > self.acts)
+    }
+
+    // Closed without an outcome for it, an item goes on the parked list.
+    fn closing_parks(self, next: State) -> Bool {
+        !(self.is_open() && next.closed && !next.wrapped && self.item == Undecided)
+        || next.item == Parked
+    }
+
+    // Closing settles a leftover that waits, however the thread is closed.
     fn closing_settles(self, next: State) -> Bool {
         !(self.is_open() && next.closed) || ((next.settled == None) == (self.leftover == None))
     }
@@ -473,6 +551,7 @@ model proposed {
     invariants = [
         State::wrap_only_while_open,
         State::leftover_only_on_a_wrap_up,
+        State::undecided_only_while_open,
         State::not_on_you_while_working,
     ];
     step_properties = [
@@ -482,6 +561,8 @@ model proposed {
         State::wrapped_from_a_card,
         State::closing_settles,
         State::only_closing_settles,
+        State::found_stays_found,
+        State::closing_parks,
     ];
     properties = [State::always_closable];
     deadlock = false;

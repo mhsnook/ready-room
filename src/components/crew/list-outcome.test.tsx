@@ -1,7 +1,7 @@
+import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import { renderToStaticMarkup } from 'react-dom/server'
 import { describe, expect, it } from 'vitest'
 import {
-	listKeys,
 	listTypes,
 	outcomesOf,
 	type ListKey,
@@ -16,28 +16,39 @@ const shown: { [K in ListKey]: Array<[string, OutcomeOf<K>]> } = {
 		["Miles's open items", { agent: 'product-1', as: 'open-item' }],
 		['Dropped', { dropped: true }],
 	],
+	pullRequest: [
+		['Not an issue', { as: 'not-an-issue' }],
+		['Fixed elsewhere', { as: 'fixed-elsewhere' }],
+		['Filed as tide#40', { as: 'filed', ref: 'tide#40' }],
+		['Parked', { as: 'parked' }],
+	],
 }
 
-describe.each(listKeys)('the outcome of an item in %s', (list) => {
+function check<K extends ListKey>(list: K) {
 	const { outcomeOf } = listTypes[list]
 
 	it('is every outcome of the type, and no other', () => {
 		expect(shown[list].map(([, to]) => outcomeOf(to))).toEqual(outcomesOf(list))
 	})
 
-	it.each(shown[list])(
+	it.each<[string, OutcomeOf<K>]>(shown[list])(
 		'renders %s in every state, to pick only while it waits',
 		(name, to) => {
 			for (const state of listOutcomeStates) {
 				const html = renderToStaticMarkup(
-					<ListOutcome list={list} to={to} state={state} picker="Pick" />
+					<QueryClientProvider client={new QueryClient()}>
+						<ListOutcome list={list} to={to} state={state} picker="Pick" />
+					</QueryClientProvider>
 				)
 				expect(html).toContain(`data-state="${state}"`)
 				expect(html).toContain(`data-key="${outcomeOf(to)}"`)
-				expect(html.replaceAll('&#x27;', "'")).toContain(
-					`>${state === 'waiting' ? 'Pick' : name}<`
+				expect(html.replaceAll('&#x27;', "'").replace(/<[^>]+>/g, '')).toBe(
+					state === 'waiting' ? 'Pick' : name
 				)
 			}
 		}
 	)
-})
+}
+
+describe('the outcome of a leftover', () => check('leftovers'))
+describe("the outcome of a pull request's item", () => check('pullRequest'))
