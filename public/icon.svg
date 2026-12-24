@@ -1,0 +1,13 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 16 16">
+	<title>Ready Room</title>
+	<!-- One unit is one pixel of a 16px favicon: keep the stems and bars on
+	     whole units, or they blur in a browser tab. -->
+	<defs>
+		<path id="r" d="M0 0H3.1A2.9 3 0 0 1 4.5 5.6L6 10H3.9L2.65 6.2H2V10H0ZM2 2V4.2H2.9A1.05 1.1 0 0 0 2.9 2Z" />
+	</defs>
+	<rect id="ground" width="16" height="16" rx="3" fill="#0f7599" />
+	<g fill="#fff" fill-rule="evenodd">
+		<use href="#r" x="1" y="3" />
+		<use href="#r" x="9" y="3" />
+	</g>
+</svg>
