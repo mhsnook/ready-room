@@ -1,4 +1,5 @@
 import { useQuery } from '@tanstack/react-query'
+import { useIsMobile } from '@/hooks/use-mobile'
 import { documentsQuery } from '@/lib/crew'
 import { cardsWaitingText, type ThreadRow } from '@/lib/open-threads'
 import { documentIds } from '@/lib/refs'
@@ -20,6 +21,8 @@ export function ThreadDetailsPanel({
 	onClose: () => void
 }) {
 	const opened = useOpenedLine(row)
+	// The panel covers the thread on a phone (SidePanelSlot).
+	const isMobile = useIsMobile()
 	const linked = new Set(
 		[row.root, ...row.replies].flatMap((message) => documentIds(message.body))
 	)
@@ -36,7 +39,11 @@ export function ThreadDetailsPanel({
 			onClose={onClose}
 		>
 			<div className="space-y-6">
-				<ThreadItems row={row} shownItem={shownItem} />
+				<ThreadItems
+					row={row}
+					shownItem={shownItem}
+					onFollow={isMobile ? onClose : undefined}
+				/>
 				<Section title="About">
 					<div className="space-y-1.5 text-sm">
 						<p>{opened}</p>

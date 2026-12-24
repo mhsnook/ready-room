@@ -48,10 +48,13 @@ export function ToDecide({
 export function ThreadItems({
 	row,
 	shownItem,
+	onFollow,
 }: {
 	row: ThreadRow
 	// The one a link led to.
 	shownItem: number | undefined
+	// Before a link in the list goes to a message in the thread.
+	onFollow?: () => void
 }) {
 	const list = useFlashItem(shownItem)
 	const { pullRequest } = row.thread
@@ -72,6 +75,7 @@ export function ThreadItems({
 									!reply.answer && reply.card?.covers?.includes(item.id)
 							)?.id
 						}
+						onFollow={onFollow}
 					/>
 				))}
 			</ul>
@@ -84,12 +88,14 @@ export function ThreadItem({
 	item,
 	open,
 	draftCard,
+	onFollow,
 }: {
 	root: string
 	item: PullRequestItemType
 	open: boolean
 	// The message with a GitHub draft that holds the item, not filed yet.
 	draftCard?: string
+	onFollow?: () => void
 }) {
 	const settle = useSettleItem()
 	const [picked, setPicked] = useState<OutcomeDraft | null>(null)
@@ -139,6 +145,7 @@ export function ThreadItem({
 						id={draftCard}
 						className="text-primary-700 underline"
 						testId="thread-item-draft"
+						onFollow={onFollow}
 					>
 						read and file it
 					</MessageRef>
