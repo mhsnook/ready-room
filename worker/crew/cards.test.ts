@@ -8,6 +8,7 @@ import {
 	conversationOf,
 	favourCardsForMemory,
 	githubDraftsInRun,
+	holdsFavour,
 	openCardCounts,
 } from './cards'
 import type { Sql } from './paintings'
@@ -226,6 +227,50 @@ describe('a card a helper brought, on the asker’s turn', () => {
 		turnTo('helper')
 		expect(heard()).toBe(favourRun('favour'))
 		expect(favourCardsForMemory(sql, 'product-2', SINCE)).toEqual([])
+	})
+})
+
+describe('a card that ends a favour’s wait', () => {
+	const held = (
+		extra: Record<string, unknown>,
+		turn: 'asker' | 'helper',
+		run: RunKey = favourRun('favour')
+	) => {
+		const { sql, card } = cardsRoom()
+		insertFavour(
+			sql,
+			{
+				root: 'favour',
+				place: 'room:command-1',
+				parent: null,
+				asker: 'command-1',
+				asker_run: MAIN_RUN,
+				helper: 'product-2',
+				at: '2026-12-01T09:30:00.000Z',
+			},
+			{ ...askedFavour(false), turn }
+		)
+		card('c', run, extra)
+		const [row] = sql<{ place: string; card: string }>`
+			select place, card from message where id = 'c'`
+		return holdsFavour(sql, {
+			id: 'c',
+			place: row.place,
+			card: JSON.parse(row.card) as CrewMessageType['card'],
+			answer: null,
+		} as CrewMessageType)
+	}
+
+	it('is one that waits on the admin, on the helper’s turn', () => {
+		expect(held({}, 'helper')).toBe(true)
+		expect(held(flow([step(1, 'approved'), step(2)]), 'helper')).toBe(true)
+	})
+
+	it('is not one that asks nothing, one on the asker’s turn, or one from elsewhere', () => {
+		expect(held({ kind: 'know', actions: [] }, 'helper')).toBe(false)
+		expect(held({}, 'asker')).toBe(false)
+		expect(held({}, 'helper', MAIN_RUN)).toBe(false)
+		expect(held({}, 'helper', threadRun(ROOT))).toBe(false)
 	})
 })
 

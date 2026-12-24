@@ -18,6 +18,7 @@ import {
 import {
 	CONVERSATION,
 	ROOM,
+	type CardReport,
 	type CrewRoom,
 	type Wake,
 } from '../worker/crew/room'
@@ -240,6 +241,23 @@ export async function deliver(
 		attributes,
 	})
 }
+
+// Tells an agent what became of its card. That is already saved, so a
+// delivery that fails must not throw: a 500 would invite the admin to answer
+// again. A favour that waited on the card ends its helper's turn.
+export async function deliverReport(report: CardReport) {
+	const { agent, body, run } = report
+	await deliver(agent, 'crew.answer', body, undefined, run)
+		.catch(async (error: unknown) => {
+			logFailedReport(error)
+			const room = await roomFor()
+			await wake(await room.favourReportFailed(report), agent)
+		})
+		.catch(logFailedReport)
+}
+
+const logFailedReport = (error: unknown) =>
+	console.error('Could not deliver an answer to its agent', error)
 
 // The room counts the input as queued until a run reads it, so one that
 // never reaches the agent is taken back.

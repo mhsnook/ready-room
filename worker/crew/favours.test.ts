@@ -54,9 +54,12 @@ class Traced {
 	}
 
 	answerCard() {
-		this.cardWaiting = false
-		this.heard = helperHears(this.favour!) ? 'InFavour' : 'InMemory'
-		this.log('State::admin_answers_card')
+		this.settleCard('State::admin_answers_card')
+		return this
+	}
+
+	dismissCard() {
+		this.settleCard('State::admin_dismisses_card')
 		return this
 	}
 
@@ -78,6 +81,12 @@ class Traced {
 
 	trace() {
 		return this.lines.join('\n') + '\n'
+	}
+
+	private settleCard(name: string) {
+		this.cardWaiting = false
+		this.heard = helperHears(this.favour!) ? 'InFavour' : 'InMemory'
+		this.log(name)
 	}
 
 	private log(name: string, args: Array<boolean> = []) {
@@ -189,6 +198,15 @@ describe('a favour', () => {
 		expect(run.favour).toMatchObject({ turn: 'asker' })
 		expect(run.wakes).toEqual(['asker'])
 		await traced('card', run)
+	})
+
+	it('admin_dismisses_card: starts the helper’s next run in the favour, as an answer does', async () => {
+		const run = new Traced().ask('room').card().apply(helperEnds)
+		expect(helperHears(run.favour!)).toBe(true)
+		run.dismissCard().apply(helperEnds)
+		expect(run.favour).toMatchObject({ state: 'closed', closedBy: 'lapsed' })
+		expect(run.wakes).toEqual(['asker'])
+		await traced('card-dismissed', run)
 	})
 
 	it('admin_answers_card on the asker’s turn: goes to memory, and the favour goes on', async () => {
@@ -388,7 +406,9 @@ describe("a favour's briefing", () => {
 		expect(text).toContain('Capt Janeway asked you for a favour')
 		expect(text).toContain('Janeway: We ship Friday.')
 		expect(text).toContain('reply_to_favour')
-		expect(text).toContain('a run that ends without one closes the favour')
+		expect(text).toContain(
+			'a run that ends without one closes the favour, unless a card you brought here still waits on the admin'
+		)
 		expect(text).not.toContain('own room')
 	})
 })
