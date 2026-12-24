@@ -200,7 +200,12 @@ import {
 	namedWords,
 	personalDataRefusal,
 } from './github'
-import { optionLabel, paintingPickReports, sketchPickReports } from './picks'
+import {
+	optionLabel,
+	paintingPickReports,
+	sketchPickReports,
+	withApproval,
+} from './picks'
 import { answering, pickNotes } from './answers'
 import { sideBySideAnswers } from '../../shared/answers'
 import {
@@ -3939,29 +3944,26 @@ export class CrewRoom extends Agent<Env, RoomStateType> {
 				from?.kind === 'redo'
 					? this.pickForStep(from, sketch, message.id, input.name)
 					: null
-			const run = this.postedIn(message)
-			// The flow's own conversation hears it too when it is not this one.
-			const approved =
-				picked?.approved && picked.approved.run !== run ? [picked.approved] : []
+			const picks = atRun(
+				this.postedIn(message),
+				sketchPickReports({
+					agent,
+					title: subject,
+					sketch,
+					by: input.name,
+					step:
+						picked && from
+							? {
+									index: from.step,
+									flowTitle: from.title,
+									kept: picked.kept,
+								}
+							: undefined,
+				})
+			)
 			return {
 				ok: true,
-				reports: atRun(
-					run,
-					sketchPickReports({
-						agent,
-						title: subject,
-						sketch,
-						by: input.name,
-						step:
-							picked && from
-								? {
-										index: from.step,
-										flowTitle: from.title,
-										kept: picked.kept,
-									}
-								: undefined,
-					})
-				).concat(approved),
+				reports: withApproval(picks, picked?.approved ?? null),
 			}
 		}
 		const painting = message.card.paintings?.find(
