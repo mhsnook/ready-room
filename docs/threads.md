@@ -5,6 +5,7 @@ A thread is a conversation the admin has with the crew, in the room it lives in:
 - `worker/crew/thread-lifecycle.ts`: the lifecycle (`step`).
 - `worker/crew/threads.ts`: the `thread` table's queries, and its brief.
 - `shared/crew.ts`: what a thread waits on (`waitingOn`), its stage (`stageOf`), its title (`threadTitle`), and the wrap-up card's state (`wrapUpState`).
+- `shared/thread-lists.ts`: the types a thread's lists have ("Lists", below).
 - `src/components/crew/wrap-up-card.tsx` and `closed-receipt.tsx`: the wrap-up card and the closed receipt.
 - `spec/threads/lifecycle.spock`: the model.
 - `spec/threads/traces/`: runs of the module's tests, checked against the model.
@@ -50,6 +51,23 @@ The admin edits the brief from the gear in the thread's address bar (`PUT /api/c
 - **Learnings**: each with its text, who wrote it, its target, an agent (for its `memory`) or a project (for its rules), and `keep`, ticked to start. Only the admin changes `keep`; an agent's edit leaves it as it was. Nothing is written to a target until the admin closes the thread from a wrap-up card, and then only the learnings they left ticked there ("Closing and reopening", below).
 
 An agent names the thread only while it has no title; the admin renames it from the address bar or in the brief. A run's edits are in the receipt that ends the run in the thread, with its other workspace edits, an entry for each change ("set the goal: …", "ticked "…" in Finished when"). A receipt is not a word, so an edit leaves whose move it is where it was. A member's edit that changes the brief withdraws a waiting wrap-up ("The wrap-up", below). The admin's own edits add no receipt. `step` refuses an edit from outside the thread, to a closed thread, or with a learning for a project the room does not have, and the room checks every edit against `BriefEditSchema`, whichever way it came. Each member's run reads the brief and the stage in its `<crew-context>`.
+
+## Lists
+
+A thread has lists, each a set of lines of text, and a list has a type, which says what can become of an item. These are the types:
+
+| List               | Where its items are | What becomes of an item                                                                                 | When the thread closes and nobody settled it |
+| ------------------ | ------------------- | ------------------------------------------------------------------------------------------------------- | -------------------------------------------- |
+| Finished when      | the brief           | ticked, or not                                                                                          | stays as it is                               |
+| The admin's to-dos | the brief           | ticked, or not                                                                                          | stays as it is                               |
+| Learnings          | the brief           | kept, in an agent's memory or a project's rules, or not kept                                            | not kept                                     |
+| Leftovers          | the wrap-up card    | `todo`, on a member's to-do list; `open-item`, among a member's items open with the admin; or `dropped` | `dropped`                                    |
+
+Leftovers are declared in `shared/thread-lists.ts`, where a type is one entry of `listTypes`: its outcomes with what each means (`outcomes`), what the admin picks from (`choices`), the outcome of an item nobody settled (`unsettled`), and what an agent is told about the list (`prompt`, which `listPrompt` puts before the outcomes in a tool's description). The three lists in the brief are the brief's own ("The brief", above).
+
+An agent puts an outcome on an item as a proposal, and only the admin settles it. `step` holds the items nobody has settled as `lists` on the thread, and a close settles each: from the wrap-up card with the outcome the admin chose there, and otherwise with its type's `unsettled`. It returns them as `settled`, and the room sends each where its outcome says (`sendItem`). Leftovers come with a wrap-up and go with it: one that is withdrawn, replaced or kept working takes its leftovers along, unsettled.
+
+`ListOutcome` (`src/components/crew/list-outcome.tsx`) shows an item's outcome, as a picker while its `data-state` is `waiting` and as its name once it is `settled`. `src/components/crew/list-outcome.test.tsx` renders every choice of every type in both.
 
 ## The stage chip
 
@@ -112,14 +130,15 @@ A closed thread shows the receipt under its first message in its room, in place 
 | `close`         | Close thread on the wrap-up card (`answer`, with its outcome and ticks), or `POST /api/crew/threads/:root/close`, from the address bar or "Close it?" |
 | `reopen`        | `POST /api/crew/threads/:root/reopen`, from the closed receipt                                                                                        |
 
-| Event out                                                                                                                   | Received by                                                     |
-| --------------------------------------------------------------------------------------------------------------------------- | --------------------------------------------------------------- |
-| whether the post wakes the members                                                                                          | `postInThread`, which says whom                                 |
-| what a member's brief edit changed                                                                                          | the receipt that ends its run                                   |
-| the wrap-up card it answers, and how                                                                                        | `answerWrapUp`                                                  |
-| a `memory` row or a project rule for each kept learning, a `todo` or an `open_item` for each leftover, and one receipt line | the targets, and the thread; only on Close thread from the card |
-| `{ type: 'thread', thread }` with the title and brief                                                                       | the app, over the room's socket                                 |
-| the agent's status, with `in` and `queued`                                                                                  | the app, in the room's synced state                             |
+| Event out                                                                     | Received by                                                              |
+| ----------------------------------------------------------------------------- | ------------------------------------------------------------------------ |
+| whether the post wakes the members                                            | `postInThread`, which says whom                                          |
+| what a member's brief edit changed                                            | the receipt that ends its run                                            |
+| the wrap-up card it answers, and how                                          | `answerWrapUp`                                                           |
+| the items a close settled, each with its outcome                              | `sendItem`: a `todo`, an `open_item`, or nothing for one that is dropped |
+| a `memory` row or a project rule for each kept learning, and one receipt line | the targets, and the thread; only on Close thread from the card          |
+| `{ type: 'thread', thread }` with the title and brief                         | the app, over the room's socket                                          |
+| the agent's status, with `in` and `queued`                                    | the app, in the room's synced state                                      |
 
 Only members and the admin post or edit the brief, only members bring a card or propose a wrap-up, and nobody does any of them in a closed thread; a reply an agent was writing when the admin closed it is still saved.
 
@@ -129,10 +148,10 @@ The chip shows `waitingOn`, one state each, as `data-state`: `you` (amber "Waiti
 
 ## How it is checked
 
-- `scripts/check-spec.sh`, meant as a step of CI's check job: spock checks every model in `spec/`, then checks each trace in `spec/threads/traces/` against `lifecycle.spock`'s `module_trace` model. Those models check that a wrap-up waits only while the thread is open, that a closed thread wakes nobody, that a closed thread takes no new card, that an edit to the brief wakes nobody and leaves whose move it is, also when it withdraws a wrap-up, that a thread is wrapped up only from a wrap-up card that waited, that the chip never says "Waiting on you" while a run is queued or running, that every run ends once the admin stops, and that the admin can always close the thread.
+- `scripts/check-spec.sh`, meant as a step of CI's check job: spock checks every model in `spec/`, then checks each trace in `spec/threads/traces/` against `lifecycle.spock`'s `module_trace` model. Those models check that a wrap-up waits only while the thread is open, that a closed thread wakes nobody, that a closed thread takes no new card, that an edit to the brief wakes nobody and leaves whose move it is, also when it withdraws a wrap-up, that a thread is wrapped up only from a wrap-up card that waited, that a close settles a leftover that waits and nothing else does, and with its type's `unsettled` unless it is from the card, that the chip never says "Waiting on you" while a run is queued or running, that every run ends once the admin stops, and that the admin can always close the thread.
 - `worker/crew/thread-lifecycle.test.ts`: one test for each of the spec's actions, the goal's edits, the wrap-up, an edit to the brief while it waits, Keep working, both ways to close and reopening among them. Each drives `step` with statuses built by the room's own `settledStatus` and replies as the room stores them, asserts `waitingOn`, and writes what it read as a trace file snapshot, so a change that changes a trace shows in the diff and is checked against the model.
 - `e2e/thread-lifecycle.e2e.ts`: through the room and the scripted model, an agent is queued before it runs and the thread waits on the admin once it answers; renaming, clearing, and the refusals; an agent's brief edit with its receipt, the admin's from the gear, and the refusals; a wrap-up proposed, kept working, proposed again, closed from the card with the admin's ticks, where each learning and leftover went, and the thread reopened, with nobody woken by either; a wrap-up withdrawn by another member's edit to the brief, left by the admin's, and proposed again with the edit on it; and a wrap-up withdrawn by the admin's message, and one answered "Closed" by a close from the address bar, which writes nothing.
 - `e2e/run-posts.e2e.ts`: a run whose thread closes while it works has each card it brings refused, and a card brought before the close still counts and is answered in `memory`.
-- `worker/crew/threads.test.ts`: reading the wrap-up that waits.
+- `worker/crew/threads.test.ts`: reading the wrap-up that waits, with its leftovers.
 - `worker/crew/runs.test.ts`: an input stops counting as queued after `INPUT_QUEUED_MS`.
 - `worker/crew/threads.test.ts`: the migration, on old-shape rows.

@@ -2,13 +2,6 @@ import { useState, type ReactNode } from 'react'
 import { useQuery } from '@tanstack/react-query'
 import { Check, Circle } from 'lucide-react'
 import { Button } from '@/components/ui/button'
-import {
-	Select,
-	SelectContent,
-	SelectItem,
-	SelectTrigger,
-	SelectValue,
-} from '@/components/ui/select'
 import { toastError } from '@/components/ui/sonner'
 import { cn } from '@/lib/utils'
 import { timeOrDay } from '@/lib/format'
@@ -25,11 +18,12 @@ import {
 	wrapUpState,
 	type CrewKey,
 	type CrewMessageType,
-	type LeftoverToType,
 	type WrapUpType,
 } from '../../../shared/crew'
+import { listTypes } from '../../../shared/thread-lists'
 import { CardFrame, useCardResolved } from './card-fold'
 import { AgentAvatar, ProjectAvatar, CrewText } from './crew-parts'
+import { ListOutcome } from './list-outcome'
 import { tick } from './thread-brief'
 
 // A member's proposal to close its thread. Folded once answered, to one
@@ -55,14 +49,6 @@ export function WrapUpCard({
 		</CardFrame>
 	)
 }
-
-const leftoverKey = (to: LeftoverToType) =>
-	'agent' in to ? `${to.agent}:${to.as}` : 'dropped'
-
-const leftoverName = (to: LeftoverToType) =>
-	'agent' in to
-		? `${displayName(to.agent)}'s ${to.as === 'todo' ? 'to-dos' : 'open items'}`
-		: 'Dropped'
 
 // The folded card's line: "Closed, 10:42 · 2 learnings kept · 1 leftover
 // to Miles", from the choices the room saved on the card at close.
@@ -108,7 +94,7 @@ export function WrapUpBody({
 	const resolved = useCardResolved()
 	const answer = useAnswerCard()
 	const { data: projects = [] } = useQuery(projectsQuery())
-	const { data: members = [] } = useQuery({
+	const { data: joined = [] } = useQuery({
 		...threadsQuery(),
 		select: (list) =>
 			list.threads.find((thread) => thread.root.id === message.parent)?.members,
@@ -124,20 +110,12 @@ export function WrapUpBody({
 			},
 			{ onError: (error) => toastError(error.message) }
 		)
-	const options = [
+	const members = [
 		...new Set([
-			...members,
+			...joined,
 			...(isCrewKey(message.author) ? [message.author] : []),
 		]),
 	]
-		.flatMap(
-			(agent): Array<LeftoverToType> => [
-				{ agent, as: 'todo' },
-				{ agent, as: 'open-item' },
-			]
-		)
-		.concat({ dropped: true })
-		.map((to) => ({ value: leftoverKey(to), label: leftoverName(to), to }))
 	return (
 		<div
 			className="space-y-3"
@@ -211,7 +189,7 @@ export function WrapUpBody({
 				</Part>
 			)}
 			{wrapUp.leftovers.length > 0 && (
-				<Part title="Leftovers">
+				<Part title={listTypes.leftovers.title}>
 					{wrapUp.leftovers.map((leftover, index) => (
 						<li
 							// oxlint-disable-next-line react/no-array-index-key
@@ -220,41 +198,19 @@ export function WrapUpBody({
 							data-testid="thread-wrap-up-leftover"
 						>
 							<span className="flex-1">{leftover.text}</span>
-							{resolved ? (
-								<span className="text-muted-foreground text-meta">
-									{leftoverName(choices.leftovers[index])}
-								</span>
-							) : (
-								<Select
-									value={leftoverKey(choices.leftovers[index])}
-									items={options}
-									onValueChange={(value) => {
-										const to = options.find(
-											(option) => option.value === value
-										)?.to
-										if (to) {
-											setPicked({
-												...picked,
-												leftovers: picked.leftovers.with(index, to),
-											})
-										}
-									}}
-								>
-									<SelectTrigger
-										className="text-meta h-8 w-auto gap-1"
-										aria-label={`Where "${leftover.text}" goes`}
-									>
-										<SelectValue />
-									</SelectTrigger>
-									<SelectContent>
-										{options.map((option) => (
-											<SelectItem key={option.value} value={option.value}>
-												{option.label}
-											</SelectItem>
-										))}
-									</SelectContent>
-								</Select>
-							)}
+							<ListOutcome
+								list="leftovers"
+								text={leftover.text}
+								to={choices.leftovers[index]}
+								members={members}
+								settled={resolved}
+								onChoose={(to) =>
+									setPicked({
+										...picked,
+										leftovers: picked.leftovers.with(index, to),
+									})
+								}
+							/>
 						</li>
 					))}
 				</Part>

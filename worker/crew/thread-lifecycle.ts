@@ -6,11 +6,20 @@ import {
 	type BriefEditType,
 	type ChecklistItemType,
 	type CrewKey,
-	type LeftoverToType,
 	type LearningType,
 	type ThreadBriefType,
 	type WrapUpAnswerType,
 } from '../../shared/crew'
+import {
+	listKeys,
+	listTypes,
+	type ChosenOutcomes,
+	type ListItem,
+	type ListKey,
+	type OutcomeOf,
+	type SettledItem,
+	type ThreadLists,
+} from '../../shared/thread-lists'
 
 // The admin's thread with the crew (docs/threads.md). `step` follows
 // spec/threads/lifecycle.spock; the room's thread methods save what it
@@ -25,6 +34,9 @@ export type ThreadLife = {
 	// The wrap-up card that waits, read from the thread's replies rather
 	// than stored on the row.
 	wrapUp: { id: string; by: CrewKey } | null
+	// The items nobody has settled. The leftovers are the waiting wrap-up
+	// card's, and go with it.
+	lists: ThreadLists
 }
 
 export type ThreadEvent =
@@ -50,11 +62,12 @@ export type ThreadEvent =
 			id: string
 			by: string
 			members: ReadonlyArray<string>
-			leftovers: ReadonlyArray<LeftoverToType>
+			leftovers: ThreadLists['leftovers']
 	  }
 	| { type: 'keepWorking'; id: string }
 	// `wrapUp` when the admin closes from the wrap-up card: its outcome,
-	// the learnings they left ticked or not, and where the leftovers go.
+	// the learnings they left ticked or not, and an outcome for each item of
+	// the lists on it, in their order.
 	| {
 			type: 'close'
 			by: string
@@ -63,7 +76,7 @@ export type ThreadEvent =
 				id: string
 				outcome: string
 				learnings: ReadonlyArray<{ text: string; keep: boolean }>
-				leftovers: ReadonlyArray<LeftoverToType>
+				lists: ChosenOutcomes
 				members: ReadonlyArray<string>
 			}
 	  }
@@ -80,6 +93,8 @@ export type Stepped =
 			// What a brief edit changed, a line each, for its receipt.
 			changes: Array<string>
 			answers: WrapUpAnswer | null
+			// The items a close settled, for the room to send.
+			settled: Array<SettledItem>
 	  }
 	| { ok: false; status: 409; error: string }
 
@@ -99,21 +114,25 @@ const moved = (thread: ThreadLife, wakesMembers = false) => ({
 	wakesMembers,
 	changes: [],
 	answers: null,
+	settled: [],
 })
 
 // The waiting wrap-up, if any, answered `as`, and `thread` without it.
-const settled = (
+const withoutWrapUp = (
 	before: ThreadLife,
 	as: WrapUpAnswerType,
 	thread: ThreadLife = before,
 	wakesMembers = false
 ) => ({
-	...moved({ ...thread, wrapUp: null }, wakesMembers),
+	...moved(
+		{ ...thread, wrapUp: null, lists: { ...thread.lists, leftovers: [] } },
+		wakesMembers
+	),
 	answers: before.wrapUp ? { ...before.wrapUp, as } : null,
 })
 
 const strayLeftover = (
-	leftovers: ReadonlyArray<LeftoverToType>,
+	leftovers: ReadonlyArray<OutcomeOf<'leftovers'>>,
 	members: ReadonlyArray<string>
 ) => {
 	const stray = leftovers.find(
@@ -125,6 +144,19 @@ const strayLeftover = (
 			)
 		: null
 }
+
+// Each item with the outcome the admin chose for it, or the one its type
+// gives an item nobody settled.
+const settleList = <K extends ListKey>(
+	list: K,
+	items: ReadonlyArray<ListItem<K>>,
+	chosen: ReadonlyArray<OutcomeOf<K>> | undefined
+) =>
+	items.map(({ text }, index) => ({
+		list,
+		text,
+		to: chosen?.[index] ?? listTypes[list].unsettled,
+	}))
 
 // The admin and the members talk, and the admin's posts go to the members
 // (postInThread says which). A wrap-up describes the thread as it stood, so
@@ -138,7 +170,7 @@ export function step(thread: ThreadLife, event: ThreadEvent): Stepped {
 			if (!member && !isAdminAuthor(event.author)) return refuse(NOT_IN)
 			if (thread.closedAt) return refuse(CLOSED)
 			if (member) return moved(thread)
-			return settled(thread, 'withdrawn', thread, true)
+			return withoutWrapUp(thread, 'withdrawn', thread, true)
 		}
 		case 'rename': {
 			if (thread.closedAt) return refuse(CLOSED)
@@ -155,27 +187,35 @@ export function step(thread: ThreadLife, event: ThreadEvent): Stepped {
 				return refuse(NOT_IN)
 			}
 			if (thread.closedAt) return refuse(CLOSED)
-			const stray = strayLeftover(event.leftovers, event.members)
+			const stray = strayLeftover(
+				event.leftovers.map((leftover) => leftover.to),
+				event.members
+			)
 			if (stray) return stray
-			const proposed = settled(thread, 'replaced')
+			const proposed = withoutWrapUp(thread, 'replaced')
 			return {
 				...proposed,
-				thread: { ...thread, wrapUp: { id: event.id, by: event.by } },
+				thread: {
+					...thread,
+					wrapUp: { id: event.id, by: event.by },
+					lists: { ...thread.lists, leftovers: event.leftovers },
+				},
 			}
 		}
 		case 'keepWorking':
 			if (thread.wrapUp?.id !== event.id) return refuse(GONE)
-			return settled(thread, 'keep-working')
+			return withoutWrapUp(thread, 'keep-working')
 		case 'close': {
 			if (thread.closedAt) return refuse(CLOSED)
 			const { wrapUp } = event
 			if (wrapUp && thread.wrapUp?.id !== wrapUp.id) return refuse(GONE)
-			const stray = wrapUp && strayLeftover(wrapUp.leftovers, wrapUp.members)
+			const stray =
+				wrapUp && strayLeftover(wrapUp.lists.leftovers, wrapUp.members)
 			if (stray) return stray
 			const kept = new Map(
 				wrapUp?.learnings.map((learning) => [learning.text, learning.keep])
 			)
-			return settled(thread, wrapUp ? 'close' : 'closed', {
+			const closed = withoutWrapUp(thread, wrapUp ? 'close' : 'closed', {
 				...thread,
 				closedAt: event.at,
 				closedBy: event.by,
@@ -188,6 +228,12 @@ export function step(thread: ThreadLife, event: ThreadEvent): Stepped {
 					})),
 				},
 			})
+			return {
+				...closed,
+				settled: listKeys.flatMap((list) =>
+					settleList(list, thread.lists[list], wrapUp?.lists[list])
+				),
+			}
 		}
 		case 'reopen':
 			if (!thread.closedAt) return refuse('This thread is open.')
@@ -256,7 +302,7 @@ function editBrief(
 		return { ...moved(edited), changes }
 	}
 	return {
-		...settled(thread, 'brief-changed', edited),
+		...withoutWrapUp(thread, 'brief-changed', edited),
 		changes: [...changes, 'withdrew the wrap-up that waited'],
 	}
 }

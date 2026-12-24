@@ -12,10 +12,17 @@ import {
 	type AgentStatusType,
 	type BriefEditType,
 	type CrewMessageType,
-	type LeftoverToType,
 	type ThreadBriefType,
 	type WaitingOnType,
 } from '../../shared/crew'
+import {
+	emptyLists,
+	listKeys,
+	listPrompt,
+	listTypes,
+	type OutcomeOf,
+	type ThreadLists,
+} from '../../shared/thread-lists'
 import { settledStatus } from './runs'
 import {
 	step,
@@ -27,6 +34,12 @@ import {
 // The spec's two members.
 const MEMBERS = { a: 'product-1', b: 'product-2' } as const
 type Member = keyof typeof MEMBERS
+type Leftover = OutcomeOf<'leftovers'>
+// The spec's two outcomes.
+const SENT: Leftover = { agent: 'product-1', as: 'todo' }
+const DROPPED: Leftover = { dropped: true }
+const outcomeIn = (items: ReadonlyArray<{ to: Leftover }>) =>
+	items.length ? ('agent' in items[0].to ? 'Sent' : 'Dropped') : null
 const memberOf = (key: string) =>
 	(Object.keys(MEMBERS) as Array<Member>).find((m) => MEMBERS[m] === key)!
 
@@ -86,7 +99,9 @@ class Traced {
 		title: null,
 		brief: EMPTY,
 		wrapUp: null,
+		lists: emptyLists,
 	}
+	settled: Extract<Stepped, { ok: true }>['settled'] = []
 	root: CrewMessageType | null = null
 	replies: Array<CrewMessageType> = []
 	private running = new Set<Member>()
@@ -229,18 +244,20 @@ class Traced {
 	}
 
 	adminCloses() {
-		this.answer(this.step({ type: 'close', by: ADMIN, at: AT }).answers)
+		const closed = this.step({ type: 'close', by: ADMIN, at: AT })
+		this.answer(closed.answers)
+		this.settled = closed.settled
 		return this.log('State::admin_closes')
 	}
 
-	agentProposesWrap(m: Member) {
+	agentProposesWrap(m: Member, leftover?: Leftover) {
 		const id = `wrap-${this.replies.length}`
 		const proposed = this.step({
 			type: 'proposeWrapUp',
 			id,
 			by: MEMBERS[m],
 			members: Object.values(MEMBERS),
-			leftovers: [],
+			leftovers: leftover ? [{ text: 'Announce it', to: leftover }] : [],
 		})
 		this.replies.push(
 			message(id, MEMBERS[m], {
@@ -269,7 +286,7 @@ class Traced {
 		return this.log('State::admin_keeps_working')
 	}
 
-	adminWrapsUp() {
+	adminWrapsUp(leftovers: Array<Leftover> = []) {
 		const wrapUp = this.life.wrapUp!
 		const card = this.replies.find((reply) => reply.id === wrapUp.id)!
 		const closed = this.step({
@@ -280,11 +297,12 @@ class Traced {
 				id: wrapUp.id,
 				outcome: card.body,
 				learnings: [],
-				leftovers: [],
+				lists: { leftovers },
 				members: Object.values(MEMBERS),
 			},
 		})
 		this.answer(closed.answers)
+		this.settled = closed.settled
 		return this.log('State::admin_wraps_up')
 	}
 
@@ -367,6 +385,8 @@ class Traced {
 						.map((reply) => memberOf(reply.author)),
 					wrap: this.life.wrapUp ? memberOf(this.life.wrapUp.by) : null,
 					wrapped: this.life.brief.outcome !== null,
+					leftover: outcomeIn(this.life.lists.leftovers),
+					settled: outcomeIn(this.settled),
 				},
 			})
 		)
@@ -491,10 +511,10 @@ describe('what a thread waits on', () => {
 		run
 			.runStarts('a')
 			.agentProposesWrap('a')
-			.agentProposesWrap('a')
+			.agentProposesWrap('a', DROPPED)
 			.runEnds('a')
 		expect(run.wrapUpStates()).toEqual(['kept-working', 'withdrawn', 'waiting'])
-		run.adminWrapsUp()
+		run.adminWrapsUp([SENT])
 		expect(run.stage).toBe('closed')
 		expect(run.life.brief.outcome).toBe('The streak screen shipped.')
 		expect(run.wrapUpStates()).toEqual(['kept-working', 'withdrawn', 'closed'])
@@ -509,7 +529,7 @@ describe('what a thread waits on', () => {
 		const withdrawn = new Traced()
 			.open(false, ['b'])
 			.runStarts('b')
-			.agentProposesWrap('b')
+			.agentProposesWrap('b', SENT)
 			.runEnds('b')
 			.adminPosts(['b'])
 		expect(withdrawn.wrapUpStates()).toEqual(['withdrawn'])
@@ -519,7 +539,7 @@ describe('what a thread waits on', () => {
 		const closed = new Traced()
 			.open(false, ['b'])
 			.runStarts('b')
-			.agentProposesWrap('b')
+			.agentProposesWrap('b', SENT)
 			.runEnds('b')
 			.adminCloses()
 		expect(closed.wrapUpStates()).toEqual(['closed'])
@@ -533,7 +553,7 @@ describe('what a thread waits on', () => {
 			.open(false, ['a', 'b'])
 			.runStarts('a')
 			.runStarts('b')
-			.agentProposesWrap('a')
+			.agentProposesWrap('a', SENT)
 			.agentEditsBrief('a', {
 				learnings: [
 					{ text: 'Ask for two layouts', target: { agent: 'product-2' } },
@@ -575,6 +595,7 @@ const life: ThreadLife = {
 	title: null,
 	brief: EMPTY,
 	wrapUp: null,
+	lists: emptyLists,
 }
 const closed = { ...life, closedAt: AT, closedBy: ADMIN }
 const post = (thread: ThreadLife, author: string, members = ['product-2']) =>
@@ -590,6 +611,7 @@ describe('step', () => {
 			wakesMembers: true,
 			changes: [],
 			answers: null,
+			settled: [],
 		})
 		expect(post(life, 'product-1', ['product-2', 'product-1'])).toMatchObject({
 			ok: true,
@@ -614,6 +636,7 @@ describe('step', () => {
 			wakesMembers: false,
 			changes: [],
 			answers: null,
+			settled: [],
 		})
 		expect(bring(life, 'product-1')).toMatchObject({
 			ok: false,
@@ -657,14 +680,14 @@ const wrapUp = (
 	thread: ThreadLife,
 	id: string,
 	by = 'product-2',
-	leftovers: Array<LeftoverToType> = []
+	leftovers: Array<Leftover> = []
 ) =>
 	step(thread, {
 		type: 'proposeWrapUp',
 		id,
 		by,
 		members: ['product-2'],
-		leftovers,
+		leftovers: leftovers.map((to) => ({ text: 'Announce it', to })),
 	})
 const waiting = { ...life, wrapUp: { id: 'w1', by: 'product-2' as const } }
 
@@ -744,8 +767,13 @@ describe('a wrap-up', () => {
 	})
 
 	it('closes from the card with its outcome and the ticks, and from anywhere else with neither', () => {
+		const leftovers: ThreadLists['leftovers'] = [
+			{ text: 'Announce it', to: { agent: 'product-2', as: 'todo' } },
+			{ text: 'Old palette', to: DROPPED },
+		]
 		const ticked: ThreadLife = {
 			...waiting,
+			lists: { leftovers },
 			brief: {
 				...EMPTY,
 				outcome: 'An older outcome',
@@ -768,7 +796,9 @@ describe('a wrap-up', () => {
 				id: 'w1',
 				outcome: 'Shipped \n it',
 				learnings: [{ text: 'Ask for two layouts', keep: false }],
-				leftovers: [{ agent: 'product-2', as: 'todo' }],
+				lists: {
+					leftovers: [DROPPED, { agent: 'product-2', as: 'open-item' }],
+				},
 				members: ['product-2'],
 			},
 		})
@@ -777,17 +807,31 @@ describe('a wrap-up', () => {
 			thread: {
 				closedAt: AT,
 				wrapUp: null,
+				lists: emptyLists,
 				brief: {
 					outcome: 'Shipped it',
 					learnings: [{ keep: false }, { keep: true }],
 				},
 			},
 			answers: { id: 'w1', as: 'close' },
+			settled: [
+				{ list: 'leftovers', text: 'Announce it', to: DROPPED },
+				{
+					list: 'leftovers',
+					text: 'Old palette',
+					to: { agent: 'product-2', as: 'open-item' },
+				},
+			],
 		})
 		expect(step(ticked, { type: 'close', by: ADMIN, at: AT })).toMatchObject({
 			ok: true,
 			thread: { brief: { outcome: null } },
 			answers: { id: 'w1', as: 'closed' },
+			settled: leftovers.map(({ text }) => ({
+				list: 'leftovers',
+				text,
+				to: DROPPED,
+			})),
 		})
 		expect(
 			step(life, {
@@ -798,7 +842,7 @@ describe('a wrap-up', () => {
 					id: 'w1',
 					outcome: 'x',
 					learnings: [],
-					leftovers: [],
+					lists: { leftovers: [] },
 					members: ['product-2'],
 				},
 			})
@@ -813,12 +857,30 @@ describe('a wrap-up', () => {
 			wakesMembers: false,
 			changes: [],
 			answers: null,
+			settled: [],
 		})
 		expect(step(life, { type: 'reopen' })).toEqual({
 			ok: false,
 			status: 409,
 			error: 'This thread is open.',
 		})
+	})
+})
+
+describe('list types', () => {
+	it.each(listKeys)('%s: every outcome can be chosen, and no other', (list) => {
+		const { choices, outcomeOf, outcomes, unsettled } = listTypes[list]
+		const chosen = choices(['product-1', 'product-2']).map(outcomeOf)
+		expect([...new Set(chosen)].toSorted()).toEqual(
+			Object.keys(outcomes).toSorted()
+		)
+		expect(chosen).toContain(outcomeOf(unsettled))
+	})
+
+	it('tells an agent each outcome and what it means', () => {
+		expect(listPrompt('leftovers')).toBe(
+			`the leftovers, what is still to do once the thread closes, each with where it goes: "todo", on a member's to-do list; "open-item", among a member's items open with the admin; or "dropped", kept nowhere`
+		)
 	})
 })
 

@@ -19,6 +19,7 @@ import {
 	type SharedPlaceType,
 	type ThreadBriefType,
 } from '../../shared/crew'
+import { emptyLists, type ThreadLists } from '../../shared/thread-lists'
 import { stamp, timelineText, type UnreadTimeline } from './briefing'
 import type { Sql } from './paintings'
 import type { ThreadLife } from './thread-lifecycle'
@@ -141,18 +142,26 @@ export const openThreadRows = (sql: Sql, agent: CrewKey): Array<ThreadRow> =>
 export const projectRoomOf = (row: Pick<ThreadRow, 'place'>) =>
 	projectOfPlace(row.place)
 
-export const lifeOf = (sql: Sql, row: ThreadRow): ThreadLife => ({
-	closedAt: row.closed_at,
-	closedBy: row.closed_by,
-	title: row.title,
-	brief: briefOf(row),
-	wrapUp: waitingWrapUp(sql, row.root),
-})
+export function lifeOf(sql: Sql, row: ThreadRow): ThreadLife {
+	const waiting = waitingWrapUp(sql, row.root)
+	return {
+		closedAt: row.closed_at,
+		closedBy: row.closed_by,
+		title: row.title,
+		brief: briefOf(row),
+		wrapUp: waiting && { id: waiting.id, by: waiting.by },
+		lists: waiting
+			? { leftovers: JSON.parse(waiting.leftovers) as ThreadLists['leftovers'] }
+			: emptyLists,
+	}
+}
 
 // step keeps one at most.
 const waitingWrapUp = (sql: Sql, root: string) =>
-	sql<{ id: string; by: CrewKey }>`
-		select id, author as by from message
+	sql<{ id: string; by: CrewKey; leftovers: string }>`
+		select id, author as by,
+			json_extract(card, '$.wrapUp.leftovers') as leftovers
+		from message
 		where place = ${threadPlace(root)} and answer is null
 			and json_extract(card, '$.kind') = 'wrap-up'
 		order by at desc limit 1`[0] ?? null
