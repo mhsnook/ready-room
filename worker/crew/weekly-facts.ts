@@ -188,7 +188,7 @@ export function weeklyFacts(input: WeeklyFactsInput): WeeklyFactsType {
 				).length,
 			},
 			parked: input.parked.filter(
-				(item) => item.project === project.key && item.state === 'waiting'
+				(item) => item.project === project.key && item.state === 'parked'
 			).length,
 			standing:
 				project.repos.length && inForce

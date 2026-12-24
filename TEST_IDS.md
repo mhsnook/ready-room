@@ -72,6 +72,22 @@ here.
 | `settings-documents`                                                                  | The documents shown, on All documents                                             |
 | `settings-document` + `data-key=<id>`                                                 | One document, which opens in the document dialog                                  |
 
+## A pull request's follow-up thread
+
+| ID                                                                                   | What it marks                                                                             |
+| ------------------------------------------------------------------------------------ | ----------------------------------------------------------------------------------------- |
+| `thread-pull-request` + `data-state=<merged\|closed>`, `thread-pull-request-summary` | The top of the thread, and what the pull request did                                      |
+| `thread-items`                                                                       | The items in the thread's sidebar                                                         |
+| `thread-item` + `data-state` + `data-key=<id>`                                       | One item: `waiting`, `not-an-issue`, `fixed-elsewhere`, `filed` or `parked`               |
+| `item-proposal` + `data-key=<outcome>`, `item-proposal-draft`                        | What an agent proposes for it, and the link to the draft that covers it                   |
+| `item-outcome`, `item-outcome-issue`, `item-outcome-text`                            | The outcome picker, its reference and its wording, in the sidebar and on the wrap-up card |
+| `thread-item-settle`, `thread-item-put-back`                                         | Accept or Settle, and Put back                                                            |
+| `thread-wrap-up-item` + `data-state` + `data-key=<id>`                               | An item on the wrap-up card                                                               |
+| `thread-to-decide`, `crew-dm-thread-to-decide`                                       | "3 to decide", beside the stage chip and in the thread's footer                           |
+| `open-thread-details`                                                                | On Open threads, shows the selected thread's sidebar                                      |
+| `crew-item-link`, `crew-item-card` + `data-key=<id>`                                 | "p#41" in a message, and its card on hover                                                |
+| `github-draft-covers`                                                                | The items a GitHub draft covers                                                           |
+
 ## Rituals and parked items
 
 In an agent's room's details (Rituals), a project's room's details (Parked), and on the settings page.
@@ -87,12 +103,12 @@ In an agent's room's details (Rituals), a project's room's details (Parked), and
 | `ritual-prompt-restore`                                           | "Restore the original", shown once the admin has written their own prompt |
 | `parked`                                                          | The parked items                                                          |
 | `parked-pr` + `data-key=<owner/name#number>`                      | One pull request's items                                                  |
-| `parked-drop-all`                                                 | Drops the pull request's waiting items, shown when it has more than one   |
+| `parked-drop-all`                                                 | Drops the pull request's parked items, shown when it has more than one    |
 | `parked-item` + `data-key=<id>`                                   | One item, with its edit and drop (or put back) buttons                    |
-| `parked-done`                                                     | Ticks the item done, or puts it back to waiting                           |
+| `parked-done`                                                     | Ticks the item done, or puts it back on the list                          |
 | `parked-text` + `data-state`                                      | The item's text, and its state                                            |
-| `parked-state`                                                    | The state of an item that is no longer waiting                            |
-| `parked-show-all`                                                 | Shows the done, dropped and filed items too, or hides them                |
+| `item-state` + `data-state`                                       | An item's state, wherever it shows; on the list, only once it is settled  |
+| `parked-show-all`                                                 | Shows the settled items too, or hides them                                |
 
 ## The activity dashboard at `/activity`
 

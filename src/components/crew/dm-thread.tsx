@@ -1,4 +1,4 @@
-import { useState } from 'react'
+import { useState, type ReactNode } from 'react'
 import { Link, useNavigate, useRouter } from '@tanstack/react-router'
 import { useQuery } from '@tanstack/react-query'
 import { MessageSquare, MessageSquarePlus, MessagesSquare } from 'lucide-react'
@@ -30,6 +30,7 @@ import { cardsWaitingText, type ThreadRow } from '@/lib/open-threads'
 import { plural } from '../../../shared/standards'
 import { WorkingMarker } from './crew-parts'
 import { LiveRuns, useRunParts } from './run-steps'
+import { PullRequestTop } from './pull-request-top'
 import { RoomTimeline } from './room-timeline'
 import { StreamingReply, useStreamingLength } from './streaming-reply'
 import { AddressBar } from './address-bar'
@@ -88,6 +89,11 @@ export function ThreadFooter({ row }: { row: ThreadRow }) {
 					· {cardsWaitingText(row.waiting)}
 				</span>
 			)}
+			{row.thread.toDecide > 0 && (
+				<span data-testid="crew-dm-thread-to-decide">
+					· {row.thread.toDecide} to decide
+				</span>
+			)}
 		</Link>
 	)
 }
@@ -141,6 +147,7 @@ export function ThreadBody({
 	const [newSince] = useState(row.thread.seenAt)
 	useThreadSeen(root, row.replies.length)
 	const messages = [row.root, ...row.replies]
+	const pullRequest = row.root.github
 	return (
 		<>
 			<ThreadScroll
@@ -150,6 +157,14 @@ export function ThreadBody({
 				myAuthor={myAuthor}
 				newSince={newSince}
 				root={root}
+				top={
+					pullRequest && (
+						<PullRequestTop
+							event={pullRequest}
+							summary={row.thread.brief.context}
+						/>
+					)
+				}
 			/>
 			{row.closedAt ? (
 				<div className="mx-auto w-full max-w-3xl px-4 pt-2 pb-4 md:px-7">
@@ -181,6 +196,7 @@ function ThreadScroll({
 	myAuthor,
 	newSince,
 	root,
+	top,
 }: {
 	members: Array<CrewKey>
 	messages: Array<CrewMessageType>
@@ -188,6 +204,8 @@ function ThreadScroll({
 	myAuthor: string
 	newSince: string | null
 	root: string
+	// Drawn in place of the first message.
+	top: ReactNode
 }) {
 	const { data: crewRoom } = useQuery(roomQuery())
 	const working = members.filter((agent) =>
@@ -202,8 +220,9 @@ function ThreadScroll({
 			className="min-h-0 flex-1"
 			dependency={messages.length + working.length + liveSteps + streamed}
 		>
+			{top}
 			<RoomTimeline
-				messages={messages}
+				messages={top ? messages.slice(1) : messages}
 				myAuthor={myAuthor}
 				newSince={newSince}
 				runs={runs}

@@ -2,6 +2,7 @@ import { Children, type ReactNode } from 'react'
 import { useNavigate, useSearch } from '@tanstack/react-router'
 import { useQueryClient } from '@tanstack/react-query'
 import { toastError } from '@/components/ui/sonner'
+import { flash } from '@/lib/flash'
 import { fetchMessagePlace, messageElementId, openFavour } from '@/lib/crew'
 import { messagePlaceLink } from '@/lib/room-tabs'
 import { useCloseDocument } from './document-dialog'
@@ -11,11 +12,7 @@ import { useCloseDocument } from './document-dialog'
 function flashMessage(id: string) {
 	const target = document.getElementById(messageElementId(id))
 	if (!target) return false
-	target.scrollIntoView({ behavior: 'smooth', block: 'center' })
-	target.animate(
-		[{ backgroundColor: 'var(--color-primary-100)' }, { backgroundColor: '' }],
-		{ duration: 1600 }
-	)
+	flash(target)
 	return true
 }
 

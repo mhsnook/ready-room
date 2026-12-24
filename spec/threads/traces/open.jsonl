@@ -1,2 +1,2 @@
-{"action":"State::init","state":{"started":false,"closed":false,"goal":false,"runs":[["a","Idle"],["b","Idle"]],"last":"NoWord","cards":[],"wrap":null,"wrapped":false}}
-{"action":"State::open","args":[false],"state":{"started":true,"closed":false,"goal":false,"runs":[["a","Queued"],["b","Idle"]],"last":"AdminWord","cards":[],"wrap":null,"wrapped":false}}
+{"action":"State::init","state":{"started":false,"closed":false,"goal":false,"runs":[["a","Idle"],["b","Idle"]],"last":"NoWord","cards":[],"wrap":null,"wrapped":false,"undecided":false}}
+{"action":"State::open","args":[false],"state":{"started":true,"closed":false,"goal":false,"runs":[["a","Queued"],["b","Idle"]],"last":"AdminWord","cards":[],"wrap":null,"wrapped":false,"undecided":false}}

@@ -55,7 +55,7 @@ export const cardOpen = (
 // outside a timeline, such as in Open with you, is current.
 export const CardCurrent = createContext(true)
 
-const CardResolved = createContext(false)
+export const CardResolved = createContext(false)
 
 // True inside an answered card, whose controls are read-only.
 export const useCardResolved = () => useContext(CardResolved)

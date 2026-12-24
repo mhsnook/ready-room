@@ -1,4 +1,4 @@
-import type { ReactNode } from 'react'
+import { useState, type ReactNode } from 'react'
 import { Link, useNavigate } from '@tanstack/react-router'
 import { useQuery } from '@tanstack/react-query'
 import {
@@ -8,6 +8,7 @@ import {
 	CircleCheckBig,
 	CornerUpLeft,
 	ExternalLink,
+	Info,
 } from 'lucide-react'
 import { cn } from '@/lib/utils'
 import { Button } from '@/components/ui/button'
@@ -49,10 +50,11 @@ import {
 	type ThreadRow,
 } from '@/lib/open-threads'
 import { AgentAvatars, ProjectChip } from './crew-parts'
-import { AddressBar } from './address-bar'
+import { AddressBar, AddressBarButton } from './address-bar'
 import { MobileSidebarButton } from './crew-sidebar'
 import { ThreadBody } from './dm-thread'
 import { FavourChip } from './favour-chip'
+import { ThreadDetailsPanel } from './thread-details'
 import { ThreadTitle } from './thread-title'
 import { StageChip } from './stage-chip'
 import { ThreadBriefButton } from './thread-brief'
@@ -296,6 +298,7 @@ function ThreadRowItem({
 					<StageChip
 						stage={row.stage}
 						finishedWhen={row.thread.brief.finishedWhen}
+						toDecide={row.thread.toDecide}
 						segments
 					/>
 					{row.closedAt && (
@@ -424,6 +427,7 @@ export function ThreadAddressBar({
 			<StageChip
 				stage={row.stage}
 				finishedWhen={row.thread.brief.finishedWhen}
+				toDecide={row.thread.toDecide}
 			/>
 			<ThreadBriefButton row={row} />
 			{row.thread.source && <SourceLink source={row.thread.source} />}
@@ -474,39 +478,58 @@ export function OpenThreadPane({
 }) {
 	const label = usePlaceLabel()
 	const openInRoom = `Open in ${label(row.place)}`
+	const [details, setDetails] = useState(
+		() =>
+			row.thread.toDecide > 0 && window.matchMedia('(min-width: 96rem)').matches
+	)
 	return (
-		<>
-			<ThreadAddressBar row={row}>
-				<Button
-					asChild
-					variant="ghost"
-					size="icon"
-					title={openInRoom}
-					data-testid="open-thread-in-room"
-				>
-					<Link {...placeLink(row.place)} search={withThread(row.root.id)}>
-						<span className="sr-only">{openInRoom}</span>
-						<ExternalLink />
-					</Link>
-				</Button>
-				<Button
-					asChild
-					variant="ghost"
-					size="icon"
-					title="Back to the list"
-					className="md:hidden"
-				>
-					<Link
-						to="/threads"
-						search={(prev) => ({ ...prev, thread: undefined })}
+		<div className="relative flex min-h-0 flex-1">
+			<div className="flex min-w-0 flex-1 flex-col">
+				<ThreadAddressBar row={row}>
+					<Button
+						asChild
+						variant="ghost"
+						size="icon"
+						title={openInRoom}
+						data-testid="open-thread-in-room"
 					>
-						<span className="sr-only">Back to the list</span>
-						<ArrowLeft />
-					</Link>
-				</Button>
-			</ThreadAddressBar>
-			<ThreadBody key={row.root.id} row={row} myAuthor={myAuthor} />
-		</>
+						<Link {...placeLink(row.place)} search={withThread(row.root.id)}>
+							<span className="sr-only">{openInRoom}</span>
+							<ExternalLink />
+						</Link>
+					</Button>
+					<Button
+						asChild
+						variant="ghost"
+						size="icon"
+						title="Back to the list"
+						className="md:hidden"
+					>
+						<Link
+							to="/threads"
+							search={(prev) => ({ ...prev, thread: undefined })}
+						>
+							<span className="sr-only">Back to the list</span>
+							<ArrowLeft />
+						</Link>
+					</Button>
+					<AddressBarButton
+						label="Details"
+						testId="open-thread-details"
+						pressed={details}
+						onClick={() => setDetails(!details)}
+					>
+						<Info />
+					</AddressBarButton>
+				</ThreadAddressBar>
+				<ThreadBody key={row.root.id} row={row} myAuthor={myAuthor} />
+			</div>
+			{details && (
+				<div className="max-2xl:absolute max-2xl:inset-y-0 max-2xl:end-0 max-2xl:z-30 max-2xl:shadow-lg max-md:start-0 2xl:shrink-0">
+					<ThreadDetailsPanel row={row} onClose={() => setDetails(false)} />
+				</div>
+			)}
+		</div>
 	)
 }
 

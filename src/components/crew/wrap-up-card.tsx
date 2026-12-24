@@ -28,9 +28,19 @@ import {
 	type LeftoverToType,
 	type WrapUpType,
 } from '../../../shared/crew'
+import { itemRef } from '../../../shared/item-outcomes'
+import type { ParkedItemType } from '../../../shared/rituals'
 import { CardFrame, useCardResolved } from './card-fold'
 import { AgentAvatar, ProjectAvatar, CrewText } from './crew-parts'
+import { ItemStateChip } from './item-state'
+import {
+	choiceOf,
+	OutcomeFields,
+	proposedDraft,
+	type OutcomeDraft,
+} from './outcome-fields'
 import { tick } from './thread-brief'
+import { useThreadItems } from './thread-items'
 
 // A member's proposal to close its thread. Folded once answered, to one
 // line saying how.
@@ -89,6 +99,9 @@ export function wrapUpOutcome(
 					([agent, count]) =>
 						`${plural(count, 'leftover', 'leftovers')} to ${displayName(agent)}`
 				),
+				...(wrapUp.items?.length
+					? [`${plural(wrapUp.items.length, 'item', 'items')} decided`]
+					: []),
 			].join(' · ')
 		}
 		default:
@@ -113,14 +126,38 @@ export function WrapUpBody({
 		select: (list) =>
 			list.threads.find((thread) => thread.root.id === message.parent)?.members,
 	})
+	const toDecide = useThreadItems(message.parent ?? '').filter(
+		(item) => item.state === 'waiting'
+	)
 	const [picked, setPicked] = useState(() => wrapUpChoices(wrapUp))
+	const [outcomes, setOutcomes] = useState<
+		Readonly<Record<number, OutcomeDraft>>
+	>({})
+	// Parked, unless there is a proposal or the admin picks another.
+	const outcomeOf = (item: ParkedItemType) => {
+		if (outcomes[item.id]) return outcomes[item.id]
+		const proposal = proposedDraft(item)
+		return { ...proposal, outcome: proposal.outcome ?? 'parked' }
+	}
+	const settled = toDecide.map((item) => ({
+		id: item.id,
+		choice: choiceOf(outcomeOf(item)),
+	}))
 	const choices = resolved ? wrapUpChoices(wrapUp) : picked
 	const send = (actionId: 'close' | 'keep-working') =>
 		answer.mutate(
 			{
 				messageId: message.id,
 				actionId,
-				wrapUp: actionId === 'close' ? choices : undefined,
+				wrapUp:
+					actionId === 'close'
+						? {
+								...choices,
+								items: settled.flatMap(({ id, choice }) =>
+									choice ? [{ id, ...choice }] : []
+								),
+							}
+						: undefined,
 			},
 			{ onError: (error) => toastError(error.message) }
 		)
@@ -259,11 +296,54 @@ export function WrapUpBody({
 					))}
 				</Part>
 			)}
+			{!resolved && toDecide.length > 0 && (
+				<Part title="Still to decide">
+					{toDecide.map((item) => (
+						<li
+							key={item.id}
+							className="space-y-1.5 py-1"
+							data-testid="thread-wrap-up-item"
+							data-state={item.state}
+							data-key={item.id}
+						>
+							<p>
+								<span className="text-muted-foreground text-meta me-1.5">
+									{itemRef(item.id)}
+								</span>
+								{item.text}
+							</p>
+							<OutcomeFields
+								id={item.id}
+								draft={outcomeOf(item)}
+								onChange={(draft) =>
+									setOutcomes({ ...outcomes, [item.id]: draft })
+								}
+							/>
+						</li>
+					))}
+				</Part>
+			)}
+			{resolved && !!wrapUp.items?.length && (
+				<Part title="Decided at close">
+					{wrapUp.items.map((item) => (
+						<li
+							key={item.id}
+							className="flex items-start gap-2"
+							data-testid="thread-wrap-up-item"
+							data-state={item.state}
+							data-key={item.id}
+						>
+							<span className="flex-1">{item.text}</span>
+							<ItemStateChip state={item.state} issue={item.issue} />
+						</li>
+					))}
+				</Part>
+			)}
 			{!resolved && (
 				<div className="flex flex-wrap gap-1">
 					<Button
 						size="sm"
-						disabled={answer.isPending}
+						disabled={answer.isPending || settled.some(({ choice }) => !choice)}
 						data-testid="thread-wrap-up-close"
 						onClick={() => send('close')}
 					>

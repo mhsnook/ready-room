@@ -1,6 +1,12 @@
 import { describe, expect, it } from 'vitest'
 import { documentHref, messageHref, threadHref } from '../../shared/crew'
-import { documentIds, githubHref, parseRef, resolveGithubRef } from './refs'
+import {
+	documentIds,
+	githubHref,
+	itemHref,
+	parseRef,
+	resolveGithubRef,
+} from './refs'
 
 describe('parseRef', () => {
 	it("reads a shared room's link, and nothing else after room:", () => {
@@ -40,6 +46,11 @@ describe('parseRef', () => {
 			number: 3,
 			on: 'mhsnook/scenetest-cli',
 		})
+	})
+
+	it('reads an item, and nothing else after item:', () => {
+		expect(parseRef(itemHref(41))).toEqual({ kind: 'item', id: 41 })
+		expect(parseRef('item:p#41')).toBeNull()
 	})
 
 	it('leaves an ordinary URL, and a target that is not an id, alone', () => {

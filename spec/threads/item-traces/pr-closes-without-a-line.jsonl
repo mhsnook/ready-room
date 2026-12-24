@@ -1,0 +1,2 @@
+{"action":"State::init","state":{"thread":"NoThread","items":[["x","Unfound"],["y","Unfound"]],"proposed":[],"drafted":[],"actor":"Room"}}
+{"action":"State::pr_closes","args":[false],"state":{"thread":"NoThread","items":[["x","Parked"],["y","Unfound"]],"proposed":[],"drafted":[],"actor":"Room"}}

@@ -6,7 +6,12 @@ import {
 } from '../../shared/crew'
 import { linkHrefs, parseRef, type RefTarget } from '../../shared/refs'
 
-export { githubHref, parseRef, type RefTarget } from '../../shared/refs'
+export {
+	githubHref,
+	itemHref,
+	parseRef,
+	type RefTarget,
+} from '../../shared/refs'
 
 // The documents a message's text links to, in the order it first names
 // them.

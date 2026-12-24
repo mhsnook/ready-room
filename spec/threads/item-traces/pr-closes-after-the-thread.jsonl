@@ -1,0 +1,5 @@
+{"action":"State::init","state":{"thread":"NoThread","items":[["x","Unfound"],["y","Unfound"]],"proposed":[],"drafted":[],"actor":"Room"}}
+{"action":"State::pr_closes","args":[true],"state":{"thread":"Open","items":[["x","Waiting"],["y","Unfound"]],"proposed":[],"drafted":[],"actor":"Room"}}
+{"action":"State::admin_settles","args":["x","NotAnIssue"],"state":{"thread":"Open","items":[["x","NotAnIssue"],["y","Unfound"]],"proposed":[],"drafted":[],"actor":"Admin"}}
+{"action":"State::admin_closes","state":{"thread":"Closed","items":[["x","NotAnIssue"],["y","Unfound"]],"proposed":[],"drafted":[],"actor":"Admin"}}
+{"action":"State::pr_closes","args":[true],"state":{"thread":"Closed","items":[["x","NotAnIssue"],["y","Parked"]],"proposed":[],"drafted":[],"actor":"Room"}}

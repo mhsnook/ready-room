@@ -48,6 +48,7 @@ const thread = (
 		learnings: [],
 		outcome: null,
 	},
+	toDecide: 0,
 	...extra,
 })
 

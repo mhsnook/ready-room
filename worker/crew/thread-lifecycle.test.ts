@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import {
+	GITHUB_AUTHOR,
 	lastWord,
 	runIn,
 	stageOf,
@@ -89,6 +90,7 @@ class Traced {
 	}
 	root: CrewMessageType | null = null
 	replies: Array<CrewMessageType> = []
+	toDecide = 0
 	private running = new Set<Member>()
 	private queued = new Set<Member>()
 	private lines: Array<string> = []
@@ -114,7 +116,11 @@ class Traced {
 
 	get waiting(): WaitingOnType {
 		return waitingOn(
-			{ root: this.root!, closedAt: this.life.closedAt },
+			{
+				root: this.root!,
+				closedAt: this.life.closedAt,
+				toDecide: this.toDecide,
+			},
 			this.replies,
 			this.statuses
 		)
@@ -124,6 +130,19 @@ class Traced {
 		this.root = message(ROOT, byAgent ? MEMBERS.a : ADMIN)
 		this.wake(woken)
 		return this.log('State::open', [byAgent])
+	}
+
+	// The thread under a GitHub line, or new items in it (parkPullRequest).
+	prCloses(items: number, woken: Array<Member> = []) {
+		this.root ??= message(ROOT, GITHUB_AUTHOR)
+		this.toDecide += items
+		this.wake(woken)
+		return this.log('State::pr_closes')
+	}
+
+	adminDecides(left: number) {
+		this.toDecide = left
+		return this.log('State::admin_decides', [left > 0])
 	}
 
 	adminPosts(woken: Array<Member> = []) {
@@ -230,6 +249,7 @@ class Traced {
 
 	adminCloses() {
 		this.answer(this.step({ type: 'close', by: ADMIN, at: AT }).answers)
+		this.toDecide = 0
 		return this.log('State::admin_closes')
 	}
 
@@ -285,6 +305,7 @@ class Traced {
 			},
 		})
 		this.answer(closed.answers)
+		this.toDecide = 0
 		return this.log('State::admin_wraps_up')
 	}
 
@@ -367,6 +388,7 @@ class Traced {
 						.map((reply) => memberOf(reply.author)),
 					wrap: this.life.wrapUp ? memberOf(this.life.wrapUp.by) : null,
 					wrapped: this.life.brief.outcome !== null,
+					undecided: this.toDecide > 0,
 				},
 			})
 		)
@@ -553,6 +575,22 @@ describe('what a thread waits on', () => {
 		expect(run.stage).toBe('ready-to-wrap')
 		expect(state(run)).toBe('you')
 		await traced('wrap-up-brief-edited', run)
+	})
+
+	it('pr_closes and admin_decides: waits on the admin while an item does, once nothing runs', async () => {
+		const run = new Traced().prCloses(2)
+		expect(state(run)).toBe('you')
+		run.prCloses(1, ['a'])
+		expect(state(run)).toBe('working')
+		run.runStarts('a').agentProposesWrap('a').runEnds('a').adminDecides(1)
+		expect(run.wrapUpStates()).toEqual(['waiting'])
+		run.adminPosts().adminDecides(1)
+		expect(state(run)).toBe('you')
+		run.adminDecides(0)
+		expect(state(run)).toBe('no-answer')
+		run.adminDecides(1).adminCloses()
+		expect(run.waiting).toEqual({ state: 'none', working: [] })
+		await traced('pull-request-items', run)
 	})
 
 	it('admin_posts after a quiet answer: no answer once the woken run ends without a word', async () => {

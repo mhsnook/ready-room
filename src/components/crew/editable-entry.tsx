@@ -1,4 +1,4 @@
-import { type ReactNode, useRef, useState } from 'react'
+import { type ReactNode, type Ref, useRef, useState } from 'react'
 import { Pencil, Trash2 } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import {
@@ -30,6 +30,7 @@ export function EditableEntry({
 	deleteIcon = <Trash2 />,
 	quiet = false,
 	className,
+	entryRef,
 	testId,
 }: {
 	id: number
@@ -45,6 +46,7 @@ export function EditableEntry({
 	// Shows the buttons only on hover or keyboard focus.
 	quiet?: boolean
 	className?: string
+	entryRef?: Ref<HTMLLIElement>
 	testId: string
 }) {
 	const [draft, setDraft] = useState<string | null>(null)
@@ -58,6 +60,7 @@ export function EditableEntry({
 
 	return (
 		<li
+			ref={entryRef}
 			className={cn('group flex items-start gap-2 text-sm', className)}
 			data-testid={testId}
 			data-key={id}

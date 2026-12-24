@@ -21,6 +21,7 @@ import {
 	SearchFilter,
 } from '@/components/crew/settings-picker'
 import { parkedQuery } from '@/lib/rituals'
+import { validateItemSearch } from '@/lib/room-tabs'
 import { ParkedList } from '@/components/crew/parked-list'
 import {
 	KeptList,
@@ -50,6 +51,8 @@ type SettingsSearch = {
 	owner?: string
 	q?: string
 	memory?: MemoryFilter
+	// The parked item a link led to.
+	item?: number
 }
 
 const oneOf = <T extends string>(
@@ -63,6 +66,7 @@ export const Route = createFileRoute('/_admin/settings/memories')({
 		owner: typeof search.owner === 'string' ? search.owner : undefined,
 		q: typeof search.q === 'string' && search.q ? search.q : undefined,
 		memory: oneOf(search.memory, memoryKinds),
+		...validateItemSearch(search),
 	}),
 	loader: ({ context }) =>
 		Promise.all([
@@ -87,7 +91,7 @@ function MemoriesTab() {
 	const { data: kept } = useSuspenseQuery(keptQuery())
 	const { data: projects } = useSuspenseQuery(projectsQuery())
 	const { data: parked } = useSuspenseQuery(parkedQuery())
-	const waiting = parked.filter((item) => item.state === 'waiting').length
+	const waiting = parked.filter((item) => item.state === 'parked').length
 	const projectName = (key: string) =>
 		projects.find((project) => project.key === key)?.name
 	const owners = ownersFor(kind, projects)
@@ -149,7 +153,11 @@ function MemoriesTab() {
 			)}
 			<div>
 				{kind === 'parked' ? (
-					<ParkedList key={search.owner} project={search.owner} />
+					<ParkedList
+						key={search.owner}
+						project={search.owner}
+						shownItem={search.item}
+					/>
 				) : (
 					<KeptList
 						key={kind}

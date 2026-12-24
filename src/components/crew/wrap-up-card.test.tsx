@@ -10,6 +10,9 @@ import {
 	type WrapUpStateType,
 	type WrapUpType,
 } from '../../../shared/crew'
+import type { ParkedItemType } from '../../../shared/rituals'
+import { parkedQuery } from '@/lib/rituals'
+import { CardResolved } from './card-fold'
 import { WrapUpBody, wrapUpOutcome } from './wrap-up-card'
 
 const AT = '2026-12-01T10:00:00.000Z'
@@ -131,5 +134,65 @@ describe('the wrap-up card', () => {
 		expect(wrapUpOutcome(card('replaced').answer!, wrapUp)).toBe(
 			'Replaced by a later wrap-up'
 		)
+	})
+
+	const items = (client: QueryClient, answer: WrapUpAnswerType | null) => {
+		const message = card(answer)
+		const decided: WrapUpType = {
+			...wrapUp,
+			items: [
+				{
+					id: 41,
+					text: 'Tick the dashboard',
+					state: 'fixed-elsewhere',
+					issue: null,
+				},
+			],
+		}
+		return renderToStaticMarkup(
+			<QueryClientProvider client={client}>
+				<CardResolved value={!!answer}>
+					<WrapUpBody message={message} wrapUp={answer ? decided : wrapUp} />
+				</CardResolved>
+			</QueryClientProvider>
+		)
+	}
+
+	it('asks for an outcome for each item of the thread that waits, and shows what each got', () => {
+		const client = new QueryClient()
+		const item: ParkedItemType = {
+			id: 41,
+			project: 'tide',
+			repo: 'example/tide',
+			number: 33,
+			prTitle: 'Ask once',
+			prUrl: 'https://github.com/example/tide/pull/33',
+			heading: null,
+			text: 'Tick the dashboard',
+			source: 'https://github.com/example/tide/pull/33',
+			state: 'waiting',
+			issue: null,
+			proposal: null,
+			thread: 'root',
+			agent: 'product-1',
+			at: AT,
+			updatedAt: AT,
+		}
+		client.setQueryData(parkedQuery().queryKey, [
+			item,
+			{ ...item, id: 42, text: 'Settled', state: 'filed', issue: 'tide#1' },
+			{ ...item, id: 43, text: 'Elsewhere', thread: 'other' },
+		])
+		const waiting = items(client, null)
+		expect(text(waiting)).toContain('Still to decide')
+		expect(text(waiting)).toContain('Tick the dashboard')
+		expect(text(waiting)).toContain('Park it')
+		expect(text(waiting)).not.toContain('Settled')
+		expect(text(waiting)).not.toContain('Elsewhere')
+
+		const closed = items(client, 'close')
+		expect(text(closed)).toContain('Decided at close')
+		expect(closed).toContain('data-state="fixed-elsewhere"')
+		expect(text(closed)).not.toContain('Still to decide')
 	})
 })

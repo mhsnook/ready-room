@@ -1,0 +1,7 @@
+{"action":"State::init","state":{"thread":"NoThread","items":[["x","Unfound"],["y","Unfound"]],"proposed":[],"drafted":[],"actor":"Room"}}
+{"action":"State::pr_closes","args":[true],"state":{"thread":"Open","items":[["x","Waiting"],["y","Waiting"]],"proposed":[],"drafted":[],"actor":"Room"}}
+{"action":"State::agent_drafts","args":["x"],"state":{"thread":"Open","items":[["x","Waiting"],["y","Waiting"]],"proposed":["x"],"drafted":["x"],"actor":"Agent"}}
+{"action":"State::agent_drafts","args":["y"],"state":{"thread":"Open","items":[["x","Waiting"],["y","Waiting"]],"proposed":["x","y"],"drafted":["x","y"],"actor":"Agent"}}
+{"action":"State::admin_settles","args":["y","NotAnIssue"],"state":{"thread":"Open","items":[["x","Waiting"],["y","NotAnIssue"]],"proposed":["x"],"drafted":["x","y"],"actor":"Admin"}}
+{"action":"State::admin_files","args":["x"],"state":{"thread":"Open","items":[["x","Filed"],["y","NotAnIssue"]],"proposed":[],"drafted":["y"],"actor":"Admin"}}
+{"action":"State::admin_files","args":["y"],"state":{"thread":"Open","items":[["x","Filed"],["y","NotAnIssue"]],"proposed":[],"drafted":[],"actor":"Admin"}}

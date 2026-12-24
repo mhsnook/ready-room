@@ -12,4 +12,7 @@ exec npx --yes --package spock-cli@0.18.0 -c '
 	for trace in spec/threads/traces/*.jsonl; do
 		spock trace spec/threads/lifecycle.spock "$trace" --model module_trace
 	done
+	for trace in spec/threads/item-traces/*.jsonl; do
+		spock trace spec/threads/items.spock "$trace" --model module_trace
+	done
 '

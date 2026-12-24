@@ -1,0 +1,280 @@
+// The items a closed pull request left behind, and the follow-up thread that
+// owns them (docs/threads.md, "A pull request's items").
+//
+// The model is of one thread. Each close of a pull request posts a line of its
+// own, so one that closes with new items after this thread did gets another
+// thread, under its new line: another run of this model.
+//
+// The thread here is only as open or closed as its items need. Its stage, its
+// runs and its wrap-up card are lifecycle.spock's, which knows of the items
+// only whether one waits (`undecided`).
+
+type Item;
+
+type Thread =
+    | NoThread
+    | Open
+    | Closed
+
+type ItemState =
+    // Not found on the pull request yet.
+    | Unfound
+    // In its open thread, for the admin to settle.
+    | Waiting
+    // On the global list.
+    | Parked
+    | Filed
+    | FixedElsewhere
+    | NotAnIssue
+
+// Who the last step was. A pull request closing is the room's.
+type Actor =
+    | Room
+    | Admin
+    | Agent
+
+const OUTCOMES: Set<ItemState> = {Parked, Filed, FixedElsewhere, NotAnIssue};
+
+struct State {
+    thread: Thread,
+    items: Map<Item, ItemState>,
+    // The items with an outcome the PM proposed.
+    proposed: Set<Item>,
+    // The items a GitHub draft that waits on the admin covers.
+    drafted: Set<Item>,
+    actor: Actor,
+}
+
+impl State {
+    action init() -> State {
+        State {
+            thread: NoThread,
+            items: {i -> Unfound for i: Item},
+            proposed: {},
+            drafted: {},
+            actor: Room,
+        }
+    }
+
+    // The pull request closes, for the first time or again, with these boxes
+    // new. They wait in its open thread, which the room opens for the first
+    // of them under the pull request's line. Without that line
+    // (`has_line`), or when the same close is delivered again once the thread
+    // is closed, they go on the list.
+    action pr_closes(self, has_line: Bool) -> State {
+        let found = one_of({i for i: Item if self.items[i] == Unfound}.subsets());
+        require found.len() > 0;
+        let thread = if self.thread == NoThread && has_line { Open } else { self.thread };
+        let into = if thread == Open { Waiting } else { Parked };
+        Self {
+            ..self,
+            thread: thread,
+            items: {i -> (if i in found { into } else { self.items[i] }) for i: Item},
+            actor: Room,
+        }
+    }
+
+    // With no box that is new, nothing happens: no thread opens.
+    action pr_closes_with_nothing_new(self) -> State {
+        Self { ..self, actor: Room }
+    }
+
+    // propose_outcomes: a later proposal replaces an earlier one.
+    action agent_proposes(self, i: Item) -> State {
+        require self.items[i] == Waiting;
+        Self {
+            ..self,
+            proposed: self.proposed | {i},
+            actor: Agent,
+        }
+    }
+
+    // draft_comment or draft_issue covering the item, in its thread or for
+    // one on the list. For one that waits, the draft is its proposal.
+    action agent_drafts(self, i: Item) -> State {
+        require self.items[i] == Waiting || self.items[i] == Parked;
+        Self {
+            ..self,
+            drafted: self.drafted | {i},
+            proposed: if self.items[i] == Waiting { self.proposed | {i} } else { self.proposed },
+            actor: Agent,
+        }
+    }
+
+    // The admin files the draft, which settles each item it covers that is
+    // not settled already. The card can outlive the thread.
+    action admin_files(self, i: Item) -> State {
+        require i in self.drafted;
+        let open = self.items[i] == Waiting || self.items[i] == Parked;
+        Self {
+            ..self,
+            items: if open { self.items.update(i, Filed) } else { self.items },
+            proposed: self.proposed - {i},
+            drafted: self.drafted - {i},
+            actor: Admin,
+        }
+    }
+
+    // Dismissing the draft takes back the proposal it made. One the PM made
+    // since stays (`replaced`).
+    action admin_dismisses_draft(self, i: Item, replaced: Bool) -> State {
+        require i in self.drafted;
+        Self {
+            ..self,
+            proposed: if replaced { self.proposed } else { self.proposed - {i} },
+            drafted: self.drafted - {i},
+            actor: Admin,
+        }
+    }
+
+    // Accepting the proposal or choosing another outcome, in the thread's
+    // sidebar or on the list. A settled item can be settled another way.
+    action admin_settles(self, i: Item, outcome: ItemState) -> State {
+        require self.items[i] != Unfound;
+        Self {
+            ..self,
+            items: self.items.update(i, outcome),
+            proposed: self.proposed - {i},
+            actor: Admin,
+        }
+    }
+
+    action admin_puts_back(self, i: Item) -> State {
+        require self.thread == Open;
+        require self.items[i] != Unfound;
+        require self.items[i] != Waiting;
+        Self {
+            ..self,
+            items: self.items.update(i, Waiting),
+            actor: Admin,
+        }
+    }
+
+    // mark_parked, for an item on the list only.
+    action agent_marks(self, i: Item, outcome: ItemState) -> State {
+        require self.items[i] == Parked;
+        require outcome != Parked;
+        Self {
+            ..self,
+            items: self.items.update(i, outcome),
+            actor: Agent,
+        }
+    }
+
+    // From the address bar or "Close it?": the items that wait go on the
+    // list.
+    action admin_closes(self) -> State {
+        require self.thread == Open;
+        self.closed({i -> Parked for i: Item})
+    }
+
+    // Close thread on the wrap-up card, with an outcome for each item that
+    // waits.
+    action admin_wraps_up(self) -> State {
+        require self.thread == Open;
+        let chosen = one_of(maps({i for i: Item}, OUTCOMES));
+        self.closed(chosen)
+    }
+
+    // The items stay as they were settled: the admin puts back the ones to
+    // talk about again.
+    action admin_reopens(self) -> State {
+        require self.thread == Closed;
+        Self { ..self, thread: Open, actor: Admin }
+    }
+
+    action next(self) -> State {
+        any i: Item,
+        outcome in OUTCOMES,
+        flag: Bool {
+            self.pr_closes(flag),
+            self.pr_closes_with_nothing_new(),
+            self.agent_proposes(i),
+            self.agent_drafts(i),
+            self.admin_files(i),
+            self.admin_dismisses_draft(i, flag),
+            self.admin_settles(i, outcome),
+            self.admin_puts_back(i),
+            self.agent_marks(i, outcome),
+            self.admin_closes(),
+            self.admin_wraps_up(),
+            self.admin_reopens(),
+        }
+    }
+
+    fn closed(self, to: Map<Item, ItemState>) -> State {
+        Self {
+            ..self,
+            thread: Closed,
+            items: {i -> (if self.items[i] == Waiting { to[i] } else { self.items[i] }) for i: Item},
+            proposed: {},
+            actor: Admin,
+        }
+    }
+
+    // No item is lost: one that waits is in an open thread, where the admin
+    // sees it. Any other is settled or on the list.
+    fn waiting_only_in_an_open_thread(self) -> Bool {
+        all i: Item { self.items[i] != Waiting || self.thread == Open }
+    }
+
+    fn proposed_only_while_waiting(self) -> Bool {
+        all i in self.proposed { self.items[i] == Waiting }
+    }
+
+    fn thread_opens_only_for_items(self) -> Bool {
+        self.thread == NoThread || (exists i: Item { self.items[i] != Unfound })
+    }
+
+    fn found_stays_found(self, next: State) -> Bool {
+        all i: Item { self.items[i] == Unfound || next.items[i] != Unfound }
+    }
+
+    // A proposal settles nothing: only a step of the admin's takes an item
+    // from waiting.
+    fn only_the_admin_settles(self, next: State) -> Bool {
+        all i: Item {
+            self.items[i] != Waiting || next.items[i] == Waiting || next.actor == Admin
+        }
+    }
+
+    // Nor does an agent put anything on the list, or back into the thread.
+    fn agents_only_take_off_the_list(self, next: State) -> Bool {
+        next.actor != Agent
+        || (
+            all i: Item {
+                next.items[i] == self.items[i] || self.items[i] == Parked
+            }
+        )
+    }
+
+    // `always_closable` in lifecycle.spock, with items that wait.
+    fn always_closable() -> Temporal {
+        always(possibly(fn(s: State) { s.thread != Open }))
+    }
+}
+
+model items {
+    type Item = {x, y};
+    init = State::init;
+    next = State::next;
+    invariants = [
+        State::waiting_only_in_an_open_thread,
+        State::proposed_only_while_waiting,
+        State::thread_opens_only_for_items,
+    ];
+    step_properties = [
+        State::found_stays_found,
+        State::only_the_admin_settles,
+        State::agents_only_take_off_the_list,
+    ];
+    properties = [State::always_closable];
+    deadlock = false;
+}
+
+// For `spock trace` on the logs worker/crew/thread-items.test.ts writes. A
+// trace cannot check always_closable, which `items` does.
+model module_trace {
+    ..items;
+    properties = [];
+}

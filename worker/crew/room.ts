@@ -392,17 +392,30 @@ import {
 } from './feedback-store'
 import {
 	editParkedText,
+	giveItemsThreads,
+	itemNotes,
+	itemsInThread,
+	itemsToDecide,
+	itemThread,
+	newBoxes,
 	parkBoxes,
 	parkedByIds,
-	parkedChangeNotes,
 	parkedItems,
 	pruneParked,
 	pullRequestRitualText,
-	setParkedState,
+	saveItem,
 	stateChange,
+	threadItemsText,
 	type ClosedPullRequest,
 	type FoundBox,
 } from './parked'
+import { step as stepItem, type ItemEvent, type ItemLife } from './thread-items'
+import { PROPOSAL_WHY_MAX } from '../../shared/rituals'
+import {
+	itemRef,
+	outcomeText,
+	type OutcomeChoiceType,
+} from '../../shared/item-outcomes'
 import {
 	forgetProjectRituals,
 	ritual,
@@ -414,7 +427,6 @@ import {
 } from './rituals'
 import type {
 	ParkedItemType,
-	ParkedStateInputType,
 	RitualInputType,
 	RitualType,
 } from '../../shared/rituals'
@@ -1159,10 +1171,10 @@ export class CrewRoom extends Agent<Env, RoomStateType> {
 				project text,
 				updated_at text not null
 			);
-			-- The boxes a closed pull request left unchecked, to triage later
-			-- (worker/crew/parked.ts). found is the text as found, which the
-			-- admin's rewording leaves alone, so a second delivery parks nothing
-			-- twice.
+			-- The boxes a closed pull request left unchecked, each for the admin
+			-- to settle (worker/crew/thread-items.ts, docs/threads.md). found is
+			-- the text as found, which the admin's rewording leaves alone, so a
+			-- second delivery keeps nothing twice.
 			create table if not exists parked_item (
 				id integer primary key autoincrement,
 				project text not null,
@@ -1179,6 +1191,9 @@ export class CrewRoom extends Agent<Env, RoomStateType> {
 				agent text,
 				at text not null,
 				updated_at text not null,
+				-- Columns added later (giveItemsThreads): thread, the first
+				-- message of the follow-up thread that owns it, and proposal, an
+				-- agent's proposed outcome as JSON.
 				unique (project, repo, number, source, found)
 			);
 			-- Each browser check of a merged pull request (worker/verify/).
@@ -1358,6 +1373,12 @@ export class CrewRoom extends Agent<Env, RoomStateType> {
 			() =>
 				this.ctx.storage.transactionSync(() =>
 					addThreadBriefs(this.sql.bind(this), (table) =>
+						this.tableColumns(table)
+					)
+				),
+			() =>
+				this.ctx.storage.transactionSync(() =>
+					giveItemsThreads(this.sql.bind(this), (table) =>
 						this.tableColumns(table)
 					)
 				),
@@ -2992,6 +3013,17 @@ export class CrewRoom extends Agent<Env, RoomStateType> {
 		const gone = wrapUp.learnings.filter(
 			({ text }, index) => choices.keep[index] && !inBrief.has(text)
 		)
+		const outcomes = new Map(
+			choices.items?.map((choice) => [choice.id, choice])
+		)
+		const items = itemsInThread(sql, row.root).flatMap((item) => {
+			if (item.state !== 'waiting') return []
+			const stepped = stepItem(item, 'open', {
+				type: 'closeThread',
+				choice: outcomes.get(item.id),
+			})
+			return stepped.ok ? [stepped.item] : []
+		})
 		const chosen: WrapUpType = {
 			...wrapUp,
 			learnings: wrapUp.learnings.map((learning, index) => ({
@@ -3002,15 +3034,23 @@ export class CrewRoom extends Agent<Env, RoomStateType> {
 				...leftover,
 				to: choices.leftovers[index],
 			})),
+			items: items.flatMap(({ id, text, state, issue }) =>
+				state === 'waiting' ? [] : [{ id, text, state, issue }]
+			),
 		}
-		const ended = this.endThread(row, input, {
-			id: message.id,
-			outcome: message.body,
-			learnings: chosen.learnings,
-			leftovers: choices.leftovers,
-			members: threadMembers(sql, row.root),
-			card: { ...message.card!, wrapUp: chosen },
-		})
+		const ended = this.endThread(
+			row,
+			input,
+			{
+				id: message.id,
+				outcome: message.body,
+				learnings: chosen.learnings,
+				leftovers: choices.leftovers,
+				members: threadMembers(sql, row.root),
+				card: { ...message.card!, wrapUp: chosen },
+			},
+			outcomes
+		)
 		if (!ended.ok) return ended
 		const projects = new Set(this.projects().map((project) => project.key))
 		const went = [
@@ -3021,6 +3061,7 @@ export class CrewRoom extends Agent<Env, RoomStateType> {
 				({ text }) => `"${text}" not kept: it is no longer in the brief`
 			),
 			...chosen.leftovers.map((leftover) => this.sendLeftover(leftover)),
+			...items.map((item) => `${itemRef(item.id)}: ${outcomeText(item)}`),
 		]
 		if (went.length) {
 			this.insert({
@@ -3146,11 +3187,13 @@ export class CrewRoom extends Agent<Env, RoomStateType> {
 
 	// The admin closes the thread, from its wrap-up card with `wrapUp`.
 	// Notes the thread's conversation had not read go to `memory`, and the
-	// favours asked in it close.
+	// favours asked in it close. The items that wait get their outcome from
+	// `outcomes`, by id, and any other goes on the parked list.
 	private endThread(
 		row: ThreadRow,
 		admin: { uid: string; name: string },
-		wrapUp?: NonNullable<CloseEvent['wrapUp']> & { card: CardType }
+		wrapUp?: NonNullable<CloseEvent['wrapUp']> & { card: CardType },
+		outcomes?: ReadonlyMap<number, OutcomeChoiceType>
 	):
 		| { ok: true; thread: ThreadType }
 		| { ok: false; status: 409; error: string } {
@@ -3163,6 +3206,11 @@ export class CrewRoom extends Agent<Env, RoomStateType> {
 		})
 		if (!stepped.ok) return stepped
 		const closed = this.applyStep(row, stepped, admin.name, wrapUp?.card)
+		this.stepItems(
+			itemsInThread(sql, row.root).filter((item) => item.state === 'waiting'),
+			(item) => ({ type: 'closeThread', choice: outcomes?.get(item.id) }),
+			(item) => (what) => `closed their thread and ${stateChange(item)(what)}`
+		)
 		this.sql`
 			update admin_change set conversation = null
 			where conversation = ${threadRun(row.root)}`
@@ -3204,6 +3252,7 @@ export class CrewRoom extends Agent<Env, RoomStateType> {
 			seenAt: uid ? this.seenAt(uid, threadPlace(row.root)) : null,
 			title: row.title,
 			brief: briefOf(row),
+			toDecide: itemsToDecide(this.sql.bind(this), row.root),
 		}
 	}
 
@@ -3503,6 +3552,7 @@ export class CrewRoom extends Agent<Env, RoomStateType> {
 				? this.sharedRoomName(sourcePlace).replace(/^The /, 'the ')
 				: null,
 			seed,
+			items: threadItemsText(itemsInThread(sql, root)),
 			unread: withoutMessage(unread, turnMessage),
 		})
 	}
@@ -3845,6 +3895,12 @@ export class CrewRoom extends Agent<Env, RoomStateType> {
 					`${input.name} said not yet on ${day}: ${subject}`
 				)
 			}
+		}
+		if (message.card.covers?.length && dismissed) {
+			this.stepItems(
+				parkedByIds(this.sql.bind(this), message.card.covers),
+				() => ({ type: 'dismissDraft', card: message.id })
+			)
 		}
 		const ref = message.card.ref
 		if (message.card.kind === 'charter' && ref) {
@@ -4886,7 +4942,9 @@ export class CrewRoom extends Agent<Env, RoomStateType> {
 	// An agent bringing the admin something: a card where the run that
 	// brings it is talking (runPlace). A card with no actions (know, brief,
 	// report) has nothing to answer.
-	bringToAdmin(input: CardInput & { run: RunKey }): string | CardRefusal {
+	bringToAdmin(
+		input: CardInput & { run: RunKey; id?: string }
+	): string | CardRefusal {
 		const post = this.cardPoster(input.author, input.run)
 		return typeof post === 'function' ? post(input) : post
 	}
@@ -4910,7 +4968,9 @@ export class CrewRoom extends Agent<Env, RoomStateType> {
 	private cardPoster(
 		agent: CrewKey,
 		run: RunKey
-	): ((card: Omit<CardInput, 'author'>) => string) | CardRefusal {
+	):
+		| ((card: Omit<CardInput, 'author'> & { id?: string }) => string)
+		| CardRefusal {
 		return (
 			this.cardRefusal(agent, run) ??
 			((card) =>
@@ -4962,6 +5022,7 @@ export class CrewRoom extends Agent<Env, RoomStateType> {
 				...(input.usernameWords?.length
 					? { usernameWords: input.usernameWords }
 					: {}),
+				...(input.covers?.length ? { covers: input.covers } : {}),
 				...(input.sketches ? { sketches: input.sketches } : {}),
 				...(input.layout ? { layout: input.layout } : {}),
 				...(input.from ? { from: input.from } : {}),
@@ -5569,9 +5630,33 @@ export class CrewRoom extends Agent<Env, RoomStateType> {
 		repo: GithubRepoType
 		why: string
 		usernameWords: Array<UsernameWordType>
+		// The items it covers, by id: the draft is what the agent proposes for
+		// each that waits, and filing it settles them.
+		covers: Array<number>
 	}): string | CardRefusal {
 		const { draft } = input
+		const sql = this.sql.bind(this)
+		const id = newMessageId()
+		const items = parkedByIds(sql, input.covers)
+		const unknown = input.covers.find(
+			(cover) => !items.some((item) => item.id === cover)
+		)
+		if (unknown !== undefined) {
+			return { ok: false, error: `There is no item ${itemRef(unknown)}.` }
+		}
+		const refusal = this.cardRefusal(input.author, input.run)
+		if (refusal) return refusal
+		const covered = this.stepItems(items, (item) => ({
+			type: 'draft',
+			by: input.author,
+			members: item.thread ? threadMembers(sql, item.thread) : [],
+			card: id,
+			why: clip(input.why, PROPOSAL_WHY_MAX),
+		}))
+		if (!covered.ok) return covered
 		return this.bringToAdmin({
+			id,
+			covers: input.covers,
 			run: input.run,
 			author: input.author,
 			kind: 'github',
@@ -5684,6 +5769,11 @@ export class CrewRoom extends Agent<Env, RoomStateType> {
 		this.pushMessage({ ...message, answer })
 		this.push({ type: 'workspace', agent: message.author })
 		this.openCardsChanged()
+		const issue = `${githubPrefix(this.projects(), at)}#${input.draft.type === 'comment' ? input.draft.issue : result.number}`
+		const settled = this.stepItems(
+			parkedByIds(this.sql.bind(this), message.card?.covers ?? []),
+			() => ({ type: 'file', issue })
+		)
 		return {
 			ok: true,
 			url: result.url,
@@ -5696,6 +5786,9 @@ export class CrewRoom extends Agent<Env, RoomStateType> {
 				repo: at.repo,
 				by: input.name,
 				note: input.note,
+				settled: settled.ok
+					? settled.changed.map((item) => itemRef(item.id))
+					: [],
 			}),
 		}
 	}
@@ -6077,11 +6170,12 @@ export class CrewRoom extends Agent<Env, RoomStateType> {
 				update admin_change set conversation = null
 				where conversation = ${sharedRun(projectPlace(key))}`
 			this.sql`update thread set project = null where project = ${key}`
+			const items = this.parked().filter((item) => item.project === key)
 			forgetProjectRituals(this.sql.bind(this), key)
+			this.itemsChanged(items)
 			this.push({ type: 'rituals' })
 			forgetProjectChecks(this.sql.bind(this), key)
 			this.push({ type: 'verification' })
-			this.push({ type: 'parked' })
 			this.push({ type: 'github' })
 			if (forgetProjectData(this.sql.bind(this), key)) {
 				this.push({ type: 'project-data' })
@@ -6855,100 +6949,171 @@ export class CrewRoom extends Agent<Env, RoomStateType> {
 				}
 	}
 
-	// What a closed pull request left unchecked goes on the list, whatever
-	// the rituals. Each ritual on for its project is then told about the new
-	// items, as a wake that counts against AGENT_WAKES_PER_HOUR, in the thread
-	// under the pull request's line in its project's room; past the limit,
-	// the agent hears at its next run instead. A pull request with nothing
-	// new to park wakes nobody. The caller delivers what this returns.
+	// What a closed pull request left unchecked waits for the admin in the
+	// thread under its line, whatever the rituals. Each ritual on for its
+	// project is then told about the new items there, as a wake that counts
+	// against AGENT_WAKES_PER_HOUR; past the limit, the agent hears at its
+	// next run instead. A pull request with nothing new opens no thread and
+	// wakes nobody. The caller delivers what this returns.
 	parkPullRequest(pr: ClosedPullRequest, boxes: Array<FoundBox>) {
 		const sql = this.sql.bind(this)
 		if (!this.listsRepo(pr)) return []
 		pruneParked(sql)
+		const found = newBoxes(sql, pr, boxes)
+		if (!found.length) return []
 		const due = ritualsFor(sql, 'pull_request.closed', pr.project).filter(
 			(one) => crew[one.agent].active
 		)
-		const items = parkBoxes(sql, pr, boxes, due[0]?.agent ?? null, now())
-		if (!items.length) return []
-		this.push({ type: 'parked' })
+		const agents = due.map((one) => one.agent)
+		const thread = this.followUpThread(pr, agents)
+		const items = parkBoxes(sql, pr, found, {
+			agent: agents[0] ?? null,
+			thread,
+			at: now(),
+		})
+		this.itemsChanged(items)
 		const ref = `${githubPrefix(this.projects(), pr)}#${pr.number}`
 		return due.flatMap((one) => {
-			const body = pullRequestRitualText({ ...one, pr, ref, items })
+			const body = pullRequestRitualText({
+				...one,
+				pr,
+				ref,
+				items,
+				inThread: thread !== null,
+			})
 			if (this.takeAgentWake()) {
-				const root = this.followUpThread(pr, one.agent)
 				return [
 					{
 						agent: one.agent,
 						body,
 						attributes: { ritual: one.key, project: pr.project },
-						run: root ? threadRun(root) : MAIN_RUN,
+						run: thread ? threadRun(thread) : MAIN_RUN,
 					},
 				]
 			}
 			this.adminChanged(
 				one.agent,
-				`left you the ritual "${one.name}" for ${ref}, which closed while the wake limit was reached: triage its ${items.length} new parked items, which parked_items lists`
+				`left you the ritual "${one.name}" for ${ref}, which closed while the wake limit was reached. ${
+					thread
+						? `Its ${items.length} new items wait in [its thread](${threadHref(thread)}): propose an outcome for each with propose_outcomes`
+						: `Its ${items.length} new items are on the parked list, which parked_items reads`
+				}`
 			)
 			return []
 		})
 	}
 
-	// The open thread under a closed pull request's line in its project's
-	// room, with `agent` in it, opened if need be. Null when the line is not
-	// there or its thread is closed: the ritual then runs in the agent's own
-	// room.
-	private followUpThread(pr: ClosedPullRequest, agent: CrewKey) {
+	// The thread a closed pull request's new items go in, with `agents` in it:
+	// its open one, or a new one under its latest line in its project's room,
+	// since each close posts a line. Null when there is no such line, or its
+	// thread is closed: the items then go on the parked list, and the ritual
+	// runs in the agent's own room.
+	private followUpThread(
+		pr: ClosedPullRequest,
+		agents: ReadonlyArray<CrewKey>
+	) {
 		const sql = this.sql.bind(this)
 		const place = projectPlace(pr.project)
-		const line = sql<{ id: string }>`
+		const lines = sql<{ id: string }>`
 			select id from message
 			where place = ${place} and author = ${GITHUB_AUTHOR}
 				and json_extract(github, '$.kind') = 'pr'
 				and json_extract(github, '$.number') = ${pr.number}
 				and json_extract(github, '$.action') in ('merged', 'closed')
 				and lower(json_extract(github, '$.repo')) = ${pr.repo.toLowerCase()}
-			order by at desc, id desc limit 1`[0]
-		if (!line) return null
-		const thread = threadRow(sql, line.id)
-		if (thread?.closed_at) return null
-		if (!thread) {
+			order by at desc, id desc`.map((line) => line.id)
+		const open = lines.find((id) => this.isThreadOpen(id))
+		const root = open ?? lines[0]
+		if (!root || (!open && threadRow(sql, root))) return null
+		if (!open) {
 			insertThread(sql, {
-				root: line.id,
+				root,
 				place,
 				agent: null,
 				kind: 'message',
 				project: pr.project,
 				source: null,
-				started_by: agent,
+				started_by: agents[0] ?? GITHUB_AUTHOR,
 				at: now(),
 			})
 		}
-		this.joinThread(thread ?? threadRow(sql, line.id)!, agent)
-		return line.id
+		const row = threadRow(sql, root)!
+		for (const agent of agents) this.joinThread(row, agent)
+		return root
 	}
 
 	parked(): Array<ParkedItemType> {
 		return parkedItems(this.sql.bind(this))
 	}
 
-	// The admin's batch: each agent a ritual told about an item hears once.
-	setParkedState(input: ParkedStateInputType) {
-		const issue = input.state === 'filed' ? (input.issue ?? null) : null
-		const changed = setParkedState(
-			this.sql.bind(this),
-			input.ids,
-			input.state,
-			issue,
-			now()
-		)
-		for (const note of parkedChangeNotes(
-			changed,
-			stateChange(input.state, issue)
-		)) {
-			this.adminChanged(note.agent, note.what)
+	private isThreadOpen(root: string) {
+		const row = threadRow(this.sql.bind(this), root)
+		return !!row && !row.closed_at
+	}
+
+	// Tells the app, with each open thread's count of items to decide.
+	private itemsChanged(items: ReadonlyArray<ParkedItemType>) {
+		if (!items.length) return
+		this.push({ type: 'parked' })
+		for (const root of new Set(items.map((item) => item.thread))) {
+			const row = root ? threadRow(this.sql.bind(this), root) : null
+			const thread = row && this.toThread(row, null)
+			if (thread) this.push({ type: 'thread', thread })
 		}
-		if (changed.length) this.push({ type: 'parked' })
-		return { changed: changed.length }
+	}
+
+	// Takes each item a step, all or none, and returns the ones that changed.
+	// `told`, for a change of the admin's, is how the agent a ritual told
+	// about an item hears of it.
+	private stepItems(
+		items: ReadonlyArray<ParkedItemType>,
+		event: (item: ParkedItemType) => ItemEvent,
+		told?: (item: ParkedItemType) => (what: string) => string
+	):
+		| { ok: true; changed: Array<ParkedItemType> }
+		| { ok: false; status: 409; error: string } {
+		const sql = this.sql.bind(this)
+		const next: Array<ItemLife> = []
+		for (const item of items) {
+			const stepped = stepItem(item, itemThread(sql, item), event(item))
+			if (!stepped.ok) return stepped
+			if (JSON.stringify(stepped.item) !== JSON.stringify(item)) {
+				next.push(stepped.item)
+			}
+		}
+		const at = now()
+		const changed = next.map((item) => saveItem(sql, item, at))
+		if (told) {
+			const notes = itemNotes(changed, (root) => this.isThreadOpen(root), told)
+			for (const note of notes) {
+				this.adminChanged(note.agent, note.what, note.run)
+			}
+		}
+		this.itemsChanged(changed)
+		return { ok: true, changed }
+	}
+
+	// The admin's outcome for a batch of items, in their thread or on the
+	// list. Each agent a ritual told about them hears once, and is not woken.
+	settleItems(ids: Array<number>, choice: OutcomeChoiceType) {
+		const settled = this.stepItems(
+			parkedByIds(this.sql.bind(this), ids),
+			() => ({ type: 'settle', choice }),
+			stateChange
+		)
+		return settled.ok
+			? { ok: true as const, changed: settled.changed.length }
+			: settled
+	}
+
+	// The admin puts settled items back to waiting, in their open thread.
+	putBackItems(ids: Array<number>) {
+		const back = this.stepItems(
+			parkedByIds(this.sql.bind(this), ids),
+			() => ({ type: 'putBack' }),
+			stateChange
+		)
+		return back.ok ? { ok: true as const, changed: back.changed.length } : back
 	}
 
 	editParked(id: number, text: string) {
@@ -6956,39 +7121,75 @@ export class CrewRoom extends Agent<Env, RoomStateType> {
 		if (!parkedByIds(sql, [id]).length) return false
 		const edited = editParkedText(sql, id, text, now())
 		if (edited) {
-			for (const note of parkedChangeNotes(
+			for (const note of itemNotes(
 				[edited],
-				(what) => `reworded ${what}`
+				(root) => this.isThreadOpen(root),
+				() => (what) => `reworded ${what}`
 			)) {
-				this.adminChanged(note.agent, note.what)
+				this.adminChanged(note.agent, note.what, note.run)
 			}
 			this.push({ type: 'parked' })
 		}
 		return true
 	}
 
-	// An agent's own changes go in its run's receipt, not to the admin.
-	markParked(agent: CrewKey, input: ParkedStateInputType, run: RunKey) {
+	// An agent's proposals for items that wait in a thread it is in, from any
+	// of its runs. They settle nothing. Each item is taken on its own, so one
+	// it may not propose for does not lose the others.
+	proposeOutcomes(
+		agent: CrewKey,
+		proposals: Array<{ id: number; choice: OutcomeChoiceType; why: string }>
+	) {
 		const sql = this.sql.bind(this)
-		const known = new Set(parkedByIds(sql, input.ids).map((item) => item.id))
-		const issue = input.state === 'filed' ? (input.issue ?? null) : null
-		const changed = setParkedState(sql, input.ids, input.state, issue, now())
+		const proposed: Array<number> = []
+		const refused: Array<string> = []
+		for (const { id, choice, why } of proposals) {
+			const item = parkedByIds(sql, [id])[0]
+			if (!item) {
+				refused.push(`There is no item ${itemRef(id)}.`)
+				continue
+			}
+			const stepped = this.stepItems([item], () => ({
+				type: 'propose',
+				by: agent,
+				members: item.thread ? threadMembers(sql, item.thread) : [],
+				choice,
+				why,
+			}))
+			if (stepped.ok) proposed.push(id)
+			else refused.push(stepped.error)
+		}
+		return { proposed, refused }
+	}
+
+	// An agent's own changes to items on the list go in its run's receipt,
+	// not to the admin.
+	markParked(
+		agent: CrewKey,
+		ids: Array<number>,
+		choice: OutcomeChoiceType,
+		run: RunKey
+	):
+		| { ok: true; changed: Array<number>; unknown: Array<number> }
+		| { ok: false; error: string } {
+		const items = parkedByIds(this.sql.bind(this), ids)
+		const marked = this.stepItems(items, () => ({ type: 'mark', choice }))
+		if (!marked.ok) return marked
+		const { changed } = marked
 		if (changed.length) {
 			this.workspaceEdited(
 				agent,
-				stateChange(
-					input.state,
-					issue
-				)(
-					`${changed.length === 1 ? 'parked item' : 'parked items'} ${changed.map((item) => item.id).join(', ')}`
+				stateChange(changed[0])(
+					changed.map((item) => itemRef(item.id)).join(', ')
 				),
 				run
 			)
-			this.push({ type: 'parked' })
 		}
+		const known = new Set(items.map((item) => item.id))
 		return {
+			ok: true,
 			changed: changed.map((item) => item.id),
-			unknown: input.ids.filter((id) => !known.has(id)),
+			unknown: ids.filter((id) => !known.has(id)),
 		}
 	}
 
@@ -7721,6 +7922,7 @@ type CardInput = {
 	draft?: GithubDraftType
 	repo?: GithubRepoType
 	usernameWords?: Array<UsernameWordType>
+	covers?: Array<number>
 	sketches?: Array<SketchType>
 	layout?: CardType['layout']
 	from?: SketchOriginType

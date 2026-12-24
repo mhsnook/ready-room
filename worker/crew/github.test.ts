@@ -291,6 +291,7 @@ describe('filingReport', () => {
 			repo: 'mhsnook/sunlo',
 			by: 'sam',
 			note: null,
+			settled: [],
 		})
 		expect(text).toContain('as you wrote it')
 		expect(text).toContain('mhsnook/sunlo#900')
@@ -306,12 +307,26 @@ describe('filingReport', () => {
 			repo: 'mhsnook/sunlo',
 			by: 'sam',
 			note: null,
+			settled: [],
 		})
 		expect(text).toContain('after changing it')
 		expect(text).toContain('"title": "Onboarding that keeps people"')
 		expect(text).toContain('"title": "Keep new learners"')
 		expect(text).toContain('note_writing_style')
 		expect(text).not.toContain('Their note')
+	})
+
+	it('names the items filing it settled', () => {
+		const text = filingReport({
+			drafted: epic,
+			filed: epic,
+			result,
+			repo: 'mhsnook/sunlo',
+			by: 'sam',
+			note: null,
+			settled: ['p#41', 'p#42'],
+		})
+		expect(text).toContain('That settled p#41, p#42 as filed.')
 	})
 
 	it("passes on the admin's note", () => {
@@ -322,6 +337,7 @@ describe('filingReport', () => {
 			repo: 'mhsnook/sunlo',
 			by: 'sam',
 			note: 'Good scope, keep them this size.',
+			settled: [],
 		})
 		expect(text).toContain(
 			'Their note to you, in your room: Good scope, keep them this size.'
@@ -417,6 +433,13 @@ describe('appLinksIn', () => {
 			'thread:abc-1',
 			'msg:m1',
 			'room:project:sunlo',
+		])
+	})
+
+	it('finds items written as the crew writes them', () => {
+		expect(appLinksIn('Covers p#41 and (p#42), not app#4 or #41.')).toEqual([
+			'p#41',
+			'p#42',
 		])
 	})
 

@@ -1,0 +1,7 @@
+{"action":"State::init","state":{"thread":"NoThread","items":[["x","Unfound"],["y","Unfound"]],"proposed":[],"drafted":[],"actor":"Room"}}
+{"action":"State::pr_closes","args":[true],"state":{"thread":"Open","items":[["x","Waiting"],["y","Waiting"]],"proposed":[],"drafted":[],"actor":"Room"}}
+{"action":"State::agent_drafts","args":["x"],"state":{"thread":"Open","items":[["x","Waiting"],["y","Waiting"]],"proposed":["x"],"drafted":["x"],"actor":"Agent"}}
+{"action":"State::agent_drafts","args":["y"],"state":{"thread":"Open","items":[["x","Waiting"],["y","Waiting"]],"proposed":["x","y"],"drafted":["x","y"],"actor":"Agent"}}
+{"action":"State::agent_proposes","args":["y"],"state":{"thread":"Open","items":[["x","Waiting"],["y","Waiting"]],"proposed":["x","y"],"drafted":["x","y"],"actor":"Agent"}}
+{"action":"State::admin_dismisses_draft","args":["x",false],"state":{"thread":"Open","items":[["x","Waiting"],["y","Waiting"]],"proposed":["y"],"drafted":["y"],"actor":"Admin"}}
+{"action":"State::admin_dismisses_draft","args":["y",true],"state":{"thread":"Open","items":[["x","Waiting"],["y","Waiting"]],"proposed":["y"],"drafted":[],"actor":"Admin"}}

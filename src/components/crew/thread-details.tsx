@@ -6,13 +6,17 @@ import { SidePanel } from './side-panel'
 import { DocumentList } from './details-panel'
 import { ProjectChip } from './crew-parts'
 import { useOpenedLine } from './open-threads'
+import { ThreadItems } from './thread-items'
 import { Section } from './workspace-parts'
 
 export function ThreadDetailsPanel({
 	row,
+	shownItem,
 	onClose,
 }: {
 	row: ThreadRow
+	// The item a link led to.
+	shownItem?: number
 	onClose: () => void
 }) {
 	const opened = useOpenedLine(row)
@@ -32,6 +36,11 @@ export function ThreadDetailsPanel({
 			onClose={onClose}
 		>
 			<div className="space-y-6">
+				<ThreadItems
+					root={row.root.id}
+					open={!row.closedAt}
+					shownItem={shownItem}
+				/>
 				<Section title="About">
 					<div className="space-y-1.5 text-sm">
 						<p>{opened}</p>

@@ -275,6 +275,7 @@ describe("a thread's briefing", () => {
 			root: message('a', 'Designs for the streak screen'),
 			room: 'your own room',
 			sourceRoom: 'the Sunlo room',
+			items: null,
 			seed: [message('s', 'We need designs', { place: 'project:sunlo' })],
 			unread: { since: false, messages: [] },
 		})
@@ -295,6 +296,7 @@ describe("a thread's briefing", () => {
 				root: message('a', 'Designs for the streak screen'),
 				room: 'your own room',
 				sourceRoom: null,
+				items: null,
 				seed: null,
 				unread: { since: true, messages: [] },
 			})
@@ -310,6 +312,7 @@ describe("a thread's briefing", () => {
 			root: message('a', 'Plan the epic'),
 			room: 'the Ready Room',
 			sourceRoom: null,
+			items: null,
 			seed: null,
 			unread: { since: true, messages: [message('r', 'And the second?')] },
 		})
@@ -328,6 +331,7 @@ describe("a thread's briefing", () => {
 			root: message('a', 'Plan the epic'),
 			room: 'the Ready Room',
 			sourceRoom: null,
+			items: null,
 			seed: null,
 			unread: { since: true, messages: [] },
 		})

@@ -7,8 +7,8 @@ import { z } from 'zod'
 import {
 	ParkedItemSchema,
 	RitualSchema,
-	type ParkedStateInputType,
 	type RitualInputType,
+	type SettleInputType,
 } from '../../shared/rituals'
 import { adminFetch } from './api'
 
@@ -23,7 +23,8 @@ export const ritualsQuery = () =>
 		staleTime: Infinity,
 	})
 
-// Every parked item, waiting ones first. The live socket keeps it current.
+// Every item a closed pull request left, in its thread, on the parked list
+// or settled. The live socket keeps it current.
 export const parkedQuery = () =>
 	queryOptions({
 		queryKey: ['crew', 'parked'],
@@ -55,9 +56,14 @@ export const useRestoreRitualPrompt = (key: string) =>
 		adminFetch(`crew/rituals/${key}/prompt`, { method: 'DELETE' })
 	)
 
-export const useSetParkedState = () =>
-	useChange(parkedQuery().queryKey, (input: ParkedStateInputType) =>
-		adminFetch('crew/parked/state', { method: 'POST', json: input })
+export const useSettleItems = () =>
+	useChange(parkedQuery().queryKey, (input: SettleInputType) =>
+		adminFetch('crew/parked/settle', { method: 'POST', json: input })
+	)
+
+export const usePutBackItems = () =>
+	useChange(parkedQuery().queryKey, (ids: Array<number>) =>
+		adminFetch('crew/parked/put-back', { method: 'POST', json: { ids } })
 	)
 
 export const useEditParked = () =>

@@ -7,15 +7,14 @@ import { cn } from '@/lib/utils'
 import { dayLabel } from '@/lib/format'
 import { parkedPrompt } from '@/lib/claude-session'
 import { projectsQuery } from '@/lib/projects'
-import { parkedQuery, useEditParked, useSetParkedState } from '@/lib/rituals'
+import { parkedQuery, useEditParked, useSettleItems } from '@/lib/rituals'
 import { githubPrefix } from '../../../shared/crew'
-import {
-	PARKED_BATCH_MAX,
-	parkedStateLabels,
-	type ParkedItemType,
-} from '../../../shared/rituals'
+import { itemRef, type ItemOutcomeType } from '../../../shared/item-outcomes'
+import { PARKED_BATCH_MAX, type ParkedItemType } from '../../../shared/rituals'
 import { ClaudeSessionLink } from './claude-session-link'
 import { EditableEntry } from './editable-entry'
+import { ItemStateChip } from './item-state'
+import { useFlashedEntry } from './thread-items'
 import { Empty } from './workspace-parts'
 
 const fail = (error: Error) => toastError(error.message)
@@ -26,7 +25,7 @@ type PullRequestGroup = {
 }
 
 // One group for each pull request, in the order the list comes: the pull
-// request with the oldest waiting item first.
+// request with the oldest parked item first.
 function byPullRequest(items: Array<ParkedItemType>) {
 	const groups = new Map<string, PullRequestGroup>()
 	for (const item of items) {
@@ -38,36 +37,46 @@ function byPullRequest(items: Array<ParkedItemType>) {
 	return [...groups.values()]
 }
 
-// What closed pull requests left unchecked, to triage later: one project's
-// in its room's details, or every project's on the settings page. The text
-// is from GitHub, so it is shown as plain text only.
-export function ParkedList({ project }: { project?: string }) {
+// What the admin parked of what closed pull requests left, and what a thread
+// closed with it still to decide: one project's in its room's details, or
+// every project's on the settings page. The text is from GitHub, so it is
+// shown as plain text only.
+export function ParkedList({
+	project,
+	shownItem,
+}: {
+	project?: string
+	// The item a link led to, shown also when it is settled.
+	shownItem?: number
+}) {
 	const { data: all } = useSuspenseQuery(parkedQuery())
 	const { data: projects } = useSuspenseQuery(projectsQuery())
 	const [showAll, setShowAll] = useState(false)
-	const mine = all.filter((item) => !project || item.project === project)
-	const shown = mine.filter((item) => showAll || item.state === 'waiting')
-	const decided = mine.length - mine.filter((i) => i.state === 'waiting').length
-	const setState = useSetParkedState()
+	const mine = all.filter(
+		(item) => (!project || item.project === project) && item.state !== 'waiting'
+	)
+	const shown = mine.filter(
+		(item) => showAll || item.state === 'parked' || item.id === shownItem
+	)
+	const settled = mine.filter((item) => item.state !== 'parked').length
+	const settle = useSettleItems()
 	const edit = useEditParked()
-	const busy = setState.isPending || edit.isPending
+	const busy = settle.isPending || edit.isPending
 	const projectName = (key: string) =>
 		projects.find((one) => one.key === key)?.name ?? key
 
 	return (
 		<div className="space-y-3 text-sm" data-testid="parked">
 			<p className="text-muted-foreground">
-				The boxes a pull request left unchecked when it closed, in its
-				description or its comments. Tick what is done, drop what is not worth
-				doing. The crew triages them too.
+				What closed pull requests left unchecked and you parked for later, or
+				that still waited when you closed their thread. Tick what is done, drop
+				what is not worth doing. The crew does too.
 			</p>
 			{shown.length ? (
 				<ul className="space-y-4">
 					{byPullRequest(shown).map((group) => {
 						const first = group.items[0]
-						const waiting = group.items.filter(
-							(item) => item.state === 'waiting'
-						)
+						const parked = group.items.filter((item) => item.state === 'parked')
 						return (
 							<li
 								key={group.key}
@@ -93,26 +102,26 @@ export function ParkedList({ project }: { project?: string }) {
 											</span>
 										)}
 									</a>
-									{waiting.length > 1 && (
+									{parked.length > 1 && (
 										<Button
 											variant="ghost"
 											size="sm"
 											className="-my-1 shrink-0"
 											disabled={busy}
 											onClick={() =>
-												setState.mutate(
+												settle.mutate(
 													{
-														ids: waiting
+														ids: parked
 															.slice(0, PARKED_BATCH_MAX)
 															.map((item) => item.id),
-														state: 'dropped',
+														outcome: 'not-an-issue',
 													},
 													{ onError: fail }
 												)
 											}
 											data-testid="parked-drop-all"
 										>
-											Drop all {Math.min(waiting.length, PARKED_BATCH_MAX)}
+											Drop all {Math.min(parked.length, PARKED_BATCH_MAX)}
 										</Button>
 									)}
 								</div>
@@ -122,8 +131,9 @@ export function ParkedList({ project }: { project?: string }) {
 											key={item.id}
 											item={item}
 											busy={busy}
-											onState={(state) =>
-												setState.mutateAsync({ ids: [item.id], state })
+											shown={item.id === shownItem}
+											onSettle={(outcome) =>
+												settle.mutateAsync({ ids: [item.id], outcome })
 											}
 											onSave={(text) => edit.mutateAsync({ id: item.id, text })}
 										/>
@@ -134,11 +144,9 @@ export function ParkedList({ project }: { project?: string }) {
 					})}
 				</ul>
 			) : (
-				<Empty>
-					{mine.length ? 'Nothing waiting.' : 'Nothing parked yet.'}
-				</Empty>
+				<Empty>{mine.length ? 'Nothing parked.' : 'Nothing parked yet.'}</Empty>
 			)}
-			{decided > 0 && (
+			{settled > 0 && (
 				<Button
 					variant="ghost"
 					size="sm"
@@ -146,9 +154,7 @@ export function ParkedList({ project }: { project?: string }) {
 					onClick={() => setShowAll((value) => !value)}
 					data-testid="parked-show-all"
 				>
-					{showAll
-						? 'Show only what is waiting'
-						: `Show ${decided} done, dropped or filed`}
+					{showAll ? 'Show only what is parked' : `Show ${settled} settled`}
 				</Button>
 			)}
 		</div>
@@ -158,64 +164,68 @@ export function ParkedList({ project }: { project?: string }) {
 function ParkedEntry({
 	item,
 	busy,
-	onState,
+	shown,
+	onSettle,
 	onSave,
 }: {
 	item: ParkedItemType
 	busy: boolean
-	onState: (state: ParkedItemType['state']) => Promise<unknown>
+	shown: boolean
+	onSettle: (outcome: ItemOutcomeType) => Promise<unknown>
 	onSave: (text: string) => Promise<unknown>
 }) {
-	const waiting = item.state === 'waiting'
+	const parked = item.state === 'parked'
+	const done = item.state === 'fixed-elsewhere'
+	const entry = useFlashedEntry(shown)
 	return (
 		<EditableEntry
+			entryRef={entry}
 			id={item.id}
 			text={item.text}
 			label="Parked item"
 			leading={
 				<button
 					type="button"
-					aria-pressed={item.state === 'done'}
+					aria-pressed={done}
 					aria-label="Done"
 					disabled={busy || item.state === 'filed'}
 					onClick={() =>
-						void onState(item.state === 'done' ? 'waiting' : 'done').catch(fail)
+						void onSettle(done ? 'parked' : 'fixed-elsewhere').catch(fail)
 					}
 					className={cn(
 						'mt-0.5 grid size-5 shrink-0 place-items-center rounded border',
-						item.state === 'done' &&
-							'bg-primary-700 border-primary-700 text-paper'
+						done && 'bg-primary-700 border-primary-700 text-paper'
 					)}
 					data-testid="parked-done"
 				>
-					{item.state === 'done' && <Check className="size-3.5" />}
+					{done && <Check className="size-3.5" />}
 				</button>
 			}
 			busy={busy}
 			onSave={onSave}
-			onDelete={() => onState(waiting ? 'dropped' : 'waiting')}
-			deleteLabel={waiting ? 'Drop this item' : 'Put this item back'}
-			deleteIcon={waiting ? <X /> : <Undo2 />}
+			onDelete={() => onSettle(parked ? 'not-an-issue' : 'parked')}
+			deleteLabel={parked ? 'Drop this item' : 'Put this item back'}
+			deleteIcon={parked ? <X /> : <Undo2 />}
 			quiet
 			testId="parked-item"
 		>
 			<span
-				className={cn(!waiting && 'text-muted-foreground')}
+				className={cn(
+					!parked && 'text-muted-foreground',
+					item.state === 'not-an-issue' && 'line-through'
+				)}
 				data-testid="parked-text"
 				data-state={item.state}
 			>
-				<span className={cn(item.state === 'dropped' && 'line-through')}>
-					{item.text}
-				</span>
+				{item.text}
 			</span>
 			<span className="text-muted-foreground block text-xs">
-				{!waiting && (
-					<span data-testid="parked-state">
-						{parkedStateLabels[item.state]}
-						{item.issue ? ` as ${item.issue}` : ''} ·{' '}
-					</span>
+				{!parked && (
+					<>
+						<ItemStateChip state={item.state} issue={item.issue} />{' '}
+					</>
 				)}
-				{item.heading ? `${item.heading} · ` : ''}
+				{itemRef(item.id)} · {item.heading ? `${item.heading} · ` : ''}
 				<a
 					href={item.source}
 					target="_blank"
@@ -227,7 +237,7 @@ function ParkedEntry({
 				</a>
 				{' · '}
 				{dayLabel(item.at)}
-				{waiting && (
+				{parked && (
 					<ClaudeSessionLink
 						compact
 						className="ms-2 align-middle"

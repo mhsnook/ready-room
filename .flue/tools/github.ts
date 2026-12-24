@@ -29,6 +29,7 @@ import {
 import type { RunKey } from '../../worker/crew/runs'
 import { roomFor } from '../crew'
 import { assertBlocks, brought, cardsHere, Text } from './posting'
+import { itemIds, ItemRefs } from './rituals'
 
 const IssueNumber = v.pipe(v.number(), v.integer(), v.minValue(1))
 const Labels = v.pipe(
@@ -189,7 +190,12 @@ function writeTools(agent: CrewKey, run: RunKey, target: Target) {
 
 	async function draft(
 		step: ToolStep,
-		input: { draft: GithubDraftType; repo: GithubRepoType; why: string }
+		input: {
+			draft: GithubDraftType
+			repo: GithubRepoType
+			why: string
+			covers?: ReadonlyArray<string>
+		}
 	) {
 		const { drafts } = await (await roomFor()).githubWritesThisRun(agent, run)
 		if (drafts >= DRAFTS_PER_RUN) {
@@ -211,6 +217,7 @@ function writeTools(agent: CrewKey, run: RunKey, target: Target) {
 					author: agent,
 					run,
 					...input,
+					covers: itemIds(input.covers ?? []),
 					usernameWords,
 				})
 			)
@@ -258,6 +265,8 @@ function writeTools(agent: CrewKey, run: RunKey, target: Target) {
 	}
 
 	const Why = v.pipe(Text, v.maxLength(1000))
+	const COVERS =
+		' `covers` lists the items a closed pull request left that the draft holds, such as ["p#41"]: the card names them, and filing it settles each as filed. Describe the work in the body in words, since only this app reads "p#41".'
 
 	const draftIssue = defineTool({
 		name: 'draft_issue',
@@ -265,12 +274,14 @@ function writeTools(agent: CrewKey, run: RunKey, target: Target) {
 			'Draft a new issue on a project\'s repository, usually an epic: label it "epic", give it a checklist of PR-sized steps, and put it in a milestone. The admin gets a card ' +
 			cardsHere(run) +
 			'; they can edit the draft, then file it, and you hear back with the issue number. `why` is one or two sentences for the admin, shown on the card.' +
+			COVERS +
 			WHERE,
 		input: v.object({
 			title: Title,
 			body: Body,
 			labels: v.optional(Labels, []),
 			milestone: v.optional(IssueNumber),
+			covers: v.optional(ItemRefs),
 			why: Why,
 			...Where,
 		}),
@@ -295,6 +306,7 @@ function writeTools(agent: CrewKey, run: RunKey, target: Target) {
 					milestone: milestone?.number ?? null,
 					milestoneTitle: milestone?.title ?? null,
 				},
+				covers: data.covers,
 				why: data.why,
 			})
 		},
@@ -336,10 +348,12 @@ function writeTools(agent: CrewKey, run: RunKey, target: Target) {
 			"Draft a comment on an issue or pull request on a project's repository. The admin gets a card " +
 			cardsHere(run) +
 			', can edit it, and files it.' +
+			COVERS +
 			WHERE,
 		input: v.object({
 			issue: IssueNumber,
 			body: Body,
+			covers: v.optional(ItemRefs),
 			why: Why,
 			...Where,
 		}),
@@ -349,6 +363,7 @@ function writeTools(agent: CrewKey, run: RunKey, target: Target) {
 			return await draft(step, {
 				repo: at,
 				draft: { type: 'comment', issue: data.issue, body: data.body },
+				covers: data.covers,
 				why: data.why,
 			})
 		},

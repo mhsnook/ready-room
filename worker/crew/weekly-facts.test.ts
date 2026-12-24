@@ -87,6 +87,8 @@ const parked = (state: ParkedItemType['state']): ParkedItemType => ({
 	source: 'https://github.com/mhsnook/sunlo/pull/41',
 	state,
 	issue: null,
+	proposal: null,
+	thread: null,
 	agent: null,
 	at: NOW,
 	updatedAt: NOW,
@@ -132,7 +134,7 @@ const input = (change: Partial<WeeklyFactsInput> = {}): WeeklyFactsInput => ({
 		check({ id: 4, state: 'offered', decidedAt: null, finishedAt: null }),
 		check({ id: 5, finishedAt: DAYS_AGO(9) }),
 	],
-	parked: [parked('waiting'), parked('waiting'), parked('done')],
+	parked: [parked('parked'), parked('parked'), parked('waiting')],
 	standards: { standards: [], adoption: [] },
 	readers: [reader('sunlo', true)],
 	crew: [

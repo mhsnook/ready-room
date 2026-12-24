@@ -2,10 +2,11 @@ import { env } from 'cloudflare:workers'
 import { validator } from 'hono/validator'
 import { z } from 'zod'
 import {
-	ParkedStateInputSchema,
 	ParkedTextInputSchema,
 	PARKED_BATCH_MAX,
+	PutBackInputSchema,
 	RitualInputSchema,
+	SettleInputSchema,
 } from '../shared/rituals'
 import { githubFor } from '../worker/crew/github'
 import {
@@ -18,9 +19,9 @@ import { deliver, roomFor } from './crew'
 
 type Room = Awaited<ReturnType<typeof roomFor>>
 
-// A pull request closed: the room parks what it left unchecked, in its
-// description and its comments, then tells each ritual on for it about
-// what is new, in the thread under the pull request's line. Runs after the
+// A pull request closed: the room keeps what it left unchecked, in its
+// description and its comments, in the thread under the pull request's line,
+// then tells each ritual on for it there about what is new. Runs after the
 // webhook has answered, for every delivery of the close, so a failure is
 // logged and GitHub's redelivery tries again.
 export async function pullRequestClosed(room: Room, pr: ClosedPullRequest) {
@@ -60,8 +61,8 @@ const json = <S extends z.ZodType>(schema: S, error: string) =>
 		return parsed.success ? parsed.data : c.json({ error }, 400)
 	})
 
-// The rituals and the parked items, for the details panels and the
-// settings page (README, "Rituals").
+// The rituals, and the items closed pull requests left, for the threads'
+// sidebar, the details panels and the settings page (README, "Rituals").
 export function ritualRoutes(api: ReturnType<typeof createApi>) {
 	api.get('/crew/rituals', async (c) =>
 		c.json({ rituals: await (await roomFor()).rituals() })
@@ -94,13 +95,29 @@ export function ritualRoutes(api: ReturnType<typeof createApi>) {
 	)
 
 	api.post(
-		'/crew/parked/state',
+		'/crew/parked/settle',
 		json(
-			ParkedStateInputSchema,
-			`Send { ids, state, issue? }, at most ${PARKED_BATCH_MAX} ids; filed needs the issue`
+			SettleInputSchema,
+			`Send { ids, outcome, issue?, text? }, at most ${PARKED_BATCH_MAX} ids; filed needs the issue`
 		),
-		async (c) =>
-			c.json(await (await roomFor()).setParkedState(c.req.valid('json')))
+		async (c) => {
+			const { ids, ...choice } = c.req.valid('json')
+			const settled = await (await roomFor()).settleItems(ids, choice)
+			return settled.ok
+				? c.json({ changed: settled.changed })
+				: c.json({ error: settled.error }, settled.status)
+		}
+	)
+
+	api.post(
+		'/crew/parked/put-back',
+		json(PutBackInputSchema, `Send { ids }, at most ${PARKED_BATCH_MAX} ids`),
+		async (c) => {
+			const back = await (await roomFor()).putBackItems(c.req.valid('json').ids)
+			return back.ok
+				? c.json({ changed: back.changed })
+				: c.json({ error: back.error }, back.status)
+		}
 	)
 
 	api.put(

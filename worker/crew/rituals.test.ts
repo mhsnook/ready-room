@@ -126,7 +126,7 @@ describe('rituals', () => {
 			merged: true,
 			body: '- [ ] a',
 		}
-		parkBoxes(sql, pr, boxesOf(pr, []), null, AT)
+		parkBoxes(sql, pr, boxesOf(pr, []), { agent: null, thread: null, at: AT })
 		forgetProjectRituals(sql, 'sunlo')
 		expect(parkedItems(sql)).toEqual([])
 		expect(ritual(sql, PARK_AND_MOVE_ON)).toMatchObject({

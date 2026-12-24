@@ -1,5 +1,5 @@
-{"action":"State::init","state":{"started":false,"closed":false,"goal":false,"runs":[["a","Idle"],["b","Idle"]],"last":"NoWord","cards":[],"wrap":null,"wrapped":false}}
-{"action":"State::open","args":[false],"state":{"started":true,"closed":false,"goal":false,"runs":[["a","Queued"],["b","Queued"]],"last":"AdminWord","cards":[],"wrap":null,"wrapped":false}}
-{"action":"State::run_starts","args":["a"],"state":{"started":true,"closed":false,"goal":false,"runs":[["a","Running"],["b","Queued"]],"last":"AdminWord","cards":[],"wrap":null,"wrapped":false}}
-{"action":"State::wake_fails","args":["b"],"state":{"started":true,"closed":false,"goal":false,"runs":[["a","Running"],["b","Idle"]],"last":"AdminWord","cards":[],"wrap":null,"wrapped":false}}
-{"action":"State::run_ends","args":["a"],"state":{"started":true,"closed":false,"goal":false,"runs":[["a","Idle"],["b","Idle"]],"last":"AdminWord","cards":[],"wrap":null,"wrapped":false}}
+{"action":"State::init","state":{"started":false,"closed":false,"goal":false,"runs":[["a","Idle"],["b","Idle"]],"last":"NoWord","cards":[],"wrap":null,"wrapped":false,"undecided":false}}
+{"action":"State::open","args":[false],"state":{"started":true,"closed":false,"goal":false,"runs":[["a","Queued"],["b","Queued"]],"last":"AdminWord","cards":[],"wrap":null,"wrapped":false,"undecided":false}}
+{"action":"State::run_starts","args":["a"],"state":{"started":true,"closed":false,"goal":false,"runs":[["a","Running"],["b","Queued"]],"last":"AdminWord","cards":[],"wrap":null,"wrapped":false,"undecided":false}}
+{"action":"State::wake_fails","args":["b"],"state":{"started":true,"closed":false,"goal":false,"runs":[["a","Running"],["b","Idle"]],"last":"AdminWord","cards":[],"wrap":null,"wrapped":false,"undecided":false}}
+{"action":"State::run_ends","args":["a"],"state":{"started":true,"closed":false,"goal":false,"runs":[["a","Idle"],["b","Idle"]],"last":"AdminWord","cards":[],"wrap":null,"wrapped":false,"undecided":false}}
