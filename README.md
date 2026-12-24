@@ -507,7 +507,7 @@ Every run starts with a briefing that `worker/crew/briefing.ts` writes: the time
 - `propose_charter`: an entry for the agent's room's charter, as a card
 - `suggest_handbook_change`: a change to a handbook document, as a card ("The handbook", above)
 - `read_standard`, `set_adoption`, `note_standard` and `propose_standard`: the fleet standards ("Fleet standards", above)
-- `parked_items` and `mark_parked`: the parked list, and in a thread, `propose_outcomes`: an outcome for each item its pull request left ("Rituals", above)
+- `parked_items` and `mark_parked`: the parked list, and `propose_outcomes`: an outcome for each item a pull request left in a thread the agent is in ("Rituals", above)
 - `set_status_line`: the agent's one line on where its work stands, which the weekly brief quotes ("Who does what", above)
 - `security_alerts`, for an agent with GitHub tools: the open Dependabot alerts on a project's repository ("GitHub: milestones and epics", below)
 - Janeway has `write_brief`, `start_meeting` (for a meeting the admin asks for anywhere rather than with the button) and `close_meeting` ("The weekly meeting", above), Data has `note_playbook`, Miles has `plan_verification` and `skip_verification` ("Checking a merged pull request", below), and Keiko has `look_at_screen`, `sketch_screens` and `read_sketch` ("Keiko's sketches", above), and `painter_styles`, `paint` and `draw_svg` ("Keiko's painter").
