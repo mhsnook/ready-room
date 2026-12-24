@@ -34,7 +34,6 @@ import {
 } from '../../worker/crew/runs'
 import { toBase64 } from '../../worker/images'
 import { roomFor, wake } from '../crew'
-import { proposeOutcomesTool } from './rituals'
 import {
 	answerFromAttached,
 	assertBlocks,
@@ -691,9 +690,7 @@ Their answer comes back to you.`,
 		writeDocument,
 		passNote,
 		...(shared ? [takeToThread] : []),
-		...(thread
-			? [editThreadBrief, proposeWrapUp, proposeOutcomesTool(agent, run)]
-			: []),
+		...(thread ? [editThreadBrief, proposeWrapUp] : []),
 		replyToFavour,
 		readDocument,
 		addTodo,

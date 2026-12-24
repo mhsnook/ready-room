@@ -60,6 +60,8 @@ export type WeeklyFactsInput = {
 	filled: Array<string>
 	verifications: Array<VerificationType>
 	parked: Array<ParkedItemType>
+	// What waits for the admin in pull requests' threads.
+	undecided: ReadonlyArray<{ project: string }>
 	standards: StandardsType
 	readers: Array<ProjectDataType>
 	// The started agents.
@@ -86,6 +88,7 @@ export type ProjectFactsType = FactsProject & {
 		pending: number
 	}
 	parked: number
+	undecided: number
 	// Null for a project with no repository or no standard in force.
 	standing: string | null
 	reader: 'none' | 'missing' | 'sql' | 'activity'
@@ -190,6 +193,8 @@ export function weeklyFacts(input: WeeklyFactsInput): WeeklyFactsType {
 			parked: input.parked.filter(
 				(item) => item.project === project.key && item.state === 'waiting'
 			).length,
+			undecided: input.undecided.filter((item) => item.project === project.key)
+				.length,
 			standing:
 				project.repos.length && inForce
 					? standingLine(
@@ -283,7 +288,7 @@ export function briefFactsText(facts: WeeklyFactsType) {
 		}
 		lines.push(
 			`- Browser checks of merged pull requests this week: ${checksLine(project.checks)}${project.checks.failed.length ? `. Failed: ${project.checks.failed.map((check) => `${githubRef(checkRef(check), githubPrefix(facts.projects, check))} ${JSON.stringify(clip(check.reason ?? check.title, TITLE_MAX))}`).join('; ')}` : ''}`,
-			`- Parked items waiting: ${project.parked}`,
+			`- Parked items waiting: ${followUpsWaiting(project)}`,
 			...(project.standing ? [`- Fleet standards: ${project.standing}`] : []),
 			`- Database: ${readerLine(project)}.`
 		)
@@ -334,11 +339,19 @@ function projectNumbers(facts: WeeklyFactsType, project: ProjectFactsType) {
 		[
 			...github,
 			`- Browser checks this week: ${checksLine(project.checks, refs(facts, project.checks.failed.map(checkRef)))}`,
-			`- Parked items waiting: ${project.parked}. Database: ${readerLine(project)}.`,
+			`- Parked items waiting: ${followUpsWaiting(project)}. Database: ${readerLine(project)}.`,
 			...(project.standing ? [`- Fleet standards: ${project.standing}`] : []),
 		].join('\n'),
 	].join('\n')
 }
+
+// "2, and 3 to decide in pull requests' threads".
+export const followUpsWaiting = (
+	project: Pick<ProjectFactsType, 'parked' | 'undecided'>
+) =>
+	project.undecided
+		? `${project.parked}, and ${project.undecided} to decide in pull requests' threads`
+		: `${project.parked}`
 
 const parkedLine = (project: ProjectFactsType) =>
 	`- ${project.name}: ${

@@ -22,7 +22,11 @@ import type { FeedbackWaitingType } from '../feedback'
 import { stamp } from './briefing'
 import type { Sql } from './paintings'
 import { clip } from './steps'
-import { type ProjectFactsType, type WeeklyFactsType } from './weekly-facts'
+import {
+	followUpsWaiting,
+	type ProjectFactsType,
+	type WeeklyFactsType,
+} from './weekly-facts'
 
 // The room's `meeting_session` table: one row for each weekly meeting the
 // admin holds with the coach, in a thread in the coach's room (`thread`,
@@ -412,7 +416,7 @@ export function meetingFactsText(input: MeetingFactsInput) {
 			)
 		}
 		lines.push(
-			`- Parked follow-ups waiting: ${project.parked}`,
+			`- Parked follow-ups waiting: ${followUpsWaiting(project)}`,
 			`- Feedback: ${feedbackLine(
 				input.feedback.find((one) => one.project === project.key),
 				facts.now

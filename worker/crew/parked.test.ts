@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest'
 import type { GithubRepoType } from '../../shared/crew'
 import {
 	addThreadItems,
+	allUndecided,
 	boxesOf,
 	closedPullRequestOf,
 	editParkedText,
@@ -370,6 +371,10 @@ describe("a pull request's items in its thread", () => {
 		const { sql, a, b } = inThread()
 		expect(listed(sql)).toEqual([])
 		expect(setParkedState(sql, [a], 'dropped', null, AT)).toEqual([])
+		expect(allUndecided(sql)).toMatchObject([
+			{ id: a, thread: 't', project: 'ready' },
+			{ id: b, thread: 't' },
+		])
 		expect(undecidedItems(sql, 't')).toEqual([
 			{ id: a, text: 'a' },
 			{ id: b, text: 'b' },
@@ -394,6 +399,7 @@ describe("a pull request's items in its thread", () => {
 		settleItem(sql, { id: a, to: { as: 'parked', text: 'a, reworded' } }, AT)
 		settleItem(sql, { id: b, to: { as: 'not-an-issue' } }, AT)
 		expect(listed(sql)).toEqual([['a, reworded', 'waiting']])
+		expect(allUndecided(sql)).toEqual([])
 		expect(threadItems(sql, 't').map((item) => item.to)).toEqual([
 			{ as: 'parked' },
 			{ as: 'not-an-issue' },

@@ -400,6 +400,7 @@ import {
 } from './feedback-store'
 import {
 	addThreadItems,
+	allUndecided,
 	editParkedText,
 	moveToThread,
 	parkBoxes,
@@ -414,6 +415,7 @@ import {
 	stateChange,
 	stillOpen,
 	threadItems,
+	threadOfItem,
 	undecidedItems,
 	type ClosedPullRequest,
 	type FoundBox,
@@ -2838,30 +2840,39 @@ export class CrewRoom extends Agent<Env, RoomStateType> {
 		return { ok: true, thread }
 	}
 
-	// A member's propose_outcomes, for items that wait in the thread its run
-	// is in: all of them, or none when one does not.
+	// An agent's propose_outcomes, for items that wait in threads it is in,
+	// from any of its runs: all of them, or none when one does not.
 	proposeOutcomes(
 		agent: CrewKey,
-		run: RunKey,
 		proposals: Array<SettleInputType & { why: string }>
 	): { ok: true } | { ok: false; error: string } {
 		const sql = this.sql.bind(this)
-		const root = threadOfRun(run)
-		const row = root ? threadRow(sql, root) : null
-		if (!row) {
-			return { ok: false, error: 'propose_outcomes works only in a thread.' }
+		const threadOf = new Map(
+			proposals.map(({ id }) => [id, threadOfItem(sql, id)])
+		)
+		const rows: Array<ThreadRow> = []
+		for (const root of new Set(threadOf.values())) {
+			const ids = [...threadOf.keys()].filter((id) => threadOf.get(id) === root)
+			const row = root ? threadRow(sql, root) : null
+			if (!row) {
+				return {
+					ok: false,
+					error: `Nothing was proposed: no thread holds ${ids.map(itemRef).join(', ')}.`,
+				}
+			}
+			const stepped = stepThread(lifeOf(sql, row), {
+				type: 'proposeOutcomes',
+				by: agent,
+				members: threadMembers(sql, row.root),
+				ids,
+			})
+			if (!stepped.ok) return stepped
+			rows.push(row)
 		}
-		const stepped = stepThread(lifeOf(sql, row), {
-			type: 'proposeOutcomes',
-			by: agent,
-			members: threadMembers(sql, row.root),
-			ids: proposals.map(({ id }) => id),
-		})
-		if (!stepped.ok) return stepped
 		for (const { id, to, why } of proposals) {
 			proposeOutcome(sql, id, { to, why, by: agent })
 		}
-		this.pushThread(row, null)
+		for (const row of rows) this.pushThread(row, null)
 		return { ok: true }
 	}
 
@@ -5810,7 +5821,8 @@ export class CrewRoom extends Agent<Env, RoomStateType> {
 				note: input.note,
 				settled: this.fileItems(
 					message.card?.covers ?? [],
-					`${githubPrefix(this.projects(), at)}#${input.draft.type === 'comment' ? input.draft.issue : result.number}`
+					at,
+					input.draft.type === 'comment' ? input.draft.issue : result.number
 				),
 			}),
 		}
@@ -5818,7 +5830,10 @@ export class CrewRoom extends Agent<Env, RoomStateType> {
 
 	// The items a filed draft held, settled as filed where each waits: in its
 	// thread, or on the parked list. One the admin settled since stays as it is.
-	private fileItems(ids: Array<number>, ref: string) {
+	private fileItems(ids: Array<number>, at: GithubRepoType, number: number) {
+		const prefix = githubPrefix(this.projects(), at)
+		// "p#12" would be an item, for a project whose key is "p".
+		const ref = `${prefix === 'p' ? at.repo : prefix}#${number}`
 		const open = stillOpen(this.sql.bind(this), ids)
 		const listed = open.filter((item) => item.listed)
 		if (listed.length) {
@@ -6822,6 +6837,7 @@ export class CrewRoom extends Agent<Env, RoomStateType> {
 			filled: log.repos.flatMap((at) => (at.checkedAt ? [at.repo] : [])),
 			verifications: this.verifications(),
 			parked: this.parked(),
+			undecided: this.undecided(),
 			standards: this.standards(),
 			readers: this.projectData(),
 			crew: activeCrew.map((agent) => ({
@@ -7036,7 +7052,7 @@ export class CrewRoom extends Agent<Env, RoomStateType> {
 			}
 			this.adminChanged(
 				one.agent,
-				`left you the ritual "${one.name}" for ${ref}, which closed while the wake limit was reached: triage its ${items.length} new items, ${thread ? `in [its thread](${threadHref(thread.root)})` : 'which parked_items lists'}`
+				`left you the ritual "${one.name}" for ${ref}, which closed while the wake limit was reached: triage its ${items.length} new items, ${thread ? `waiting in [its thread](${threadHref(thread.root)}), which parked_items lists as undecided` : 'which parked_items lists'}`
 			)
 			return []
 		})
@@ -7082,6 +7098,10 @@ export class CrewRoom extends Agent<Env, RoomStateType> {
 		return row
 	}
 
+	undecided() {
+		return allUndecided(this.sql.bind(this))
+	}
+
 	parked(): Array<ParkedItemType> {
 		return parkedItems(this.sql.bind(this))
 	}
@@ -7118,6 +7138,10 @@ export class CrewRoom extends Agent<Env, RoomStateType> {
 				this.adminChanged(note.agent, note.what)
 			}
 			this.push({ type: 'parked' })
+			// The thread it was left in shows its text too.
+			const root = threadOfItem(sql, id)
+			const row = root ? threadRow(sql, root) : null
+			if (row) this.pushThread(row, null)
 		}
 		return true
 	}
