@@ -31,11 +31,14 @@ export function MessageRef({
 	id,
 	className,
 	testId = 'crew-message-link',
+	onFollow,
 	children,
 }: {
 	id: string
 	className: string
 	testId?: string
+	// Before it goes to the message, such as to close a panel that covers it.
+	onFollow?: () => void
 	children: ReactNode
 }) {
 	const navigate = useNavigate()
@@ -45,6 +48,7 @@ export function MessageRef({
 		useSearch({ from: '/_admin', select: (search) => search.doc }) !== undefined
 	const closeDocument = useCloseDocument()
 	const open = async () => {
+		onFollow?.()
 		if (inDocument) closeDocument()
 		if (flashMessage(id)) return
 		try {

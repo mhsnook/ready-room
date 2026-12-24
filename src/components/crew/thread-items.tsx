@@ -37,11 +37,14 @@ export function ThreadItems({
 	root,
 	open,
 	shownItem,
+	onFollow,
 }: {
 	root: string
 	open: boolean
 	// The one a link led to.
 	shownItem: number | undefined
+	// Before a link in the list goes to a message in the thread.
+	onFollow?: () => void
 }) {
 	const items = useThreadItems(root)
 	if (!items.length) return null
@@ -57,6 +60,7 @@ export function ThreadItems({
 						item={item}
 						open={open}
 						shown={item.id === shownItem}
+						onFollow={onFollow}
 					/>
 				))}
 			</ul>
@@ -68,10 +72,12 @@ export function ThreadItem({
 	item,
 	open,
 	shown = false,
+	onFollow,
 }: {
 	item: ParkedItemType
 	open: boolean
 	shown?: boolean
+	onFollow?: () => void
 }) {
 	const putBack = usePutBackItems()
 	const entry = useFlashedEntry(shown)
@@ -106,7 +112,9 @@ export function ThreadItem({
 			</div>
 			<p>{item.text}</p>
 			<ItemSource item={item} />
-			{item.proposal && <Proposal proposal={item.proposal} />}
+			{item.proposal && (
+				<Proposal proposal={item.proposal} onFollow={onFollow} />
+			)}
 			{waiting && open && <SettleItem item={item} />}
 		</li>
 	)
@@ -142,7 +150,13 @@ export function ItemSource({
 	)
 }
 
-export function Proposal({ proposal }: { proposal: ProposalType }) {
+function Proposal({
+	proposal,
+	onFollow,
+}: {
+	proposal: ProposalType
+	onFollow?: () => void
+}) {
 	return (
 		<p
 			className="bg-muted/60 rounded px-2 py-1 text-xs"
@@ -169,6 +183,7 @@ export function Proposal({ proposal }: { proposal: ProposalType }) {
 						id={proposal.draft}
 						className="text-primary-700 underline"
 						testId="item-proposal-draft"
+						onFollow={onFollow}
 					>
 						Read and file the draft
 					</MessageRef>

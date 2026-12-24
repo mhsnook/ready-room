@@ -5,7 +5,6 @@ import { FileText } from 'lucide-react'
 import {
 	documentRoomName,
 	githubIssueUrl,
-	projectPlace,
 	type SharedPlaceType,
 } from '../../../shared/crew'
 import { itemRef, outcomeText } from '../../../shared/item-outcomes'
@@ -131,16 +130,17 @@ function DocumentRef({
 }
 
 // "p#41", an item a closed pull request left: it opens in its thread's
-// sidebar, or on the parked list once it is there or the thread is gone.
+// sidebar, or on the parked list once the thread is closed and it is there,
+// or the thread is too old to be listed.
 function ItemLink({ id, children }: { id: number; children: ReactNode }) {
 	const { data: item } = useQuery({
 		...parkedQuery(),
 		select: (items) => items.find((one) => one.id === id),
 	})
-	const { data: threadOpen } = useQuery({
+	const { data: thread } = useQuery({
 		...threadsQuery(),
 		select: ({ threads }) =>
-			threads.some((one) => one.root.id === item?.thread && !one.closedAt),
+			threads.find((one) => one.root.id === item?.thread),
 	})
 	if (!item) return <>{children}</>
 	const link = {
@@ -154,10 +154,10 @@ function ItemLink({ id, children }: { id: number; children: ReactNode }) {
 			testId="crew-item-card"
 			testKey={String(id)}
 			trigger={
-				item.thread && (threadOpen || item.state !== 'parked') ? (
+				thread && (!thread.closedAt || item.state !== 'parked') ? (
 					<Link
-						{...placeLink(projectPlace(item.project))}
-						search={{ thread: item.thread, item: id }}
+						{...placeLink(thread.place)}
+						search={{ thread: thread.root.id, item: id }}
 						{...link}
 					/>
 				) : (

@@ -468,6 +468,10 @@ function SourceLink({ source }: { source: NonNullable<ThreadType['source']> }) {
 	)
 }
 
+// Where the sidebar fits beside the list and the thread (the `2xl` classes
+// below). On a narrower screen it covers the thread.
+const BESIDE_THREAD = '(min-width: 96rem)'
+
 // The selected thread, read and answered here as in its room.
 export function OpenThreadPane({
 	row,
@@ -479,8 +483,7 @@ export function OpenThreadPane({
 	const label = usePlaceLabel()
 	const openInRoom = `Open in ${label(row.place)}`
 	const [details, setDetails] = useState(
-		() =>
-			row.thread.toDecide > 0 && window.matchMedia('(min-width: 96rem)').matches
+		() => row.thread.toDecide > 0 && window.matchMedia(BESIDE_THREAD).matches
 	)
 	return (
 		<div className="relative flex min-h-0 flex-1">
@@ -526,7 +529,11 @@ export function OpenThreadPane({
 			</div>
 			{details && (
 				<div className="max-2xl:absolute max-2xl:inset-y-0 max-2xl:end-0 max-2xl:z-30 max-2xl:shadow-lg max-md:start-0 2xl:shrink-0">
-					<ThreadDetailsPanel row={row} onClose={() => setDetails(false)} />
+					<ThreadDetailsPanel
+						row={row}
+						covers={!window.matchMedia(BESIDE_THREAD).matches}
+						onClose={() => setDetails(false)}
+					/>
 				</div>
 			)}
 		</div>

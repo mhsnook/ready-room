@@ -4,6 +4,7 @@ import { adminAuthor, isPlace } from '../../../shared/crew'
 import { validateThreadSearch } from '@/lib/room-tabs'
 import { ensureThreadListed, roomQuery, threadsQuery } from '@/lib/crew'
 import { projectsQuery } from '@/lib/projects'
+import { parkedQuery } from '@/lib/rituals'
 import {
 	threadFilters,
 	useMinuteClock,
@@ -31,6 +32,7 @@ export const Route = createFileRoute('/_admin/threads')({
 				? ensureThreadListed(context.queryClient, deps.thread)
 				: context.queryClient.ensureQueryData(threadsQuery()),
 			context.queryClient.ensureQueryData(roomQuery()),
+			context.queryClient.ensureQueryData(parkedQuery()),
 			context.queryClient.ensureQueryData(projectsQuery()),
 		]),
 	component: OpenThreadsPage,

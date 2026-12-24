@@ -121,11 +121,12 @@ export function WrapUpBody({
 	const resolved = useCardResolved()
 	const answer = useAnswerCard()
 	const { data: projects = [] } = useQuery(projectsQuery())
-	const { data: members = [] } = useQuery({
+	const { data: thread } = useQuery({
 		...threadsQuery(),
 		select: (list) =>
-			list.threads.find((thread) => thread.root.id === message.parent)?.members,
+			list.threads.find((one) => one.root.id === message.parent),
 	})
+	const members = thread?.members ?? []
 	const toDecide = useThreadItems(message.parent ?? '').filter(
 		(item) => item.state === 'waiting'
 	)
@@ -144,6 +145,11 @@ export function WrapUpBody({
 		choice: choiceOf(outcomeOf(item)),
 	}))
 	const choices = resolved ? wrapUpChoices(wrapUp) : picked
+	// The items load apart from the thread, whose count says whether these are
+	// all of them.
+	const allDecided =
+		(thread?.toDecide ?? 0) === toDecide.length &&
+		settled.every(({ choice }) => choice)
 	const send = (actionId: 'close' | 'keep-working') =>
 		answer.mutate(
 			{
@@ -343,7 +349,7 @@ export function WrapUpBody({
 				<div className="flex flex-wrap gap-1">
 					<Button
 						size="sm"
-						disabled={answer.isPending || settled.some(({ choice }) => !choice)}
+						disabled={answer.isPending || !allDecided}
 						data-testid="thread-wrap-up-close"
 						onClick={() => send('close')}
 					>

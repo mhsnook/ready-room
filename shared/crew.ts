@@ -844,7 +844,7 @@ export type WrapUpType = z.infer<typeof WrapUpSchema>
 
 // The admin's ticks on the card when they close the thread from it: one
 // per learning, where each leftover goes, and an outcome for each item that
-// waits. One without an outcome here is parked.
+// waits.
 export const WrapUpChoicesSchema = z.object({
 	keep: z.array(z.boolean()),
 	leftovers: z.array(LeftoverToSchema),

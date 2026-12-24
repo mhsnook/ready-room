@@ -12,6 +12,7 @@ import {
 	type CrewMessageType,
 	type PlaceType,
 } from '../../../shared/crew'
+import { useIsMobile } from '@/hooks/use-mobile'
 import { favoursByRoot, threadsQuery, useStatuses } from '@/lib/crew'
 import { threadCounts, threadsIn, type ThreadRow } from '@/lib/open-threads'
 import {
@@ -92,6 +93,7 @@ export function TabbedRoom({
 	// A link to an item opens the sidebar on it, until the admin picks a panel.
 	const { item } = useSearch({ strict: false })
 	const navigate = useNavigate()
+	const isMobile = useIsMobile()
 	const panel = item ? 'details' : chosenPanel
 	const setPanel = (next: typeof chosenPanel) => {
 		setChosenPanel(next)
@@ -121,6 +123,7 @@ export function TabbedRoom({
 				<ThreadDetailsPanel
 					row={selectedRow}
 					shownItem={item}
+					covers={isMobile}
 					onClose={closePanel}
 				/>
 			)

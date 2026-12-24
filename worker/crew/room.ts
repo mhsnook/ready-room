@@ -3016,8 +3016,18 @@ export class CrewRoom extends Agent<Env, RoomStateType> {
 		const outcomes = new Map(
 			choices.items?.map((choice) => [choice.id, choice])
 		)
-		const items = itemsInThread(sql, row.root).flatMap((item) => {
-			if (item.state !== 'waiting') return []
+		const waiting = itemsInThread(sql, row.root).filter(
+			(item) => item.state === 'waiting'
+		)
+		const missed = waiting.filter((item) => !outcomes.has(item.id))
+		if (missed.length) {
+			return {
+				ok: false,
+				status: 409,
+				error: `Choose an outcome for ${missed.map((item) => itemRef(item.id)).join(', ')} first`,
+			}
+		}
+		const items = waiting.flatMap((item) => {
 			const stepped = stepItem(item, 'open', {
 				type: 'closeThread',
 				choice: outcomes.get(item.id),

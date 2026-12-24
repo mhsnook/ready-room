@@ -12,11 +12,14 @@ import { Section } from './workspace-parts'
 export function ThreadDetailsPanel({
 	row,
 	shownItem,
+	covers,
 	onClose,
 }: {
 	row: ThreadRow
 	// The item a link led to.
 	shownItem?: number
+	// Whether the panel is over the thread, not beside it.
+	covers: boolean
 	onClose: () => void
 }) {
 	const opened = useOpenedLine(row)
@@ -40,6 +43,7 @@ export function ThreadDetailsPanel({
 					root={row.root.id}
 					open={!row.closedAt}
 					shownItem={shownItem}
+					onFollow={covers ? onClose : undefined}
 				/>
 				<Section title="About">
 					<div className="space-y-1.5 text-sm">

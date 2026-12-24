@@ -240,7 +240,7 @@ describe("a pull request's items", () => {
 		expect(later).toMatchObject({ state: 'waiting', thread: line.id })
 	})
 
-	it('get the outcomes on the wrap-up card, and are parked without one', async () => {
+	it('each need an outcome to close from the wrap-up card', async () => {
 		const { root, ids } = await leave(43, ['Six', 'Seven'])
 		await milesRuns(root, 'propose_wrap_up', { outcome: 'All read.' })
 		const card = await eventually(async () =>
@@ -248,10 +248,15 @@ describe("a pull request's items", () => {
 				(message) => message.card?.kind === 'wrap-up' && !message.answer
 			)
 		)
+		const filed = { id: ids[0], outcome: 'filed', issue: 'tide#12' } as const
+		await expect(
+			answer(card.id, 'close', { keep: [], leftovers: [], items: [filed] })
+		).rejects.toThrow(`Choose an outcome for p#${ids[1]} first`)
+		expect(await states(ids)).toEqual(['waiting', 'waiting'])
 		await answer(card.id, 'close', {
 			keep: [],
 			leftovers: [],
-			items: [{ id: ids[0], outcome: 'filed', issue: 'tide#12' }],
+			items: [filed, { id: ids[1], outcome: 'parked' }],
 		})
 		expect(await states(ids)).toEqual(['filed', 'parked'])
 		const replies = (await threads()).replies[root]

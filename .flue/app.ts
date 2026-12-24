@@ -257,7 +257,16 @@ api.get('/projects', async (c) =>
 )
 
 api.post('/projects', json(ProjectSchema, 'Send a project'), async (c) => {
-	const saved = await (await roomFor()).saveProject(c.req.valid('json'), true)
+	const project = c.req.valid('json')
+	// "p#41" is an item a pull request left (shared/refs.ts). Refused here and
+	// not in ProjectSchema, which also reads the projects there are.
+	if (project.key === 'p') {
+		return c.json(
+			{ error: 'The key "p" is taken by pull requests\' items' },
+			400
+		)
+	}
+	const saved = await (await roomFor()).saveProject(project, true)
 	return saved.ok
 		? c.json({ ok: true })
 		: c.json({ error: saved.error }, saved.status)
