@@ -143,6 +143,7 @@ import {
 } from './standards'
 import {
 	listTypes,
+	type ListItem,
 	type SettledItem,
 	type ThreadLists,
 } from '../../shared/thread-lists'
@@ -3012,7 +3013,7 @@ export class CrewRoom extends Agent<Env, RoomStateType> {
 			id: message.id,
 			outcome: message.body,
 			learnings: chosen.learnings,
-			lists: choices,
+			lists: { leftovers: chosen.leftovers },
 			members: threadMembers(sql, row.root),
 			card: { ...message.card!, wrapUp: chosen },
 		})
@@ -3075,7 +3076,14 @@ export class CrewRoom extends Agent<Env, RoomStateType> {
 
 	// An item of a thread's list, sent where its outcome says. What became of
 	// it, in words, for the receipt.
-	private sendItem({ list, text, to }: SettledItem) {
+	private sendItem(item: SettledItem) {
+		switch (item.list) {
+			case 'leftovers':
+				return this.sendLeftover(item)
+		}
+	}
+
+	private sendLeftover({ text, to }: ListItem<'leftovers'>) {
 		const quoted = `"${text}"`
 		if (!('agent' in to)) return `dropped ${quoted}`
 		if (to.as === 'todo') {
@@ -3084,7 +3092,7 @@ export class CrewRoom extends Agent<Env, RoomStateType> {
 			const id = this.saveOpenItem(to.agent, text, null)
 			this.adminChanged(to.agent, `opened item ${id}: ${quoted}`)
 		}
-		return `${quoted} to ${listTypes[list].name(to)}`
+		return `${quoted} to ${listTypes.leftovers.name(to)}`
 	}
 
 	// Only the admin names a thread. An empty title gives it back its first

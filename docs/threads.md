@@ -63,11 +63,11 @@ A thread has lists, each a set of lines of text, and a list has a type, which sa
 | Learnings          | the brief           | kept, in an agent's memory or a project's rules, or not kept                                            | not kept                                     |
 | Leftovers          | the wrap-up card    | `todo`, on a member's to-do list; `open-item`, among a member's items open with the admin; or `dropped` | `dropped`                                    |
 
-Leftovers are declared in `shared/thread-lists.ts`, where a type is one entry of `listTypes`: its outcomes with what each means (`outcomes`), what the admin picks from (`choices`), the outcome of an item nobody settled (`unsettled`), and what an agent is told about the list (`prompt`, which `listPrompt` puts before the outcomes in a tool's description). The three lists in the brief are the brief's own ("The brief", above).
+Leftovers are declared in `shared/thread-lists.ts`, where a type is one entry of `listTypes`: its outcomes with what each means (`outcomes`), the outcome of an item nobody settled (`unsettled`), and what an agent is told about the list (`prompt`, which `listPrompt` puts before the outcomes in a tool's description). The three lists in the brief are the brief's own ("The brief", above).
 
 An agent puts an outcome on an item as a proposal, and only the admin settles it. `step` holds the items nobody has settled as `lists` on the thread, and a close settles each: from the wrap-up card with the outcome the admin chose there, and otherwise with its type's `unsettled`. It returns them as `settled`, and the room sends each where its outcome says (`sendItem`). Leftovers come with a wrap-up and go with it: one that is withdrawn, replaced or kept working takes its leftovers along, unsettled.
 
-`ListOutcome` (`src/components/crew/list-outcome.tsx`) shows an item's outcome, as a picker while its `data-state` is `waiting` and as its name once it is `settled`. `src/components/crew/list-outcome.test.tsx` renders every choice of every type in both.
+`ListOutcome` (`src/components/crew/list-outcome.tsx`) shows an item's outcome, as its type's picker while its `data-state` is `waiting`, and as its name once it is `settled`, or `proposed` on a wrap-up card that was answered without settling it. `src/components/crew/list-outcome.test.tsx` renders every outcome of every type in each. A leftover's picker is `DestinationPicker`, which a learning's target in the brief uses too.
 
 ## The stage chip
 

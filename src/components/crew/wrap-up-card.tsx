@@ -18,11 +18,13 @@ import {
 	wrapUpState,
 	type CrewKey,
 	type CrewMessageType,
+	type LeftoverToType,
 	type WrapUpType,
 } from '../../../shared/crew'
 import { listTypes } from '../../../shared/thread-lists'
 import { CardFrame, useCardResolved } from './card-fold'
 import { AgentAvatar, ProjectAvatar, CrewText } from './crew-parts'
+import { DestinationPicker } from './destination-picker'
 import { ListOutcome } from './list-outcome'
 import { tick } from './thread-brief'
 
@@ -94,13 +96,18 @@ export function WrapUpBody({
 	const resolved = useCardResolved()
 	const answer = useAnswerCard()
 	const { data: projects = [] } = useQuery(projectsQuery())
-	const { data: joined = [] } = useQuery({
+	const { data: members = [] } = useQuery({
 		...threadsQuery(),
 		select: (list) =>
 			list.threads.find((thread) => thread.root.id === message.parent)?.members,
 	})
 	const [picked, setPicked] = useState(() => wrapUpChoices(wrapUp))
 	const choices = resolved ? wrapUpChoices(wrapUp) : picked
+	const leftoverState = !message.answer
+		? 'waiting'
+		: message.answer.actionId === 'close'
+			? 'settled'
+			: 'proposed'
 	const send = (actionId: 'close' | 'keep-working') =>
 		answer.mutate(
 			{
@@ -110,12 +117,19 @@ export function WrapUpBody({
 			},
 			{ onError: (error) => toastError(error.message) }
 		)
-	const members = [
+	const destinations = [
 		...new Set([
-			...joined,
+			...members,
 			...(isCrewKey(message.author) ? [message.author] : []),
 		]),
 	]
+		.flatMap(
+			(agent): Array<LeftoverToType> => [
+				{ agent, as: 'todo' },
+				{ agent, as: 'open-item' },
+			]
+		)
+		.concat({ dropped: true })
 	return (
 		<div
 			className="space-y-3"
@@ -200,15 +214,22 @@ export function WrapUpBody({
 							<span className="flex-1">{leftover.text}</span>
 							<ListOutcome
 								list="leftovers"
-								text={leftover.text}
 								to={choices.leftovers[index]}
-								members={members}
-								settled={resolved}
-								onChoose={(to) =>
-									setPicked({
-										...picked,
-										leftovers: picked.leftovers.with(index, to),
-									})
+								state={leftoverState}
+								picker={
+									<DestinationPicker
+										label={`Where "${leftover.text}" goes`}
+										value={choices.leftovers[index]}
+										options={destinations}
+										keyOf={listTypes.leftovers.name}
+										nameOf={listTypes.leftovers.name}
+										onChoose={(to) =>
+											setPicked({
+												...picked,
+												leftovers: picked.leftovers.with(index, to),
+											})
+										}
+									/>
 								}
 							/>
 						</li>

@@ -120,6 +120,21 @@ describe('the wrap-up card', () => {
 		}
 	})
 
+	it.each([
+		[null, 'waiting'],
+		['close', 'settled'],
+		['closed', 'proposed'],
+		['withdrawn', 'proposed'],
+	] as const)('answered %s, its leftovers are %s', (answer, state) => {
+		const outcomes = render(answer).match(
+			/<[^>]*data-testid="list-outcome"[^>]*>/g
+		)
+		expect(outcomes).toHaveLength(2)
+		for (const outcome of outcomes ?? []) {
+			expect(outcome).toContain(`data-state="${state}"`)
+		}
+	})
+
 	it('offers its answers and its ticks only while it waits', () => {
 		const waiting = text(render(null))
 		expect(waiting).toContain('Close thread')

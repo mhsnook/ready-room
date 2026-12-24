@@ -1,75 +1,39 @@
-import {
-	Select,
-	SelectContent,
-	SelectItem,
-	SelectTrigger,
-	SelectValue,
-} from '@/components/ui/select'
-import type { CrewKey } from '../../../shared/crew'
+import type { ReactNode } from 'react'
 import {
 	listTypes,
 	type ListKey,
 	type OutcomeOf,
 } from '../../../shared/thread-lists'
 
-// The outcome of an item in a thread's list: a picker of its type's outcomes
-// while the admin can settle it, and its name after.
+// `proposed` is an outcome the item never got, on a card the thread moved
+// past.
+export const listOutcomeStates = ['waiting', 'settled', 'proposed'] as const
+export type ListOutcomeState = (typeof listOutcomeStates)[number]
+
+// The outcome of an item in a thread's list: its type's `picker` while it
+// waits for the admin, and its name otherwise.
 export function ListOutcome<K extends ListKey>({
 	list,
-	text,
 	to,
-	members,
-	settled,
-	onChoose,
+	state,
+	picker,
 }: {
 	list: K
-	text: string
 	to: OutcomeOf<K>
-	members: ReadonlyArray<CrewKey>
-	settled: boolean
-	onChoose: (to: OutcomeOf<K>) => void
+	state: ListOutcomeState
+	picker: ReactNode
 }) {
-	const { choices, name, outcomeOf } = listTypes[list]
-	const mark = {
-		'data-testid': 'list-outcome',
-		'data-state': settled ? 'settled' : 'waiting',
-		'data-key': outcomeOf(to),
-	}
-	if (settled) {
-		return (
-			<span className="text-muted-foreground text-meta" {...mark}>
-				{name(to)}
-			</span>
-		)
-	}
-	const options = choices(members).map((choice) => ({
-		value: name(choice),
-		label: name(choice),
-		to: choice,
-	}))
+	const { name, outcomeOf } = listTypes[list]
 	return (
-		<Select
-			value={name(to)}
-			items={options}
-			onValueChange={(value) => {
-				const chosen = options.find((option) => option.value === value)
-				if (chosen) onChoose(chosen.to)
-			}}
+		<span
+			className={
+				state === 'waiting' ? undefined : 'text-muted-foreground text-meta'
+			}
+			data-testid="list-outcome"
+			data-state={state}
+			data-key={outcomeOf(to)}
 		>
-			<SelectTrigger
-				className="text-meta h-8 w-auto gap-1"
-				aria-label={`Where "${text}" goes`}
-				{...mark}
-			>
-				<SelectValue />
-			</SelectTrigger>
-			<SelectContent>
-				{options.map((option) => (
-					<SelectItem key={option.value} value={option.value}>
-						{option.label}
-					</SelectItem>
-				))}
-			</SelectContent>
-		</Select>
+			{state === 'waiting' ? picker : name(to)}
+		</span>
 	)
 }

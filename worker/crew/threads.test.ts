@@ -1,7 +1,6 @@
 import { DatabaseSync } from 'node:sqlite'
 import { describe, expect, it } from 'vitest'
 import { routesThroughClef, type CrewMessageType } from '../../shared/crew'
-import { emptyLists } from '../../shared/thread-lists'
 import type { Sql } from './paintings'
 import { columnsOf } from './github-log.fixture'
 import { roomTable } from './rituals.fixture'
@@ -133,11 +132,11 @@ describe('the thread store', () => {
 			title: null,
 			brief: empty,
 			wrapUp: null,
-			lists: emptyLists,
+			lists: { leftovers: [] },
 		})
 		const life = {
 			wrapUp: null,
-			lists: emptyLists,
+			lists: { leftovers: [] },
 			closedAt: '2026-12-02T10:00:00Z',
 			closedBy: 'admin:u',
 			title: 'Streak screen',
@@ -178,7 +177,7 @@ describe('the thread store', () => {
 		sql`update message set answer = '{}' where id = 'w1'`
 		expect(lifeOf(sql, threadRow(sql, 'a')!)).toMatchObject({
 			wrapUp: null,
-			lists: emptyLists,
+			lists: { leftovers: [] },
 		})
 	})
 

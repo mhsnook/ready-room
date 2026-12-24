@@ -12,13 +12,6 @@ import {
 	DialogTitle,
 } from '@/components/ui/dialog'
 import { Input } from '@/components/ui/input'
-import {
-	Select,
-	SelectContent,
-	SelectItem,
-	SelectTrigger,
-	SelectValue,
-} from '@/components/ui/select'
 import { Textarea } from '@/components/ui/textarea'
 import {
 	BRIEF_ITEMS_MAX,
@@ -38,6 +31,7 @@ import { useEditThreadBrief, workspaceQuery } from '@/lib/crew'
 import { projectName, projectsQuery } from '@/lib/projects'
 import type { ThreadRow } from '@/lib/open-threads'
 import { AgentAvatar } from './crew-parts'
+import { DestinationPicker } from './destination-picker'
 
 // The gear in a thread's address bar. Its dot says the thread has no goal
 // yet.
@@ -402,13 +396,6 @@ function Learnings({
 	onChange: (learnings: Array<Keyed<LearningType>>) => void
 }) {
 	const { data: projects = [] } = useQuery(projectsQuery())
-	const items = targets.map((target) => ({
-		value: targetKey(target),
-		label:
-			'agent' in target
-				? learningTargetName(target)
-				: `${projectName(projects, target.project)}'s rules`,
-	}))
 	const first = targets[0]
 	return (
 		<EditableRows
@@ -436,28 +423,18 @@ function Learnings({
 						className="h-8 min-w-48 flex-1"
 						onChange={(event) => change({ text: event.target.value })}
 					/>
-					<Select
-						value={targetKey(learning.target)}
-						items={items}
-						onValueChange={(value) => {
-							const target = targets.find((one) => targetKey(one) === value)
-							if (target) change({ target })
-						}}
-					>
-						<SelectTrigger
-							className="text-meta h-8 w-auto gap-1"
-							aria-label="Where it goes"
-						>
-							<SelectValue />
-						</SelectTrigger>
-						<SelectContent>
-							{items.map((item) => (
-								<SelectItem key={item.value} value={item.value}>
-									{item.label}
-								</SelectItem>
-							))}
-						</SelectContent>
-					</Select>
+					<DestinationPicker
+						label="Where it goes"
+						value={learning.target}
+						options={targets}
+						keyOf={targetKey}
+						nameOf={(target) =>
+							'agent' in target
+								? learningTargetName(target)
+								: `${projectName(projects, target.project)}'s rules`
+						}
+						onChoose={(target) => change({ target })}
+					/>
 					{learning.by && (
 						<span className="text-muted-foreground text-meta">
 							by {byName(learning.by)}

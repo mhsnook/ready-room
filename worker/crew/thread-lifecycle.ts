@@ -13,10 +13,7 @@ import {
 import {
 	listKeys,
 	listTypes,
-	type ChosenOutcomes,
-	type ListItem,
 	type ListKey,
-	type OutcomeOf,
 	type SettledItem,
 	type ThreadLists,
 } from '../../shared/thread-lists'
@@ -66,8 +63,8 @@ export type ThreadEvent =
 	  }
 	| { type: 'keepWorking'; id: string }
 	// `wrapUp` when the admin closes from the wrap-up card: its outcome,
-	// the learnings they left ticked or not, and an outcome for each item of
-	// the lists on it, in their order.
+	// the learnings they left ticked or not, and its lists' items with the
+	// outcomes they chose.
 	| {
 			type: 'close'
 			by: string
@@ -76,7 +73,7 @@ export type ThreadEvent =
 				id: string
 				outcome: string
 				learnings: ReadonlyArray<{ text: string; keep: boolean }>
-				lists: ChosenOutcomes
+				lists: ThreadLists
 				members: ReadonlyArray<string>
 			}
 	  }
@@ -132,12 +129,12 @@ const withoutWrapUp = (
 })
 
 const strayLeftover = (
-	leftovers: ReadonlyArray<OutcomeOf<'leftovers'>>,
+	leftovers: ThreadLists['leftovers'],
 	members: ReadonlyArray<string>
 ) => {
 	const stray = leftovers.find(
-		(to) => 'agent' in to && !members.includes(to.agent)
-	)
+		({ to }) => 'agent' in to && !members.includes(to.agent)
+	)?.to
 	return stray && 'agent' in stray
 		? refuse(
 				`${displayName(stray.agent)} is not in this thread: send that leftover to a member, or drop it.`
@@ -145,18 +142,10 @@ const strayLeftover = (
 		: null
 }
 
-// Each item with the outcome the admin chose for it, or the one its type
-// gives an item nobody settled.
-const settleList = <K extends ListKey>(
-	list: K,
-	items: ReadonlyArray<ListItem<K>>,
-	chosen: ReadonlyArray<OutcomeOf<K>> | undefined
-) =>
-	items.map(({ text }, index) => ({
-		list,
-		text,
-		to: chosen?.[index] ?? listTypes[list].unsettled,
-	}))
+// The items a list's type settles by itself, when the admin chose no
+// outcome for them.
+const unsettled = <K extends ListKey>(list: K, lists: ThreadLists) =>
+	lists[list].map((item) => ({ ...item, to: listTypes[list].unsettled }))
 
 // The admin and the members talk, and the admin's posts go to the members
 // (postInThread says which). A wrap-up describes the thread as it stood, so
@@ -187,10 +176,7 @@ export function step(thread: ThreadLife, event: ThreadEvent): Stepped {
 				return refuse(NOT_IN)
 			}
 			if (thread.closedAt) return refuse(CLOSED)
-			const stray = strayLeftover(
-				event.leftovers.map((leftover) => leftover.to),
-				event.members
-			)
+			const stray = strayLeftover(event.leftovers, event.members)
 			if (stray) return stray
 			const proposed = withoutWrapUp(thread, 'replaced')
 			return {
@@ -231,7 +217,9 @@ export function step(thread: ThreadLife, event: ThreadEvent): Stepped {
 			return {
 				...closed,
 				settled: listKeys.flatMap((list) =>
-					settleList(list, thread.lists[list], wrapUp?.lists[list])
+					(wrapUp?.lists[list] ?? unsettled(list, thread.lists)).map(
+						(item) => ({ ...item, list })
+					)
 				),
 			}
 		}

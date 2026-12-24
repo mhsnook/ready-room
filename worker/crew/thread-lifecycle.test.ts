@@ -16,10 +16,7 @@ import {
 	type WaitingOnType,
 } from '../../shared/crew'
 import {
-	emptyLists,
-	listKeys,
 	listPrompt,
-	listTypes,
 	type OutcomeOf,
 	type ThreadLists,
 } from '../../shared/thread-lists'
@@ -38,6 +35,7 @@ type Leftover = OutcomeOf<'leftovers'>
 // The spec's two outcomes.
 const SENT: Leftover = { agent: 'product-1', as: 'todo' }
 const DROPPED: Leftover = { dropped: true }
+const emptyLists: ThreadLists = { leftovers: [] }
 const outcomeIn = (items: ReadonlyArray<{ to: Leftover }>) =>
 	items.length ? ('agent' in items[0].to ? 'Sent' : 'Dropped') : null
 const memberOf = (key: string) =>
@@ -297,7 +295,9 @@ class Traced {
 				id: wrapUp.id,
 				outcome: card.body,
 				learnings: [],
-				lists: { leftovers },
+				lists: {
+					leftovers: leftovers.map((to) => ({ text: 'Announce it', to })),
+				},
 				members: Object.values(MEMBERS),
 			},
 		})
@@ -797,7 +797,13 @@ describe('a wrap-up', () => {
 				outcome: 'Shipped \n it',
 				learnings: [{ text: 'Ask for two layouts', keep: false }],
 				lists: {
-					leftovers: [DROPPED, { agent: 'product-2', as: 'open-item' }],
+					leftovers: [
+						{ text: 'Announce it', to: DROPPED },
+						{
+							text: 'Old palette',
+							to: { agent: 'product-2', as: 'open-item' },
+						},
+					],
 				},
 				members: ['product-2'],
 			},
@@ -868,15 +874,6 @@ describe('a wrap-up', () => {
 })
 
 describe('list types', () => {
-	it.each(listKeys)('%s: every outcome can be chosen, and no other', (list) => {
-		const { choices, outcomeOf, outcomes, unsettled } = listTypes[list]
-		const chosen = choices(['product-1', 'product-2']).map(outcomeOf)
-		expect([...new Set(chosen)].toSorted()).toEqual(
-			Object.keys(outcomes).toSorted()
-		)
-		expect(chosen).toContain(outcomeOf(unsettled))
-	})
-
 	it('tells an agent each outcome and what it means', () => {
 		expect(listPrompt('leftovers')).toBe(
 			`the leftovers, what is still to do once the thread closes, each with where it goes: "todo", on a member's to-do list; "open-item", among a member's items open with the admin; or "dropped", kept nowhere`

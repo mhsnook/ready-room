@@ -19,7 +19,7 @@ import {
 	type SharedPlaceType,
 	type ThreadBriefType,
 } from '../../shared/crew'
-import { emptyLists, type ThreadLists } from '../../shared/thread-lists'
+import type { ThreadLists } from '../../shared/thread-lists'
 import { stamp, timelineText, type UnreadTimeline } from './briefing'
 import type { Sql } from './paintings'
 import type { ThreadLife } from './thread-lifecycle'
@@ -150,9 +150,11 @@ export function lifeOf(sql: Sql, row: ThreadRow): ThreadLife {
 		title: row.title,
 		brief: briefOf(row),
 		wrapUp: waiting && { id: waiting.id, by: waiting.by },
-		lists: waiting
-			? { leftovers: JSON.parse(waiting.leftovers) as ThreadLists['leftovers'] }
-			: emptyLists,
+		lists: {
+			leftovers: waiting
+				? (JSON.parse(waiting.leftovers) as ThreadLists['leftovers'])
+				: [],
+		},
 	}
 }
 
