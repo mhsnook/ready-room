@@ -1,9 +1,11 @@
 import {
 	isThreadPlace,
 	placeOf,
+	waitsOnAdmin,
 	threadPlace,
 	roomKeys,
 	type CrewKey,
+	type CrewMessageType,
 	type MessagePlaceType,
 	type SharedPlaceType,
 } from '../../shared/crew'
@@ -139,6 +141,12 @@ export function conversationOf(
 	}
 	return run ?? runOfPlace(message.place)
 }
+
+// Whether an open favour waits on this card, on its helper's turn. Whatever
+// ends that wait wakes the helper, even a dismissal or an approval, which are
+// only a note elsewhere: nothing else would move the favour.
+export const holdsFavour = (sql: Sql, message: CrewMessageType) =>
+	waitsOnAdmin(message) && favourOfRun(conversationOf(sql, message)) !== null
 
 // The GitHub cards `agent` drafted in the run `run` since it began. Another
 // of its conversations running at the same time keeps its own count.

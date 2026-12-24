@@ -39,6 +39,22 @@ export function sketchPickReports(input: {
 	})
 }
 
+// A pick can approve a flow's last step, and the favour that waited on the
+// flow hears `approval` with the pick, or apart from it when the versions were
+// posted in another conversation.
+export const withApproval = <T extends { run: string; body: string }>(
+	picks: Array<T>,
+	approval: T | null
+): Array<T> => {
+	if (!approval) return picks
+	return picks.some((pick) => pick.run === approval.run)
+		? picks.map((pick) => ({
+				...pick,
+				body: `${pick.body}\n\n${approval.body}`,
+			}))
+		: [...picks, approval]
+}
+
 // The admin went with one of the painter's paintings. The agent hears where
 // to look at it and is asked to keep what the pick says about the admin's
 // taste.

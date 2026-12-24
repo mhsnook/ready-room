@@ -22,7 +22,7 @@ stateDiagram-v2
     [*] --> HelperTurn: pass_note
     HelperTurn --> AskerTurn: helper's run ends, it replied
     HelperTurn --> Lapsed: helper's run ends or fails, no reply (the asker hears so)
-    HelperTurn --> HelperTurn: helper's run ends with a card waiting, and the admin answers it
+    HelperTurn --> HelperTurn: helper's run ends with a card waiting, and the admin answers or dismisses it
     AskerTurn --> HelperTurn: asker's run ends, it followed up
     AskerTurn --> Answered: asker's run ends with nothing to add
     AskerTurn --> Undelivered: asker's run fails, or its wake cannot be delivered
@@ -36,14 +36,14 @@ stateDiagram-v2
 
 - Only the side whose turn it is may post. The helper hears the note, and each follow-up, in its own conversation, `favour:<root>`. The asker hears each reply in the conversation that passed the note.
 - The helper's last reply is heard even when it closed the favour, unless the asker's thread has closed since.
-- A card the helper brings waits in the favour. While it waits, a helper run with no reply keeps the turn instead of lapsing. On the helper's turn, the admin's answer goes to the helper's conversation in the favour: it joins the run there, or starts the next one.
-- A card answered on the asker's turn, or once the favour is closed, goes to the helper's `memory` conversation (`helperHears`), since a run in the favour could not post there. The favour goes on without it. If the asker follows up, the helper's next run in the favour sees the answer among its cards.
+- A card the helper brings waits in the favour. While it waits, a helper run with no reply keeps the turn instead of lapsing. On the helper's turn, the admin's answer goes to the helper's conversation in the favour: it joins the run there, or starts the next one. So does a dismissal, and the approval that leaves every step of a flow approved (`holdsFavour` in `worker/crew/cards.ts`). Elsewhere in the room those two wake nobody, but a favour that waits on the card has nothing else to move it. If the delivery fails, the helper's `memory` hears it as a note, and the turn ends as a run that ends would end it.
+- A card answered or dismissed on the asker's turn, or once the favour is closed, goes to the helper's `memory` conversation (`helperHears`), since a run in the favour could not post there. The favour goes on without it. If the asker follows up, the helper's next run in the favour sees the answer among its cards.
 - A run ends a turn only if it is the run the turn woke: one that received the turn's wake, or, while the helper's turn waits on a card, the run the admin's answer starts.
 - When the asker's run fails, or its wake cannot be delivered, the reply waits for its next run in that conversation, as a note in its briefing, and an open favour closes as undelivered.
 - The reply limit is 10 (`FAVOUR_REPLIES`). Cards and receipts are not replies.
 - A favour costs one wake from the hourly limit when it is asked; follow-ups are free. A refused note is kept, as a refused favour, so the room shows what was not asked.
 
-The model checks that an open favour always has a run that will move it or waits on the admin, that the two sides never hold the turn at once, that no helper is woken for a closed favour, that nobody is woken once the asker's thread has closed, that a card's answer goes to the favour exactly when a helper's run there can still post, that the limit holds, and that every favour ends or waits on the admin when runs finish. A helper that only ever brings cards loops for as long as the admin answers them, so the model bounds the admin's answers; the admin can close the favour instead.
+The model checks that an open favour always has a run that will move it or waits on the admin, that the two sides never hold the turn at once, that no helper is woken for a closed favour, that nobody is woken once the asker's thread has closed, that a card's answer goes to the favour exactly when a helper's run there can still post, that the limit holds, and that every favour ends or waits on the admin when runs finish. A helper that only ever brings cards loops for as long as the admin answers them, so the model bounds the admin's answers and dismissals; the admin can close the favour instead.
 
 ## The boundary
 
