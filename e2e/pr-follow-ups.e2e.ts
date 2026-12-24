@@ -156,6 +156,13 @@ async function milesRuns(
 	)
 }
 
+const waitingCard = (root: string) =>
+	eventually(async () =>
+		(await threads()).replies[root]?.find(
+			(message) => message.card?.kind === 'wrap-up' && !message.answer
+		)
+	)
+
 describe("a pull request's items", () => {
 	beforeAll(async () => {
 		await request(`/crew/rituals/${PARK_AND_MOVE_ON}`, {
@@ -254,7 +261,7 @@ describe("a pull request's items", () => {
 		expect(later?.pullRequest.map((item) => item.text)).toEqual(['Five'])
 	})
 
-	it('are settled as the admin chose on the wrap-up card, as proposed when they chose nothing, and else parked', async () => {
+	it('are settled as the admin chose on the wrap-up card, parked when the card left them out', async () => {
 		const { root, ids } = await leave(43, ['Six', 'Seven', 'Proposed'])
 		await milesRuns(root, 'propose_outcomes', {
 			proposals: [
@@ -262,18 +269,14 @@ describe("a pull request's items", () => {
 			],
 		})
 		await milesRuns(root, 'propose_wrap_up', { outcome: 'All read.' })
-		const card = await eventually(async () =>
-			(await threads()).replies[root]?.find(
-				(message) => message.card?.kind === 'wrap-up' && !message.answer
-			)
-		)
+		const card = await waitingCard(root)
 		const filed = { id: ids[0], to: { as: 'filed', ref: 'tide#12' } } as const
 		await answer(card.id, 'close', {
 			keep: [],
 			leftovers: [],
 			pullRequest: [filed],
 		})
-		expect(await outcomes(root)).toEqual(['filed', 'parked', 'not-an-issue'])
+		expect(await outcomes(root)).toEqual(['filed', 'parked', 'parked'])
 		const replies = (await threads()).replies[root]
 		expect(
 			replies.find((message) => message.id === card.id)?.card?.wrapUp
@@ -281,11 +284,24 @@ describe("a pull request's items", () => {
 		).toEqual([
 			{ ...filed, text: 'Six' },
 			{ id: ids[1], text: 'Seven', to: { as: 'parked' } },
-			{ id: ids[2], text: 'Proposed', to: { as: 'not-an-issue' } },
+			{ id: ids[2], text: 'Proposed', to: { as: 'parked' } },
 		])
 		expect(replies.at(-1)?.body).toBe(
-			`Wrapped up: p#${ids[0]}: Filed as tide#12; p#${ids[1]}: Parked; p#${ids[2]}: Not an issue`
+			`Wrapped up: p#${ids[0]}: Filed as tide#12; p#${ids[1]}: Parked; p#${ids[2]}: Parked`
 		)
+	})
+
+	it('are settled as proposed by a close from the card that names none', async () => {
+		const { root, ids } = await leave(45, ['Nine', 'Ten'])
+		await milesRuns(root, 'propose_outcomes', {
+			proposals: [
+				{ item: `p#${ids[0]}`, outcome: 'not-an-issue', why: 'It is done.' },
+			],
+		})
+		await milesRuns(root, 'propose_wrap_up', { outcome: 'All read.' })
+		const card = await waitingCard(root)
+		await answer(card.id, 'close', { keep: [], leftovers: [] })
+		expect(await outcomes(root)).toEqual(['not-an-issue', 'parked'])
 	})
 
 	it('wait in a thread with nobody in it while the ritual is off', async () => {
