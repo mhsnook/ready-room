@@ -6,7 +6,13 @@
 		<meta name="robots" content="noindex" />
 		<meta name="theme-color" content="#1b1f24" />
 		<meta name="mobile-web-app-capable" content="yes" />
-		<link rel="manifest" href="/manifest.webmanifest" />
+		<!-- Same origin, but a manifest is fetched without cookies unless asked,
+		     and Cloudflare Access sends a request without one to its login. -->
+		<link
+			rel="manifest"
+			href="/manifest.webmanifest"
+			crossorigin="use-credentials"
+		/>
 		<link rel="icon" type="image/png" href="/favicon.png" sizes="64x64" />
 		<link rel="icon" type="image/svg+xml" href="/icon.svg" sizes="any" />
 		<link rel="apple-touch-icon" href="/apple-touch-icon.png" />
