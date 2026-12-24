@@ -24,6 +24,7 @@ import {
 	type CrewMessageType,
 	type PlaceType,
 } from '../../shared/crew'
+import { listPrompt, outcomesOf } from '../../shared/thread-lists'
 import type { Wake } from '../../worker/crew/room'
 import {
 	favourOfRun,
@@ -296,7 +297,7 @@ export function crewTools(
 
 	const proposeWrapUp = defineTool({
 		name: 'propose_wrap_up',
-		description: `Propose closing this thread, when its finished-when list is done or its work has come to an end. The admin gets a wrap-up card here with Close thread and Keep working. It shows your outcome, a sentence or two on how the thread went; the brief's finished-when list and learnings as they stand, so put any learning in the brief with edit_thread_brief first; and the leftovers, what is still to do once the thread closes. Each leftover goes to a member of the thread: "todo" for that agent's to-do list, "open-item" for its items open with the admin, or "dropped". \`to\` is the member's handle, yourself by default. The admin's open to-dos join the leftovers by themselves, as your open items. The admin decides which learnings are kept and where each leftover goes; the room writes them when they close. A later proposal replaces this one, and the admin's next message here, or an agent's edit to the brief, withdraws it. Keep working comes back to you; Close thread closes the thread.`,
+		description: `Propose closing this thread, when its finished-when list is done or its work has come to an end. The admin gets a wrap-up card here with Close thread and Keep working. It shows your outcome, a sentence or two on how the thread went; the brief's finished-when list and learnings as they stand, so put any learning in the brief with edit_thread_brief first; and ${listPrompt('leftovers')}. \`to\` is the member's handle, yourself by default. The admin's open to-dos join the leftovers by themselves, as your open items. The admin decides which learnings are kept and where each leftover goes; the room writes them when they close. A later proposal replaces this one, and the admin's next message here, or an agent's edit to the brief, withdraws it. Keep working comes back to you; Close thread closes the thread.`,
 		input: v.object({
 			outcome: v.pipe(Text, v.maxLength(600)),
 			leftovers: v.optional(
@@ -305,7 +306,7 @@ export function crewTools(
 						v.object({
 							text: v.pipe(Text, v.maxLength(LEFTOVER_MAX)),
 							to: v.optional(v.pipe(Text, v.maxLength(40))),
-							as: v.picklist(['todo', 'open-item', 'dropped']),
+							as: v.picklist(outcomesOf('leftovers')),
 						})
 					),
 					v.maxLength(BRIEF_ITEMS_MAX)

@@ -1,6 +1,6 @@
-{"action":"State::init","state":{"started":false,"closed":false,"goal":false,"runs":[["a","Idle"],["b","Idle"]],"last":"NoWord","cards":[],"wrap":null,"wrapped":false}}
-{"action":"State::open","args":[false],"state":{"started":true,"closed":false,"goal":false,"runs":[["a","Idle"],["b","Queued"]],"last":"AdminWord","cards":[],"wrap":null,"wrapped":false}}
-{"action":"State::run_starts","args":["b"],"state":{"started":true,"closed":false,"goal":false,"runs":[["a","Idle"],["b","Running"]],"last":"AdminWord","cards":[],"wrap":null,"wrapped":false}}
-{"action":"State::agent_proposes_wrap","args":["b"],"state":{"started":true,"closed":false,"goal":false,"runs":[["a","Idle"],["b","Running"]],"last":"AdminWord","cards":[],"wrap":"b","wrapped":false}}
-{"action":"State::run_ends","args":["b"],"state":{"started":true,"closed":false,"goal":false,"runs":[["a","Idle"],["b","Idle"]],"last":"AdminWord","cards":[],"wrap":"b","wrapped":false}}
-{"action":"State::admin_posts","state":{"started":true,"closed":false,"goal":false,"runs":[["a","Idle"],["b","Queued"]],"last":"AdminWord","cards":[],"wrap":null,"wrapped":false}}
+{"action":"State::init","state":{"started":false,"closed":false,"goal":false,"runs":[["a","Idle"],["b","Idle"]],"last":"NoWord","cards":[],"wrap":null,"wrapped":false,"leftover":null,"settled":null}}
+{"action":"State::open","args":[false],"state":{"started":true,"closed":false,"goal":false,"runs":[["a","Idle"],["b","Queued"]],"last":"AdminWord","cards":[],"wrap":null,"wrapped":false,"leftover":null,"settled":null}}
+{"action":"State::run_starts","args":["b"],"state":{"started":true,"closed":false,"goal":false,"runs":[["a","Idle"],["b","Running"]],"last":"AdminWord","cards":[],"wrap":null,"wrapped":false,"leftover":null,"settled":null}}
+{"action":"State::agent_proposes_wrap","args":["b"],"state":{"started":true,"closed":false,"goal":false,"runs":[["a","Idle"],["b","Running"]],"last":"AdminWord","cards":[],"wrap":"b","wrapped":false,"leftover":"Sent","settled":null}}
+{"action":"State::run_ends","args":["b"],"state":{"started":true,"closed":false,"goal":false,"runs":[["a","Idle"],["b","Idle"]],"last":"AdminWord","cards":[],"wrap":"b","wrapped":false,"leftover":"Sent","settled":null}}
+{"action":"State::admin_posts","state":{"started":true,"closed":false,"goal":false,"runs":[["a","Idle"],["b","Queued"]],"last":"AdminWord","cards":[],"wrap":null,"wrapped":false,"leftover":null,"settled":null}}

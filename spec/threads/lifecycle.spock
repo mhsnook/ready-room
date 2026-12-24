@@ -8,6 +8,10 @@
 // - each member's run in the thread: idle, woken and not started, or running;
 // - what the thread waits on (`waiting_on`), a view of the runs, of who wrote
 //   last and of the cards that wait, which is never stored.
+//
+// A thread also has lists, whose items the admin settles by giving each an
+// outcome (shared/thread-lists.ts). The model follows one item of one list,
+// the leftovers, which are there only while a wrap-up card waits.
 
 type Member;
 
@@ -43,6 +47,15 @@ type WaitingOn =
     | OnAgent
     | NoAnswer
 
+// Where a settled item went, as far as the model needs to tell.
+type Outcome =
+    | Sent
+    | Dropped
+
+// Where an item goes when the thread closes and nobody settled it, as its
+// list's type says (`unsettled`).
+const UNSETTLED: Outcome = Dropped;
+
 struct State {
     started: Bool,
     closed: Bool,
@@ -57,6 +70,11 @@ struct State {
     // Whether the thread was last closed from a wrap-up card, which kept
     // its outcome: the closed receipt's `wrapped` state.
     wrapped: Bool,
+    // A leftover the admin has not settled, with the outcome its proposer
+    // gave it.
+    leftover: Option<Outcome>,
+    // What became of the leftover when the thread was last closed.
+    settled: Option<Outcome>,
     acts: Int,
     mentions: Int,
 }
@@ -72,6 +90,8 @@ impl State {
             cards: {},
             wrap: None,
             wrapped: false,
+            leftover: None,
+            settled: None,
             acts: 0,
             mentions: 0,
         }
@@ -134,6 +154,7 @@ impl State {
             last: AdminWord,
             runs: self.wake(woken),
             wrap: None,
+            leftover: None,
             acts: self.acts + 1,
         }
     }
@@ -162,6 +183,7 @@ impl State {
             ..self,
             goal: has,
             wrap: None,
+            leftover: None,
         }
     }
 
@@ -217,13 +239,16 @@ impl State {
         }
     }
 
-    // A later proposal replaces an earlier one, so one wrap-up waits at most.
+    // A later proposal replaces an earlier one, so one wrap-up waits at most,
+    // and its leftovers take the place of the earlier one's.
     action agent_proposes_wrap(self, m: Member) -> State {
         require self.runs[m] == Running;
         require self.is_open();
+        let left = one_of({None, Some(Sent), Some(Dropped)});
         Self {
             ..self,
             wrap: Some(m),
+            leftover: left,
         }
     }
 
@@ -259,6 +284,7 @@ impl State {
         Self {
             ..self,
             wrap: None,
+            leftover: None,
             runs: self.wake({m}),
             acts: self.acts + 1,
         }
@@ -266,7 +292,7 @@ impl State {
 
     // Close in the address bar, or "Close it?" on a quiet row, at any open
     // stage. A wrap-up that waits is answered "Closed", and nothing on it
-    // is kept.
+    // is kept: its leftovers go where their type sends an unsettled item.
     action admin_closes(self) -> State {
         require self.is_open();
         Self {
@@ -274,19 +300,24 @@ impl State {
             closed: true,
             wrap: None,
             wrapped: false,
+            leftover: None,
+            settled: if self.leftover == None { None } else { Some(UNSETTLED) },
         }
     }
 
     // "Close thread" on the wrap-up card. Nobody is woken: the room, not a
     // run, writes the learnings the admin left ticked and sends the
-    // leftovers.
+    // leftovers where the admin chose on the card, whatever was proposed.
     action admin_wraps_up(self) -> State {
         require self.wrap != None;
+        let chosen = one_of({Sent, Dropped});
         Self {
             ..self,
             closed: true,
             wrap: None,
             wrapped: true,
+            leftover: None,
+            settled: if self.leftover == None { None } else { Some(chosen) },
         }
     }
 
@@ -351,6 +382,23 @@ impl State {
 
     fn wrap_only_while_open(self) -> Bool {
         self.wrap == None || self.is_open()
+    }
+
+    fn leftover_only_on_a_wrap_up(self) -> Bool {
+        self.leftover == None || self.wrap != None
+    }
+
+    // Closing settles an item that waits, however the thread is closed.
+    fn closing_settles(self, next: State) -> Bool {
+        !(self.is_open() && next.closed) || ((next.settled == None) == (self.leftover == None))
+    }
+
+    // An agent's outcome for an item is a proposal: only the admin's close
+    // sends anything, and only from the wrap-up card somewhere other than
+    // where the type says.
+    fn only_closing_settles(self, next: State) -> Bool {
+        next.settled == self.settled
+        || (self.is_open() && next.closed && (next.wrapped || next.settled != Some(Sent)))
     }
 
     // Only Close thread on a wrap-up card leaves the receipt `wrapped`, and
@@ -424,6 +472,7 @@ model proposed {
     next = State::next;
     invariants = [
         State::wrap_only_while_open,
+        State::leftover_only_on_a_wrap_up,
         State::not_on_you_while_working,
     ];
     step_properties = [
@@ -431,6 +480,8 @@ model proposed {
         State::brief_leaves_the_turn,
         State::closed_takes_no_card,
         State::wrapped_from_a_card,
+        State::closing_settles,
+        State::only_closing_settles,
     ];
     properties = [State::always_closable];
     deadlock = false;

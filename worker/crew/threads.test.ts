@@ -132,9 +132,11 @@ describe('the thread store', () => {
 			title: null,
 			brief: empty,
 			wrapUp: null,
+			lists: { leftovers: [] },
 		})
 		const life = {
 			wrapUp: null,
+			lists: { leftovers: [] },
 			closedAt: '2026-12-02T10:00:00Z',
 			closedBy: 'admin:u',
 			title: 'Streak screen',
@@ -156,20 +158,27 @@ describe('the thread store', () => {
 		expect(lifeOf(sql, threadRow(sql, 'a')!)).toEqual(life)
 	})
 
-	it('reads the latest wrap-up card that waits in the thread', () => {
+	it('reads the latest wrap-up card that waits in the thread, with its leftovers', () => {
 		const sql = room()
 		insertThread(sql, thread('a', '2026-12-01T10:00:00Z'))
+		const leftovers = [
+			{ text: 'Announce it', to: { agent: 'product-1', as: 'todo' } },
+			{ text: 'Old palette', to: { dropped: true } },
+		]
 		const card = (id: string, at: string, answer: string | null) => sql`
 			insert into message (id, at, author, author_name, body, card, answer, place, parent, receipt)
-			values (${id}, ${at}, 'product-2', 'Keiko', '', ${JSON.stringify({ kind: 'wrap-up', title: null, actions: [], ref: null })}, ${answer}, 'thread:a', 'a', 0)`
+			values (${id}, ${at}, 'product-2', 'Keiko', '', ${JSON.stringify({ kind: 'wrap-up', title: null, actions: [], ref: null, wrapUp: { finishedWhen: [], learnings: [], leftovers } })}, ${answer}, 'thread:a', 'a', 0)`
 		card('w1', '2026-12-01T11:00:00Z', null)
 		card('w2', '2026-12-01T12:00:00Z', '{}')
-		expect(lifeOf(sql, threadRow(sql, 'a')!).wrapUp).toEqual({
-			id: 'w1',
-			by: 'product-2',
+		expect(lifeOf(sql, threadRow(sql, 'a')!)).toMatchObject({
+			wrapUp: { id: 'w1', by: 'product-2' },
+			lists: { leftovers },
 		})
 		sql`update message set answer = '{}' where id = 'w1'`
-		expect(lifeOf(sql, threadRow(sql, 'a')!).wrapUp).toBeNull()
+		expect(lifeOf(sql, threadRow(sql, 'a')!)).toMatchObject({
+			wrapUp: null,
+			lists: { leftovers: [] },
+		})
 	})
 
 	it('starts a thread with its agent as member, or with nobody, and adds each agent once', () => {

@@ -37,7 +37,6 @@ import {
 	BriefEditSchema,
 	threadStage,
 	type BriefEditType,
-	type LeftoverToType,
 	type LearningType,
 	type WrapUpAnswerType,
 	type WrapUpChoicesType,
@@ -142,6 +141,12 @@ import {
 	type AdoptionChange,
 	type BriefedStandardsType,
 } from './standards'
+import {
+	listTypes,
+	type ListItem,
+	type SettledItem,
+	type ThreadLists,
+} from '../../shared/thread-lists'
 import { canSweep, type StandardInputType } from '../../shared/standards'
 import {
 	FocusInputSchema,
@@ -2825,7 +2830,7 @@ export class CrewRoom extends Agent<Env, RoomStateType> {
 		agent: CrewKey
 		run: RunKey
 		outcome: string
-		leftovers: Array<{ text: string; to: LeftoverToType }>
+		leftovers: ThreadLists['leftovers']
 	}): { ok: true; messageId: string } | { ok: false; error: string } {
 		const sql = this.sql.bind(this)
 		const root = threadOfRun(input.run)
@@ -2834,19 +2839,26 @@ export class CrewRoom extends Agent<Env, RoomStateType> {
 			return { ok: false, error: 'propose_wrap_up works only in a thread.' }
 		}
 		const id = newMessageId()
-		const stepped = stepThread(lifeOf(sql, row), {
-			type: 'proposeWrapUp',
-			id,
-			by: input.agent,
-			members: threadMembers(sql, row.root),
-			leftovers: input.leftovers.map((leftover) => leftover.to),
-		})
-		if (!stepped.ok) return stepped
 		const brief = briefOf(row)
 		const owed = brief.adminTodos
 			.filter((todo) => !todo.done)
 			.map((todo) => clip(todo.text, LEFTOVER_MAX))
 			.filter((text) => !input.leftovers.some((left) => left.text === text))
+		const leftovers = [
+			...input.leftovers,
+			...owed.map((text) => ({
+				text,
+				to: { agent: input.agent, as: 'open-item' as const },
+			})),
+		]
+		const stepped = stepThread(lifeOf(sql, row), {
+			type: 'proposeWrapUp',
+			id,
+			by: input.agent,
+			members: threadMembers(sql, row.root),
+			leftovers,
+		})
+		if (!stepped.ok) return stepped
 		this.postCard({
 			id,
 			author: input.agent,
@@ -2860,13 +2872,7 @@ export class CrewRoom extends Agent<Env, RoomStateType> {
 			wrapUp: {
 				finishedWhen: brief.finishedWhen,
 				learnings: brief.learnings,
-				leftovers: [
-					...input.leftovers,
-					...owed.map((text) => ({
-						text,
-						to: { agent: input.agent, as: 'open-item' as const },
-					})),
-				],
+				leftovers,
 			},
 			place: threadPlace(row.root),
 			parent: row.root,
@@ -3007,7 +3013,7 @@ export class CrewRoom extends Agent<Env, RoomStateType> {
 			id: message.id,
 			outcome: message.body,
 			learnings: chosen.learnings,
-			leftovers: choices.leftovers,
+			lists: { leftovers: chosen.leftovers },
 			members: threadMembers(sql, row.root),
 			card: { ...message.card!, wrapUp: chosen },
 		})
@@ -3020,7 +3026,7 @@ export class CrewRoom extends Agent<Env, RoomStateType> {
 			...gone.map(
 				({ text }) => `"${text}" not kept: it is no longer in the brief`
 			),
-			...chosen.leftovers.map((leftover) => this.sendLeftover(leftover)),
+			...ended.sent,
 		]
 		if (went.length) {
 			this.insert({
@@ -3068,18 +3074,25 @@ export class CrewRoom extends Agent<Env, RoomStateType> {
 		return `${quoted} to ${name}`
 	}
 
-	private sendLeftover(leftover: { text: string; to: LeftoverToType }) {
-		const quoted = `"${leftover.text}"`
-		const { to } = leftover
-		if (!('agent' in to)) return `dropped ${quoted}`
-		const name = displayName(to.agent)
-		if (to.as === 'todo') {
-			this.addTodoForAgent(to.agent, leftover.text, null)
-			return `${quoted} to ${name}'s to-dos`
+	// An item of a thread's list, sent where its outcome says. What became of
+	// it, in words, for the receipt.
+	private sendItem(item: SettledItem) {
+		switch (item.list) {
+			case 'leftovers':
+				return this.sendLeftover(item)
 		}
-		const id = this.saveOpenItem(to.agent, leftover.text, null)
-		this.adminChanged(to.agent, `opened item ${id}: ${quoted}`)
-		return `${quoted} to ${name}'s open items`
+	}
+
+	private sendLeftover({ text, to }: ListItem<'leftovers'>) {
+		const quoted = `"${text}"`
+		if (!('agent' in to)) return `dropped ${quoted}`
+		if (to.as === 'todo') {
+			this.addTodoForAgent(to.agent, text, null)
+		} else {
+			const id = this.saveOpenItem(to.agent, text, null)
+			this.adminChanged(to.agent, `opened item ${id}: ${quoted}`)
+		}
+		return `${quoted} to ${listTypes.leftovers.name(to)}`
 	}
 
 	// Only the admin names a thread. An empty title gives it back its first
@@ -3145,14 +3158,15 @@ export class CrewRoom extends Agent<Env, RoomStateType> {
 	}
 
 	// The admin closes the thread, from its wrap-up card with `wrapUp`.
-	// Notes the thread's conversation had not read go to `memory`, and the
-	// favours asked in it close.
+	// Notes the thread's conversation had not read go to `memory`, the
+	// favours asked in it close, and each item of its lists is sent (`sent`,
+	// a phrase for each).
 	private endThread(
 		row: ThreadRow,
 		admin: { uid: string; name: string },
 		wrapUp?: NonNullable<CloseEvent['wrapUp']> & { card: CardType }
 	):
-		| { ok: true; thread: ThreadType }
+		| { ok: true; thread: ThreadType; sent: Array<string> }
 		| { ok: false; status: 409; error: string } {
 		const sql = this.sql.bind(this)
 		const stepped = stepThread(lifeOf(sql, row), {
@@ -3169,8 +3183,9 @@ export class CrewRoom extends Agent<Env, RoomStateType> {
 		for (const favour of favoursAskedIn(sql, row.root)) {
 			this.stepFavour(favour, { type: 'threadClosed' })
 		}
+		const sent = stepped.settled.map((item) => this.sendItem(item))
 		this.push({ type: 'command' })
-		return { ok: true, thread: this.pushThread(closed, admin.uid) }
+		return { ok: true, thread: this.pushThread(closed, admin.uid), sent }
 	}
 
 	// A thread this call just wrote, which is there.
