@@ -1,6 +1,10 @@
 import { z } from 'zod'
 import { openingLines } from './blocks'
-import { ItemOutcomeSchema, SettleInputSchema } from './pull-request-items'
+import {
+	ItemOutcomeSchema,
+	ListedSchema,
+	SettleInputSchema,
+} from './pull-request-items'
 import { COACH } from './weekly-plan'
 import { StatusLineSchema, WaitingBriefSchema } from './weekly'
 
@@ -1268,6 +1272,8 @@ export const PullRequestItemSchema = z.object({
 	// The description or the comment the box was in.
 	source: z.string(),
 	to: ItemOutcomeSchema.nullable(),
+	// Set once it is parked, and changed on the list from then on.
+	listed: ListedSchema.nullable(),
 	proposal: z
 		.object({
 			to: ItemOutcomeSchema,

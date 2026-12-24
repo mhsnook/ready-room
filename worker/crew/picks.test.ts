@@ -1,5 +1,10 @@
 import { describe, expect, it } from 'vitest'
-import { optionLabel, paintingPickReports, sketchPickReports } from './picks'
+import {
+	optionLabel,
+	paintingPickReports,
+	sketchPickReports,
+	withApproval,
+} from './picks'
 
 describe('optionLabel', () => {
 	it('labels options A, B, C in order', () => {
@@ -110,5 +115,25 @@ describe('sketchPickReports', () => {
 				by: 'sam',
 			})
 		).toHaveLength(1)
+	})
+})
+
+describe('withApproval', () => {
+	const pick = { agent: 'product-2', body: 'Went with B.', run: 'favour:f' }
+	const approval = { ...pick, body: 'Approved every step.' }
+
+	it('tells the conversation of the pick in one report', () => {
+		expect(withApproval([pick], approval)).toEqual([
+			{ ...pick, body: 'Went with B.\n\nApproved every step.' },
+		])
+	})
+
+	it('tells the conversation of the flow apart when it is another', () => {
+		const elsewhere = { ...pick, run: 'memory' }
+		expect(withApproval([elsewhere], approval)).toEqual([elsewhere, approval])
+	})
+
+	it('adds nothing when the flow held no favour', () => {
+		expect(withApproval([pick], null)).toEqual([pick])
 	})
 })

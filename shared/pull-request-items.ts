@@ -48,6 +48,26 @@ export const itemOutcomeNames: Record<ItemOutcomeType['as'], string> = {
 	parked: 'Parked',
 }
 
+// ---- The parked list, where a parked item goes ---------------------------
+
+export const parkedStates = ['waiting', 'done', 'dropped', 'filed'] as const
+export const ParkedStateSchema = z.enum(parkedStates)
+export type ParkedStateType = z.infer<typeof ParkedStateSchema>
+
+export const parkedStateLabels: Record<ParkedStateType, string> = {
+	waiting: 'Waiting',
+	done: 'Done',
+	dropped: 'Dropped',
+	filed: 'Filed',
+}
+
+// Where an item stands on the parked list. `issue` is set when it is filed.
+export const ListedSchema = z.object({
+	state: ParkedStateSchema,
+	issue: z.string().nullable(),
+})
+export type ListedType = z.infer<typeof ListedSchema>
+
 // `POST /api/crew/threads/:root/settle`, and one of the wrap-up card's.
 export const SettleInputSchema = z.object({
 	id: z.number().int(),

@@ -35,7 +35,7 @@ export type Favour = {
 export type FavourEvent =
 	| { type: 'post'; side: FavourSide; close: boolean }
 	// `cardWaiting`: a card the helper brought in the favour waits on the
-	// admin, whose answer starts the helper's next run. `failed`: the run
+	// admin, whose answer or dismissal starts the helper's next run. `failed`: the run
 	// failed, or its wake could not be delivered.
 	| {
 			type: 'turnEnded'
@@ -175,7 +175,7 @@ export function favourText(input: {
 	unread: UnreadTimeline
 }) {
 	return [
-		`## This favour\n\n${displayName(input.asker)} asked you for a favour with a note on ${stamp(input.at)}. You have not seen where they asked it, only the note, which says what you need to know, and the replies. Answer with reply_to_favour, as briefly as the favour allows, and set close when it is done. They hear your reply when this run ends; a run that ends without one closes the favour. This conversation ends with the favour: save what lasts with remember.\n\nThe note:\n${timelineText([input.note])}`,
+		`## This favour\n\n${displayName(input.asker)} asked you for a favour with a note on ${stamp(input.at)}. You have not seen where they asked it, only the note, which says what you need to know, and the replies. Answer with reply_to_favour, as briefly as the favour allows, and set close when it is done. They hear your reply when this run ends; a run that ends without one closes the favour, unless a card you brought here still waits on the admin. This conversation ends with the favour: save what lasts with remember.\n\nThe note:\n${timelineText([input.note])}`,
 		input.unread.since
 			? '## This favour since your last run'
 			: '## This favour, latest messages',

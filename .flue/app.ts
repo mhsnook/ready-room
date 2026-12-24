@@ -69,7 +69,7 @@ import { imageInfo, verifyImageLink } from '../worker/images'
 import { SVG_POLICY } from '../worker/svg'
 import { crewProvider } from '../worker/models'
 import { fauxCrewProvider } from '../worker/faux-model'
-import { deliver, roomFor, startTriage, wake } from './crew'
+import { deliver, deliverReport, roomFor, startTriage, wake } from './crew'
 import { requestBrief } from './weekly'
 import { pullRequestClosed, ritualRoutes } from './rituals'
 import { handbookRoutes } from './handbook'
@@ -489,17 +489,7 @@ api.post(
 			wrapUp: input.wrapUp,
 		})
 		if (!result.ok) return c.json({ error: result.error }, result.status)
-		await Promise.all(
-			result.reports.map((report) =>
-				deliver(
-					report.agent,
-					'crew.answer',
-					report.body,
-					undefined,
-					report.run
-				).catch(logFailedDelivery)
-			)
-		)
+		await Promise.all(result.reports.map((report) => deliverReport(report)))
 		return c.json({ ok: true })
 	}
 )
@@ -526,13 +516,11 @@ api.post(
 			name: admin.name,
 		})
 		if (!filed.ok) return c.json({ error: filed.error }, filed.status)
-		await deliver(
-			filed.agent,
-			'crew.answer',
-			filed.report,
-			undefined,
-			filed.run
-		).catch(logFailedDelivery)
+		await deliverReport({
+			agent: filed.agent,
+			body: filed.report,
+			run: filed.run,
+		})
 		return c.json({ url: filed.url })
 	}
 )
@@ -1071,15 +1059,7 @@ api.post(
 			name: c.get('admin').name,
 		})
 		if (!result.ok) return c.json({ error: result.error }, result.status)
-		if (result.report) {
-			await deliver(
-				result.report.agent,
-				'crew.answer',
-				result.report.body,
-				undefined,
-				result.report.run
-			).catch(logFailedDelivery)
-		}
+		if (result.report) await deliverReport(result.report)
 		return c.json({ ok: true })
 	}
 )
@@ -1252,7 +1232,9 @@ api.post(
 				VERIFY_AGENT,
 				'verify.request',
 				`${admin.name} asked for a browser check of verification ${result.verification.id}, under "Merged and live" in your <crew-context>. Decide it now: plan_verification, or skip_verification with the reason.`
-			).catch(logFailedDelivery)
+			).catch((error: unknown) => {
+				console.error('Could not deliver a check request', error)
+			})
 		}
 		return c.json({ verification: result.verification, woke: result.wake })
 	}
@@ -1445,12 +1427,6 @@ handbookRoutes(api)
 api.get('/crew/live', async (c) => (await roomFor()).fetch(c.req.raw))
 
 export default api
-
-// The answer is already saved, so a dispatch that fails must not become a
-// 500 that invites the admin to answer again.
-function logFailedDelivery(error: unknown) {
-	console.error('Could not deliver an answer to its agent', error)
-}
 
 function isTimeZone(timezone: string) {
 	try {

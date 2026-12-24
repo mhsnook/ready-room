@@ -265,6 +265,7 @@ class Traced {
 			heading: null,
 			source: 'https://github.com/example/tide/pull/7',
 			to: null,
+			listed: null,
 			proposal: null,
 		}
 		this.life = {

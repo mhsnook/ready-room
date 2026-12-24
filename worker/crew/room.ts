@@ -201,7 +201,12 @@ import {
 	namedWords,
 	personalDataRefusal,
 } from './github'
-import { optionLabel, paintingPickReports, sketchPickReports } from './picks'
+import {
+	optionLabel,
+	paintingPickReports,
+	sketchPickReports,
+	withApproval,
+} from './picks'
 import { answering, pickNotes } from './answers'
 import { sideBySideAnswers } from '../../shared/answers'
 import {
@@ -234,6 +239,7 @@ import {
 	addSubflow,
 	approvalNote,
 	approveFlow,
+	isApproved,
 	findStep,
 	mixInCurrent,
 	pickVersion,
@@ -353,6 +359,7 @@ import {
 	conversationOf,
 	favourCardsForMemory,
 	githubDraftsInRun,
+	holdsFavour,
 	openCardCounts,
 } from './cards'
 import { keepsakesYaml } from './export'
@@ -405,6 +412,7 @@ import {
 	parkedByIds,
 	parkedChangeNotes,
 	parkedItems,
+	parkStranded,
 	proposeOutcome,
 	pruneParked,
 	pullRequestRitualText,
@@ -1390,6 +1398,7 @@ export class CrewRoom extends Agent<Env, RoomStateType> {
 				.sql`insert into schema_version (version) values (${migrations.length})`
 		}
 		seedRituals(this.sql.bind(this), now())
+		parkStranded(this.sql.bind(this))
 	}
 
 	// The room served one app, named in wrangler.jsonc, before it kept
@@ -2561,6 +2570,32 @@ export class CrewRoom extends Agent<Env, RoomStateType> {
 			: []
 	}
 
+	// What became of a card could not be delivered to the helper's run in a
+	// favour: its `memory` hears it. The turn ends, unless a run there is
+	// going or on its way, which will end it.
+	favourReportFailed({ agent, body, run }: CardReport): Array<Wake> {
+		const sql = this.sql.bind(this)
+		const root = favourOfRun(run)
+		const row = root ? favourRow(sql, root) : null
+		if (!row) return []
+		this.adminChanged(
+			agent,
+			`Your run could not hear this, so it waits here. ${body}`
+		)
+		const coming =
+			row.turn_message !== null ||
+			this.runStart(agent, run) !== null ||
+			queuedConversations(sql, agent).includes(run)
+		return row.turn === 'helper' && !coming
+			? this.stepFavour(row, {
+					type: 'turnEnded',
+					side: 'helper',
+					cardWaiting: this.openCards(threadPlace(row.root)).length > 0,
+					failed: true,
+				})
+			: []
+	}
+
 	private endAskerTurn(row: FavourRow, failed: boolean): Array<Wake> {
 		// A run that posted in the favour before failing heard the reply.
 		const heard = row.turn === 'asker' && row.posted === 1
@@ -3081,8 +3116,12 @@ export class CrewRoom extends Agent<Env, RoomStateType> {
 				to: choices.leftovers[index],
 			})),
 			pullRequest: undecidedItems(sql, row.root).map((item) => ({
-				...item,
-				to: outcomes.get(item.id) ?? listTypes.pullRequest.unsettled,
+				id: item.id,
+				text: item.text,
+				to:
+					outcomes.get(item.id) ??
+					item.proposal?.to ??
+					listTypes.pullRequest.unsettled,
 			})),
 		}
 		const ended = this.endThread(row, input, {
@@ -3999,27 +4038,28 @@ export class CrewRoom extends Agent<Env, RoomStateType> {
 			const from = message.card.from
 			const picked =
 				from?.kind === 'redo'
-					? this.pickForStep(from, sketch, message.id)
+					? this.pickForStep(from, sketch, message.id, input.name)
 					: null
+			const picks = atRun(
+				this.postedIn(message),
+				sketchPickReports({
+					agent,
+					title: subject,
+					sketch,
+					by: input.name,
+					step:
+						picked && from
+							? {
+									index: from.step,
+									flowTitle: from.title,
+									kept: picked.kept,
+								}
+							: undefined,
+				})
+			)
 			return {
 				ok: true,
-				reports: atRun(
-					this.postedIn(message),
-					sketchPickReports({
-						agent,
-						title: subject,
-						sketch,
-						by: input.name,
-						step:
-							picked && from
-								? {
-										index: from.step,
-										flowTitle: from.title,
-										kept: picked.kept,
-									}
-								: undefined,
-					})
-				),
+				reports: withApproval(picks, picked?.approved ?? null),
 			}
 		}
 		const painting = message.card.paintings?.find(
@@ -4047,14 +4087,19 @@ export class CrewRoom extends Agent<Env, RoomStateType> {
 					: message.card.kind === 'handbook'
 						? 'suggestion for the handbook'
 						: `${message.card.kind} card`
-		// A dismissal wakes nobody: it would join whatever the agent is in the
-		// middle of. Its conversation hears it at its next run.
+		// A dismissal wakes nobody, unless a favour waits on the card: it would
+		// join whatever the agent is in the middle of. Its conversation hears it
+		// at its next run.
 		if (dismissed) {
-			this.adminChanged(
-				agent,
-				`dismissed your ${what}: ${subject}${mine ? `, and ${mine === 1 ? 'an older one' : `${mine} older ones`} with it` : ''}${input.feedback ? `. Their feedback: ${input.feedback}` : ''}`,
-				this.postedIn(message)
-			)
+			const run = this.postedIn(message)
+			const dismissal = `dismissed your ${what}: ${subject}${mine ? `, and ${mine === 1 ? 'an older one' : `${mine} older ones`} with it` : ''}${input.feedback ? `. Their feedback: ${input.feedback}` : ''}`
+			if (holdsFavour(this.sql.bind(this), message)) {
+				return {
+					ok: true,
+					reports: [{ agent, body: `${input.name} ${dismissal}`, run }],
+				}
+			}
+			this.adminChanged(agent, dismissal, run)
 			return { ok: true, reports: [] }
 		}
 		const body = `${input.name} answered "${action.label}" to your ${what}: ${subject}`
@@ -4066,11 +4111,13 @@ export class CrewRoom extends Agent<Env, RoomStateType> {
 
 	// The admin went with one of the versions a redo offered: it becomes the
 	// step's picture in the flow, unless it was the step's current picture.
-	// Null when the flow is gone.
+	// `approved` is the wake when that approved the last step. Null when the
+	// flow is gone.
 	private pickForStep(
 		from: SketchOriginType,
 		sketch: SketchType,
-		messageId: string
+		messageId: string,
+		by: string
 	) {
 		const flow = this.messageById(from.messageId)
 		const steps = flow?.card?.sketches
@@ -4078,11 +4125,31 @@ export class CrewRoom extends Agent<Env, RoomStateType> {
 		if (!flow || !steps || !step) return null
 		const kept = currentSketch(step).id === sketch.id
 		const { id, label, idea } = sketch
-		this.saveSteps(
-			flow,
-			pickVersion(steps, from.step, { id, label, idea, messageId }, messageId)
+		const marked = pickVersion(
+			steps,
+			from.step,
+			{ id, label, idea, messageId },
+			messageId
 		)
-		return { kept }
+		this.saveSteps(flow, marked)
+		return { kept, approved: this.flowApprovedReport(flow, marked, by) }
+	}
+
+	// Wakes the helper of a favour that waited on this flow, once `marked`
+	// has every step approved. Null while a step is not, or if no favour did.
+	private flowApprovedReport(
+		flow: CrewMessageType,
+		marked: Array<SketchType>,
+		by: string
+	): CardReport | null {
+		if (!isCrewKey(flow.author) || !isApproved(marked)) return null
+		if (!holdsFavour(this.sql.bind(this), flow)) return null
+		const title = flow.card?.title ?? flow.body
+		return {
+			agent: flow.author,
+			body: `${by} ${approvalNote(title, { all: true })}`,
+			run: this.postedIn(flow),
+		}
 	}
 
 	// ---- Agent runs ---------------------------------------------------------
@@ -5366,7 +5433,8 @@ export class CrewRoom extends Agent<Env, RoomStateType> {
 	}
 
 	// The admin's controls on a flow. Approving is noted for the agent's next
-	// run; a redo or an expand wakes it.
+	// run, unless it ends a favour's wait on the flow; a redo or an expand
+	// wakes it.
 	stepAction(input: {
 		messageId: string
 		step: number
@@ -5388,17 +5456,25 @@ export class CrewRoom extends Agent<Env, RoomStateType> {
 		const title = message.card?.title ?? message.body
 		const { action } = input
 		const run = this.postedIn(message)
-		if (action.action === 'approve-all') {
-			this.saveSteps(message, approveFlow(steps))
-			this.adminChanged(agent, approvalNote(title, { all: true }), run)
-			return { ok: true, report: null }
-		}
-		if (action.action === 'approve' || action.action === 'unapprove') {
-			const approved = action.action === 'approve'
-			this.saveSteps(message, setApproval(steps, input.step, approved))
+		if (
+			action.action === 'approve-all' ||
+			action.action === 'approve' ||
+			action.action === 'unapprove'
+		) {
+			const all = action.action === 'approve-all'
+			const approved = action.action !== 'unapprove'
+			const marked = all
+				? approveFlow(steps)
+				: setApproval(steps, input.step, approved)
+			this.saveSteps(message, marked)
+			const report = this.flowApprovedReport(message, marked, input.name)
+			if (report) return { ok: true, report }
 			this.adminChanged(
 				agent,
-				approvalNote(title, { index: input.step, step, approved }),
+				approvalNote(
+					title,
+					all ? { all } : { index: input.step, step, approved }
+				),
 				run
 			)
 			return { ok: true, report: null }
@@ -7122,8 +7198,20 @@ export class CrewRoom extends Agent<Env, RoomStateType> {
 		)) {
 			this.adminChanged(note.agent, note.what)
 		}
-		if (changed.length) this.push({ type: 'parked' })
+		this.listChanged(changed)
 		return { changed: changed.length }
+	}
+
+	// Tells the app of items that changed on the parked list, and of the
+	// threads they were left in, which show them too.
+	private listChanged(items: ReadonlyArray<{ id: number }>) {
+		if (!items.length) return
+		const sql = this.sql.bind(this)
+		this.push({ type: 'parked' })
+		for (const root of new Set(items.map(({ id }) => threadOfItem(sql, id)))) {
+			const row = root ? threadRow(sql, root) : null
+			if (row) this.pushThread(row, null)
+		}
 	}
 
 	editParked(id: number, text: string) {
@@ -7137,11 +7225,7 @@ export class CrewRoom extends Agent<Env, RoomStateType> {
 			)) {
 				this.adminChanged(note.agent, note.what)
 			}
-			this.push({ type: 'parked' })
-			// The thread it was left in shows its text too.
-			const root = threadOfItem(sql, id)
-			const row = root ? threadRow(sql, root) : null
-			if (row) this.pushThread(row, null)
+			this.listChanged([edited])
 		}
 		return true
 	}
@@ -7163,7 +7247,7 @@ export class CrewRoom extends Agent<Env, RoomStateType> {
 				),
 				run
 			)
-			this.push({ type: 'parked' })
+			this.listChanged(changed)
 		}
 		return {
 			changed: changed.map((item) => item.id),

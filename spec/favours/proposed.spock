@@ -5,7 +5,7 @@
 // Closing the thread it was asked in closes it, and the admin can close it.
 
 const LIMIT: Int;
-// How many of the helper's cards the admin answers. Each answer starts
+// How many of the helper's cards the admin answers or dismisses. Each answer starts
 // another helper run, so a helper that only brings cards loops for as long
 // as the admin answers them; the admin can close the favour instead.
 const ANSWERS: Int;
@@ -13,7 +13,7 @@ const ANSWERS: Int;
 type Fav = | NotAsked | Open | Closed | Refused
 type By = | Nobody | Asker | Helper | Limit | Lapsed | Answered | Undelivered | Thread | Admin
 type Run = | Idle | Queued | Running
-// Where the last answer to one of the helper's cards went.
+// Where the last answer to one of the helper's cards, or its dismissal, went.
 type Heard = | NoAnswer | InFavour | InMemory
 type Parent = | ThreadOpen | ThreadClosed | Room
 // What the favour's chip shows (chipStates in shared/crew.ts).
@@ -115,13 +115,26 @@ impl State {
         Self { ..self, card: true }
     }
 
-    // On the helper's turn the answer goes to its conversation in the favour:
-    // it joins the run there, or starts one if the favour waits on it. On the
-    // asker's turn, or once the favour is closed, it goes to the helper's
-    // `memory`, and the favour goes on without it.
+    // The admin answers the card, or approves the last step of a flow.
     action admin_answers_card(self) -> State {
         require self.card;
         require self.answers < ANSWERS;
+        self.card_settled()
+    }
+
+    // A dismissal ends the wait as an answer does. Elsewhere in the room it
+    // wakes nobody, but nothing else would move a favour that waits on it.
+    action admin_dismisses_card(self) -> State {
+        require self.card;
+        require self.answers < ANSWERS;
+        self.card_settled()
+    }
+
+    // On the helper's turn what became of the card goes to its conversation in
+    // the favour: it joins the run there, or starts one if the favour waits on
+    // it. On the asker's turn, or once the favour is closed, it goes to the
+    // helper's `memory`, and the favour goes on without it.
+    fn card_settled(self) -> State {
         let helpers_turn = self.fav == Open && self.asker == Idle;
         Self {
             ..self,
@@ -210,6 +223,7 @@ impl State {
             self.helper_posts(close),
             self.helper_brings_card(),
             self.admin_answers_card(),
+            self.admin_dismisses_card(),
             self.helper_run_ends(),
             self.asker_starts(),
             self.asker_posts(close),

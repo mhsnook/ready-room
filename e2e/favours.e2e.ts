@@ -40,6 +40,12 @@ const runsIn = async (agent: RoomKey, conversation: string) =>
 		(run) => run.agent === agent && run.conversation === conversation
 	)
 
+const runEnded = (agent: RoomKey, conversation: string) =>
+	eventually(async () => {
+		const [run] = await runsIn(agent, conversation)
+		return !!run?.endedAt
+	})
+
 // The favour asked of `helper` from the thread `asked`, once it has closed.
 const closedFavour = (helper: RoomKey, asked: string) =>
 	eventually(async () => {
@@ -201,6 +207,32 @@ describe('a favour', () => {
 			closedBy: 'answered',
 		})
 		expect(await runsIn('product-2', `favour:${note.id}`)).toHaveLength(1)
+	})
+
+	it('wakes the helper that waits on a card the admin dismisses', async () => {
+		const title = 'Count the deleted accounts too?'
+		const asking = await startThread(
+			'command-1',
+			faux('pass_note', {
+				to: handleOf('product-1'),
+				body: `${OPENING}\n${card(title)}`,
+			})
+		)
+		const { root: note } = await favourAsked('product-1', asking.root.id)
+		const brought = await eventually(async () =>
+			(await replies(note.id)).find((reply) => reply.card)
+		)
+		// Its run has ended, so the favour waits on the admin alone.
+		await runEnded('product-1', `favour:${note.id}`)
+		await answer(brought.id, 'dismiss')
+		const heard = await eventually(async () =>
+			(await replies(note.id)).find((reply) => reply.body.startsWith('Heard:'))
+		)
+		expect(heard).toMatchObject({ author: 'product-1' })
+		expect(heard.body).toContain(`dismissed your decide card: ${title}`)
+		expect(await closedFavour('product-1', asking.root.id)).toMatchObject({
+			closedBy: 'answered',
+		})
 	})
 
 	it('can be closed by the admin, once', async () => {
