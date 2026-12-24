@@ -144,7 +144,8 @@ export type BriefingInput = {
 		waiting: Array<CrewMessageType>
 		answered: Array<CrewMessageType>
 		// For `memory`: the cards the agent brought in favours that have
-		// closed, which wait where the favour was asked.
+		// closed or are on the asker's turn, which wait where the favour was
+		// asked.
 		favours?: Array<CrewMessageType>
 	} | null
 	// The agent's own room's charter.
@@ -451,7 +452,7 @@ function cardsText(room: string, cards: NonNullable<BriefingInput['cards']>) {
 		`Recently answered:\n${answered || '(none)'}`,
 		...(favours
 			? [
-					`Yours from favours you did, which are over, so their answers come here:\n${favours}`,
+					`Yours from favours you did, which are over or wait on the asker, so their answers come here:\n${favours}`,
 				]
 			: []),
 	].join('\n\n')

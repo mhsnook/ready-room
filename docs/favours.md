@@ -36,13 +36,14 @@ stateDiagram-v2
 
 - Only the side whose turn it is may post. The helper hears the note, and each follow-up, in its own conversation, `favour:<root>`. The asker hears each reply in the conversation that passed the note.
 - The helper's last reply is heard even when it closed the favour, unless the asker's thread has closed since.
-- A card the helper brings waits in the favour. While it waits, a helper run with no reply keeps the turn instead of lapsing, and the admin's answer goes to the helper's conversation and starts its next run.
-- A run ends a turn only if it is the run the turn woke: one that received the turn's wake, or, while the helper's turn waits on a card, the run the admin's answer starts. A card answered during the asker's turn starts a helper run that cannot post, and ends no turn.
+- A card the helper brings waits in the favour. While it waits, a helper run with no reply keeps the turn instead of lapsing. On the helper's turn, the admin's answer goes to the helper's conversation in the favour: it joins the run there, or starts the next one.
+- A card answered on the asker's turn, or once the favour is closed, goes to the helper's `memory` conversation (`helperHears`), since a run in the favour could not post there. The favour goes on without it. If the asker follows up, the helper's next run in the favour sees the answer among its cards.
+- A run ends a turn only if it is the run the turn woke: one that received the turn's wake, or, while the helper's turn waits on a card, the run the admin's answer starts.
 - When the asker's run fails, or its wake cannot be delivered, the reply waits for its next run in that conversation, as a note in its briefing, and an open favour closes as undelivered.
 - The reply limit is 10 (`FAVOUR_REPLIES`). Cards and receipts are not replies.
 - A favour costs one wake from the hourly limit when it is asked; follow-ups are free. A refused note is kept, as a refused favour, so the room shows what was not asked.
 
-The model checks that an open favour always has a run that will move it or waits on the admin, that the two sides never hold the turn at once, that no helper is woken for a closed favour, that nobody is woken once the asker's thread has closed, that the limit holds, and that every favour ends or waits on the admin when runs finish. A helper that only ever brings cards loops for as long as the admin answers them, so the model bounds the admin's answers; the admin can close the favour instead.
+The model checks that an open favour always has a run that will move it or waits on the admin, that the two sides never hold the turn at once, that no helper is woken for a closed favour, that nobody is woken once the asker's thread has closed, that a card's answer goes to the favour exactly when a helper's run there can still post, that the limit holds, and that every favour ends or waits on the admin when runs finish. A helper that only ever brings cards loops for as long as the admin answers them, so the model bounds the admin's answers; the admin can close the favour instead.
 
 ## The boundary
 
@@ -62,7 +63,7 @@ The model checks that an open favour always has a run that will move it or waits
 | `{ type: 'favour', favour }`   | the app, over the room's socket            |
 | one wake from the hourly limit | `takeAgentWake`, called once by `passNote` |
 
-Other parts of the room read a favour only through what the module exports: cards count in the room a favour lives in (`favourPlacesIn`), a card's answer goes to `memory` once its favour is closed (`favourRow`), where the helper's briefing lists the card (`closedFavourPlaces`), and a briefing labels a favour's note. Effort, admin notes, the checks briefing, the weekly meeting and run steps tell a favour's run by its key, `favour:<root>`. A favour's replies stay in the place under its note, `thread:<root>`, which seen-tracking and card placement already handle.
+Other parts of the room read a favour only through what the module exports: cards count in the room a favour lives in (`favourPlacesIn`), a card's answer goes to `memory` unless it is the helper's turn (`helperHears`), and the helper's briefing there lists the card (`favourPlacesForMemory`), and a briefing labels a favour's note. Effort, admin notes, the checks briefing, the weekly meeting and run steps tell a favour's run by its key, `favour:<root>`. A favour's replies stay in the place under its note, `thread:<root>`, which seen-tracking and card placement already handle.
 
 ## The chip
 

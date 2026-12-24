@@ -365,7 +365,7 @@ describe('briefingText', () => {
 			})
 		)
 		expect(text).toContain(
-			'Yours from favours you did, which are over, so their answers come here:\n- [decide] Drop the beta flag?: waiting\n- [decide] Keep the old copy?: "Yes"'
+			'Yours from favours you did, which are over or wait on the asker, so their answers come here:\n- [decide] Drop the beta flag?: waiting\n- [decide] Keep the old copy?: "Yes"'
 		)
 		expect(briefingText(input('product-2'))).not.toContain('favours you did')
 	})

@@ -1,6 +1,8 @@
 import { describe, expect, it } from 'vitest'
 import { handleOf, type RoomKey } from '../shared/crew'
 import {
+	agentRoom,
+	answer,
 	closeFavour,
 	closeThread,
 	eventually,
@@ -160,6 +162,45 @@ describe('a favour', () => {
 		expect(await closedFavour('command-2', asking.root.id)).toMatchObject({
 			closedBy: 'thread',
 		})
+	})
+
+	it('sends a card answered on the asker’s turn to the helper’s memory, and goes on', async () => {
+		const title = 'Count the trial accounts too?'
+		const asking = await startThread(
+			'command-1',
+			faux('pass_note', {
+				to: handleOf('product-2'),
+				body: [
+					OPENING,
+					card(title),
+					faux('reply_to_favour', {
+						body: `Nine, without trials. ${faux('wait', { ms: 5000 })}`,
+					}),
+				].join('\n'),
+			})
+		)
+		const { root: note } = await favourAsked('product-2', asking.root.id)
+		await eventually(
+			async () =>
+				(await favourAsked('product-2', asking.root.id)).turn === 'asker'
+		)
+		const brought = (await replies(note.id)).find((reply) => reply.card)!
+		await answer(brought.id, brought.card!.actions[0].id)
+		expect(await favourAsked('product-2', asking.root.id)).toMatchObject({
+			state: 'open',
+			turn: 'asker',
+		})
+		const heard = await eventually(async () =>
+			(await agentRoom('product-2')).messages.find(
+				(message) =>
+					message.body.startsWith('Heard:') && message.body.includes(title)
+			)
+		)
+		expect(heard.author).toBe('product-2')
+		expect(await closedFavour('product-2', asking.root.id)).toMatchObject({
+			closedBy: 'answered',
+		})
+		expect(await runsIn('product-2', `favour:${note.id}`)).toHaveLength(1)
 	})
 
 	it('can be closed by the admin, once', async () => {

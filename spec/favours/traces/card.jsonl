@@ -2,6 +2,6 @@
 {"action":"State::ask_from_room","state":{"fav":"Open","by":"Nobody","replies":0}}
 {"action":"State::helper_brings_card","state":{"fav":"Open","by":"Nobody","replies":0}}
 {"action":"State::helper_run_ends","state":{"fav":"Open","by":"Nobody","replies":0}}
-{"action":"State::admin_answers_card","state":{"fav":"Open","by":"Nobody","replies":0}}
-{"action":"State::helper_posts","args":[false],"state":{"fav":"Open","by":"Nobody","replies":1}}
-{"action":"State::helper_run_ends","state":{"fav":"Open","by":"Nobody","replies":1}}
+{"action":"State::admin_answers_card","state":{"fav":"Open","by":"Nobody","replies":0,"heard":"InFavour"}}
+{"action":"State::helper_posts","args":[false],"state":{"fav":"Open","by":"Nobody","replies":1,"heard":"InFavour"}}
+{"action":"State::helper_run_ends","state":{"fav":"Open","by":"Nobody","replies":1,"heard":"InFavour"}}
