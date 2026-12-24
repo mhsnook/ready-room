@@ -441,9 +441,9 @@ describe("a pull request's items in its thread", () => {
 		parkStranded(sql)
 		expect(listed(sql)).toEqual([])
 		closeThread(sql, 't')
-		for (const _start of [1, 2]) {
+		for (const start of ['first', 'second']) {
 			parkStranded(sql)
-			expect(listed(sql)).toEqual([['a', 'waiting']])
+			expect(listed(sql), start).toEqual([['a', 'waiting']])
 			expect(threadItems(sql, 't')).toMatchObject([
 				{ id: a, to: { as: 'parked' } },
 				{ id: b, to: { as: 'not-an-issue' } },
