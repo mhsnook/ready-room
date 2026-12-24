@@ -41,6 +41,13 @@ export const ItemOutcomeSchema = z.discriminatedUnion('as', [
 ])
 export type ItemOutcomeType = z.infer<typeof ItemOutcomeSchema>
 
+export const itemOutcomeNames: Record<ItemOutcomeType['as'], string> = {
+	'not-an-issue': 'Not an issue',
+	'fixed-elsewhere': 'Fixed elsewhere',
+	filed: 'Filed',
+	parked: 'Parked',
+}
+
 // `POST /api/crew/threads/:root/settle`, and one of the wrap-up card's.
 export const SettleInputSchema = z.object({
 	id: z.number().int(),

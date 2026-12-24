@@ -886,7 +886,7 @@ api.post(
 	async (c) => {
 		const settled = await (
 			await roomFor()
-		).settleInThread(c.req.param('root'), c.req.valid('json'))
+		).settleInThread(c.req.param('root'), [c.req.valid('json')])
 		if (!settled.ok) return c.json({ error: settled.error }, settled.status)
 		return c.json(settled.thread)
 	}

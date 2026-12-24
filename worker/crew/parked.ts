@@ -207,14 +207,14 @@ type ParkedRow = {
 	agent: string | null
 	at: string
 	updated_at: string
-	// 1 while it is on the parked list, 0 while it is only in its thread.
-	listed: number
 	// The first message of the thread the item was left in, if any.
 	thread: string | null
 	// What it was settled as there (ItemOutcomeType) and what an agent
 	// proposes, as JSON.
 	outcome: string | null
 	proposal: string | null
+	// Whether it is on the parked list: worked out from the two above.
+	listed: number
 }
 
 const toParked = (row: ParkedRow): ParkedItemType => ({
@@ -234,11 +234,11 @@ const toParked = (row: ParkedRow): ParkedItemType => ({
 	updatedAt: row.updated_at,
 })
 
-// Parks what a closed pull request left, and returns the items that are
-// new: a pull request closed again, or a delivery that arrives twice, parks
-// nothing it parked before. `found` is the box's text as found, so an item
+// Keeps what a closed pull request left, and returns the items that are
+// new: a pull request closed again, or a delivery that arrives twice, keeps
+// nothing twice. `found` is the box's text as found, so an item
 // the admin reworded is still known.
-export function parkBoxes(
+export function keepBoxes(
 	sql: Sql,
 	pr: ClosedPullRequest,
 	boxes: Array<FoundBox>,
@@ -254,15 +254,15 @@ export function parkBoxes(
 	)
 }
 
-// Puts items just parked in their pull request's thread instead, for the
-// admin to settle there.
-export function moveToThread(
+// Off the parked list, for the admin to settle in their pull request's
+// thread.
+export function putInThread(
 	sql: Sql,
 	items: ReadonlyArray<{ id: number }>,
 	root: string
 ) {
 	sql`
-		update parked_item set thread = ${root}, listed = 0
+		update parked_item set thread = ${root}
 		where id in (select value from json_each(${JSON.stringify(items.map(({ id }) => id))}))`
 }
 
@@ -311,8 +311,7 @@ export function settleItem(sql: Sql, { id, to }: SettleInputType, at: string) {
 		update parked_item set outcome = ${outcome}, proposal = null,
 			text = coalesce(${text}, text), updated_at = ${at},
 			state = iif(${parked ? 1 : 0}, state, 'waiting'),
-			issue = iif(${parked ? 1 : 0}, issue, null),
-			listed = ${parked ? 1 : 0}
+			issue = iif(${parked ? 1 : 0}, issue, null)
 		where id = ${id}`
 }
 
@@ -328,7 +327,7 @@ export function proposeOutcome(
 
 // Which of these filing a draft settles: those no one has settled, in the
 // thread each waits in, or on the list.
-export const stillOpen = (sql: Sql, ids: ReadonlyArray<number>) =>
+export const fileableItems = (sql: Sql, ids: ReadonlyArray<number>) =>
 	sql<{ id: number; text: string; thread: string | null; listed: number }>`
 		select id, text, thread, listed from parked_item
 		where id in (select value from json_each(${JSON.stringify(ids)}))
@@ -398,11 +397,15 @@ export function addThreadItems(
 	sql: Sql,
 	columns: (table: string) => Set<string>
 ) {
-	if (columns('parked_item').has('listed')) return
-	sql`alter table parked_item add column listed integer not null default 1`
+	if (columns('parked_item').has('thread')) return
 	sql`alter table parked_item add column thread text`
 	sql`alter table parked_item add column outcome text`
 	sql`alter table parked_item add column proposal text`
+	sql`
+		alter table parked_item add column listed integer
+		generated always as (
+			thread is null or coalesce(json_extract(outcome, '$.as') = 'parked', 0)
+		) virtual`
 	sql`create index if not exists parked_item_thread on parked_item (thread)`
 	sql`
 		update parked_item set thread = (
@@ -417,7 +420,6 @@ export function addThreadItems(
 			order by thread.at desc limit 1
 		)
 		where state = 'waiting'`
-	sql`update parked_item set listed = 0 where thread is not null`
 }
 
 // ---- What the agent reads -------------------------------------------------

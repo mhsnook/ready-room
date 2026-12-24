@@ -144,7 +144,6 @@ import {
 import {
 	listTypes,
 	type ListItem,
-	type Settled,
 	type SettledItem,
 	type ThreadLists,
 } from '../../shared/thread-lists'
@@ -285,7 +284,6 @@ import {
 } from './threads'
 import {
 	step as stepThread,
-	unsettled,
 	type Stepped as ThreadStepped,
 	type ThreadEvent,
 } from './thread-lifecycle'
@@ -402,8 +400,8 @@ import {
 	addThreadItems,
 	allUndecided,
 	editParkedText,
-	moveToThread,
-	parkBoxes,
+	putInThread,
+	keepBoxes,
 	parkedByIds,
 	parkedChangeNotes,
 	parkedItems,
@@ -413,7 +411,7 @@ import {
 	setParkedState,
 	settleItem,
 	stateChange,
-	stillOpen,
+	fileableItems,
 	threadItems,
 	threadOfItem,
 	undecidedItems,
@@ -2876,26 +2874,22 @@ export class CrewRoom extends Agent<Env, RoomStateType> {
 		return { ok: true }
 	}
 
-	// The admin's outcome for one of the items the thread's pull request
-	// left. It wakes nobody: the agents read it in their next briefing there.
+	// The admin's outcomes for items the thread's pull request left. They wake
+	// nobody: the agents read them in their next briefing there.
 	settleInThread(
 		root: string,
-		{ id, to }: SettleInputType
+		items: Array<SettleInputType>
 	):
 		| { ok: true; thread: ThreadType }
 		| { ok: false; status: 404 | 409; error: string } {
 		const sql = this.sql.bind(this)
 		const row = threadRow(sql, root)
-		const item = threadItems(sql, root).find((one) => one.id === id)
-		if (!row || !item) {
+		if (!row || items.some(({ id }) => threadOfItem(sql, id) !== root)) {
 			return { ok: false, status: 404, error: 'No such item in that thread' }
 		}
-		const stepped = stepThread(lifeOf(sql, row), {
-			type: 'settle',
-			item: { id, text: item.text, to },
-		})
+		const stepped = stepThread(lifeOf(sql, row), { type: 'settle', items })
 		if (!stepped.ok) return stepped
-		for (const settled of stepped.settled) this.sendItem(settled)
+		this.sendItems(stepped.settled)
 		return { ok: true, thread: this.pushThread(row, null) }
 	}
 
@@ -3086,9 +3080,10 @@ export class CrewRoom extends Agent<Env, RoomStateType> {
 				...leftover,
 				to: choices.leftovers[index],
 			})),
-			pullRequest: unsettled('pullRequest', undecidedItems(sql, row.root)).map(
-				(item) => ({ ...item, to: outcomes.get(item.id) ?? item.to })
-			),
+			pullRequest: undecidedItems(sql, row.root).map((item) => ({
+				...item,
+				to: outcomes.get(item.id) ?? listTypes.pullRequest.unsettled,
+			})),
 		}
 		const ended = this.endThread(row, input, {
 			id: message.id,
@@ -3158,21 +3153,22 @@ export class CrewRoom extends Agent<Env, RoomStateType> {
 		return `${quoted} to ${name}`
 	}
 
-	// An item of a thread's list, sent where its outcome says. What became of
-	// it, in words, for the receipt.
-	private sendItem(item: SettledItem) {
-		switch (item.list) {
-			case 'leftovers':
-				return this.sendLeftover(item)
-			case 'pullRequest':
-				return this.sendPullRequestItem(item)
+	// The items of a thread's lists, each sent where its outcome says. What
+	// became of each, in words, for the receipt.
+	private sendItems(items: ReadonlyArray<SettledItem>) {
+		const went = items.map((item) => {
+			switch (item.list) {
+				case 'leftovers':
+					return this.sendLeftover(item)
+				case 'pullRequest':
+					settleItem(this.sql.bind(this), item, now())
+					return `${itemRef(item.id)}: ${listTypes.pullRequest.name(item.to)}`
+			}
+		})
+		if (items.some((item) => item.list === 'pullRequest')) {
+			this.push({ type: 'parked' })
 		}
-	}
-
-	private sendPullRequestItem({ id, to }: Settled<'pullRequest'>) {
-		settleItem(this.sql.bind(this), { id, to }, now())
-		this.push({ type: 'parked' })
-		return `${itemRef(id)}: ${listTypes.pullRequest.name(to)}`
+		return went
 	}
 
 	private sendLeftover({ text, to }: ListItem<'leftovers'>) {
@@ -3275,7 +3271,7 @@ export class CrewRoom extends Agent<Env, RoomStateType> {
 		for (const favour of favoursAskedIn(sql, row.root)) {
 			this.stepFavour(favour, { type: 'threadClosed' })
 		}
-		const sent = stepped.settled.map((item) => this.sendItem(item))
+		const sent = this.sendItems(stepped.settled)
 		this.push({ type: 'command' })
 		return { ok: true, thread: this.pushThread(closed, admin.uid), sent }
 	}
@@ -5683,7 +5679,7 @@ export class CrewRoom extends Agent<Env, RoomStateType> {
 		covers: Array<number>
 	}): string | CardRefusal {
 		const { draft } = input
-		const open = stillOpen(this.sql.bind(this), input.covers)
+		const open = fileableItems(this.sql.bind(this), input.covers)
 		const others = input.covers.filter(
 			(id) => !open.some((item) => item.id === id)
 		)
@@ -5821,8 +5817,7 @@ export class CrewRoom extends Agent<Env, RoomStateType> {
 				note: input.note,
 				settled: this.fileItems(
 					message.card?.covers ?? [],
-					at,
-					input.draft.type === 'comment' ? input.draft.issue : result.number
+					`${githubPrefix(this.projects(), at)}#${input.draft.type === 'comment' ? input.draft.issue : result.number}`
 				),
 			}),
 		}
@@ -5830,25 +5825,23 @@ export class CrewRoom extends Agent<Env, RoomStateType> {
 
 	// The items a filed draft held, settled as filed where each waits: in its
 	// thread, or on the parked list. One the admin settled since stays as it is.
-	private fileItems(ids: Array<number>, at: GithubRepoType, number: number) {
-		const prefix = githubPrefix(this.projects(), at)
-		// "p#12" would be an item, for a project whose key is "p".
-		const ref = `${prefix === 'p' ? at.repo : prefix}#${number}`
-		const open = stillOpen(this.sql.bind(this), ids)
-		const listed = open.filter((item) => item.listed)
-		if (listed.length) {
-			this.setParkedState({
-				ids: listed.map((item) => item.id),
-				state: 'filed',
-				issue: ref,
-			})
+	private fileItems(ids: Array<number>, ref: string) {
+		const items = fileableItems(this.sql.bind(this), ids)
+		this.setParkedState({
+			ids: items.filter((item) => item.listed).map((item) => item.id),
+			state: 'filed',
+			issue: ref,
+		})
+		const inThreads = items.filter((item) => !item.listed)
+		for (const root of new Set(inThreads.map((item) => item.thread))) {
+			this.settleInThread(
+				root!,
+				inThreads
+					.filter((item) => item.thread === root)
+					.map(({ id }) => ({ id, to: { as: 'filed' as const, ref } }))
+			)
 		}
-		for (const { id, thread, listed: onList } of open) {
-			if (!onList && thread) {
-				this.settleInThread(thread, { id, to: { as: 'filed', ref } })
-			}
-		}
-		return open.map((item) => itemRef(item.id))
+		return items.map((item) => itemRef(item.id))
 	}
 
 	// A principle or lesson waits as a card until the admin keeps it.
@@ -7020,14 +7013,14 @@ export class CrewRoom extends Agent<Env, RoomStateType> {
 		const due = ritualsFor(sql, 'pull_request.closed', pr.project).filter(
 			(one) => crew[one.agent].active
 		)
-		const items = parkBoxes(sql, pr, boxes, due[0]?.agent ?? null, now())
+		const items = keepBoxes(sql, pr, boxes, due[0]?.agent ?? null, now())
 		if (!items.length) return []
 		const thread = this.followUpThread(
 			pr,
 			due.map((one) => one.agent)
 		)
 		if (thread) {
-			moveToThread(sql, items, thread.root)
+			putInThread(sql, items, thread.root)
 			this.pushThread(thread, null)
 		} else {
 			this.push({ type: 'parked' })

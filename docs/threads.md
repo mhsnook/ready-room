@@ -66,7 +66,7 @@ A thread has lists, each a set of lines of text, and a list has a type, which sa
 
 The last two are declared in `shared/thread-lists.ts`, where a type is one entry of `listTypes`: its outcomes with what each means (`outcomes`), the outcome of an item nobody settled (`unsettled`), and what an agent is told about the list (`prompt`, which `listPrompt` puts before the outcomes in a tool's description). The three lists in the brief are the brief's own ("The brief", above).
 
-An agent puts an outcome on an item as a proposal, and only the admin settles it. `step` holds the items nobody has settled as `lists` on the thread, and a close settles each: from the wrap-up card with the outcome the admin chose there, and otherwise with its type's `unsettled`. It returns them as `settled`, and the room sends each where its outcome says (`sendItem`). Leftovers come with a wrap-up and go with it: one that is withdrawn, replaced or kept working takes its leftovers along, unsettled.
+An agent puts an outcome on an item as a proposal, and only the admin settles it. `step` holds the items nobody has settled as `lists` on the thread, and a close settles each: from the wrap-up card with the outcome the admin chose there, and otherwise with its type's `unsettled`. It returns them as `settled`, and the room sends each where its outcome says (`sendItems`). Leftovers come with a wrap-up and go with it: one that is withdrawn, replaced or kept working takes its leftovers along, unsettled.
 
 `ListOutcome` (`src/components/crew/list-outcome.tsx`) shows an item's outcome, as its type's picker while its `data-state` is `waiting`, and as its name once it is `settled`, or `proposed` on a wrap-up card that was answered without settling it. `src/components/crew/list-outcome.test.tsx` renders every outcome of every type in each. A leftover's picker is `DestinationPicker`, which a learning's target in the brief uses too.
 
@@ -144,15 +144,15 @@ A closed thread shows the receipt under its first message in its room, in place 
 | `settle`          | `POST /api/crew/threads/:root/settle`, or filing a draft that covers the item (`fileItems`)                                                           |
 | `reopen`          | `POST /api/crew/threads/:root/reopen`, from the closed receipt                                                                                        |
 
-| Event out                                                                     | Received by                                                                                                               |
-| ----------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------- |
-| whether the post wakes the members                                            | `postInThread`, which says whom                                                                                           |
-| what a member's brief edit changed                                            | the receipt that ends its run                                                                                             |
-| the wrap-up card it answers, and how                                          | `answerWrapUp`                                                                                                            |
-| the items a close or the admin settled, each with its outcome                 | `sendItem`: a `todo`, an `open_item`, or nothing for a leftover that is dropped, and the outcome of a pull request's item |
-| a `memory` row or a project rule for each kept learning, and one receipt line | the targets, and the thread; only on Close thread from the card                                                           |
-| `{ type: 'thread', thread }` with the title and brief                         | the app, over the room's socket                                                                                           |
-| the agent's status, with `in` and `queued`                                    | the app, in the room's synced state                                                                                       |
+| Event out                                                                     | Received by                                                                                                                |
+| ----------------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------- |
+| whether the post wakes the members                                            | `postInThread`, which says whom                                                                                            |
+| what a member's brief edit changed                                            | the receipt that ends its run                                                                                              |
+| the wrap-up card it answers, and how                                          | `answerWrapUp`                                                                                                             |
+| the items a close or the admin settled, each with its outcome                 | `sendItems`: a `todo`, an `open_item`, or nothing for a leftover that is dropped, and the outcome of a pull request's item |
+| a `memory` row or a project rule for each kept learning, and one receipt line | the targets, and the thread; only on Close thread from the card                                                            |
+| `{ type: 'thread', thread }` with the title and brief                         | the app, over the room's socket                                                                                            |
+| the agent's status, with `in` and `queued`                                    | the app, in the room's synced state                                                                                        |
 
 Only members and the admin post or edit the brief, only members bring a card or propose a wrap-up, and nobody does any of them in a closed thread; a reply an agent was writing when the admin closed it is still saved.
 

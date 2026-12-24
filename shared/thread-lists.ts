@@ -1,5 +1,5 @@
 import { displayName, type LeftoverToType } from './crew'
-import type { ItemOutcomeType } from './pull-request-items'
+import { itemOutcomeNames, type ItemOutcomeType } from './pull-request-items'
 
 // A thread has lists, and a list has a type (docs/threads.md, "Lists"). The
 // admin settles an item by giving it one of its type's outcomes; until then,
@@ -16,7 +16,7 @@ type Outcomes = {
 	pullRequest: {
 		as: ItemOutcomeType['as']
 		to: ItemOutcomeType
-		item: { id: number; text: string }
+		item: { id: number }
 	}
 }
 
@@ -66,16 +66,11 @@ export const listTypes: { [K in ListKey]: ListType<K> } = {
 		},
 		outcomeOf: (to) => to.as,
 		name: (to) => {
-			switch (to.as) {
-				case 'not-an-issue':
-					return 'Not an issue'
-				case 'fixed-elsewhere':
-					return to.ref ? `Fixed elsewhere in ${to.ref}` : 'Fixed elsewhere'
-				case 'filed':
-					return `Filed as ${to.ref}`
-				case 'parked':
-					return 'Parked'
-			}
+			const name = itemOutcomeNames[to.as]
+			if (to.as === 'filed') return `${name} as ${to.ref}`
+			return to.as === 'fixed-elsewhere' && to.ref
+				? `${name} in ${to.ref}`
+				: name
 		},
 		unsettled: { as: 'parked' },
 		prompt:
