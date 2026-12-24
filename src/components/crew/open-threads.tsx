@@ -54,7 +54,7 @@ import { MobileSidebarButton } from './crew-sidebar'
 import { ThreadBody } from './dm-thread'
 import { FavourChip } from './favour-chip'
 import { ThreadTitle } from './thread-title'
-import { ToDecide } from './thread-items'
+import { ToDecideLink } from './thread-items'
 import { StageChip } from './stage-chip'
 import { ThreadBriefButton } from './thread-brief'
 import { WaitingChip } from './waiting-chip'
@@ -299,7 +299,12 @@ function ThreadRowItem({
 						finishedWhen={row.thread.brief.finishedWhen}
 						segments
 					/>
-					<ToDecide thread={row.thread} />
+					<ToDecideLink
+						thread={row.thread}
+						// Above the row's link, as CloseItButton is.
+						className="relative z-10"
+						tabIndex={-1}
+					/>
 					{row.closedAt && (
 						<span className="shrink-0">{shortWhen(row.closedAt)}</span>
 					)}
@@ -427,7 +432,7 @@ export function ThreadAddressBar({
 				stage={row.stage}
 				finishedWhen={row.thread.brief.finishedWhen}
 			/>
-			<ToDecide thread={row.thread} />
+			<ToDecideLink thread={row.thread} />
 			<ThreadBriefButton row={row} />
 			{row.thread.source && <SourceLink source={row.thread.source} />}
 			{children}

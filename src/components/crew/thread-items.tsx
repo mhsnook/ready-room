@@ -1,15 +1,22 @@
 import { useState, type ReactNode } from 'react'
+import { Link } from '@tanstack/react-router'
 import { ExternalLink } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import { useSettleItem } from '@/lib/crew'
 import { useFlashItem } from '@/lib/flash'
 import type { ThreadRow } from '@/lib/open-threads'
+import { placeLink } from '@/lib/room-tabs'
+import { cn } from '@/lib/utils'
 import {
 	displayName,
 	undecided,
 	type PullRequestItemType,
 	type ThreadType,
 } from '../../../shared/crew'
+import {
+	parkedStateLabels,
+	type ListedType,
+} from '../../../shared/pull-request-items'
 import { listTypes } from '../../../shared/thread-lists'
 import { CrewText } from './crew-parts'
 import { ListOutcome } from './list-outcome'
@@ -43,6 +50,46 @@ export function ToDecide({
 	)
 }
 
+// Outside the thread's room: opens it there, with the sidebar on the first.
+export function ToDecideLink({
+	thread,
+	className,
+	tabIndex,
+}: {
+	thread: Pick<ThreadType, 'pullRequest' | 'place' | 'root'>
+	className?: string
+	tabIndex?: number
+}) {
+	const [first] = undecided(thread)
+	if (!first) return null
+	return (
+		<Link
+			{...placeLink(thread.place)}
+			search={{ thread: thread.root.id, item: first.id }}
+			className={cn('hover:underline', className)}
+			tabIndex={tabIndex}
+			data-testid="thread-to-decide-link"
+		>
+			<ToDecide thread={thread} />
+		</Link>
+	)
+}
+
+// Where a parked item stands on the parked list.
+export function OnTheList({ listed }: { listed: ListedType }) {
+	return (
+		<div
+			className="text-muted-foreground text-meta"
+			data-testid="thread-item-listed"
+			data-state={listed.state}
+		>
+			<CrewText
+				text={`${parkedStateLabels[listed.state]}${listed.issue ? ` as ${listed.issue}` : ''} on the list`}
+			/>
+		</div>
+	)
+}
+
 // In a thread's sidebar: what its pull request left, each with its outcome
 // or a way to give it one.
 export function ThreadItems({
@@ -64,7 +111,9 @@ export function ThreadItems({
 			<ul ref={list} className="divide-y" data-testid="thread-items">
 				{pullRequest.map((item) => (
 					<ThreadItem
-						key={item.id}
+						// An item settled elsewhere, such as by filing a draft, drops
+						// what was picked here.
+						key={`${item.id} ${JSON.stringify(item.to)}`}
 						root={row.root.id}
 						item={item}
 						open={!row.closedAt}
@@ -164,7 +213,7 @@ export function ThreadItem({
 					</MessageRef>
 				</p>
 			)}
-			<div className="flex items-start gap-2">
+			<div className="flex flex-wrap items-start gap-2">
 				<ListOutcome
 					list="pullRequest"
 					to={item.to}
@@ -173,7 +222,8 @@ export function ThreadItem({
 						<OutcomePicker id={item.id} draft={draft} onChange={setPicked} />
 					}
 				/>
-				{choosing ? (
+				{!choosing && item.listed && <OnTheList listed={item.listed} />}
+				{choosing && (
 					<Button
 						size="sm"
 						disabled={!to || settle.isPending}
@@ -188,18 +238,27 @@ export function ThreadItem({
 					>
 						{to && !picked ? 'Accept' : 'Settle'}
 					</Button>
-				) : (
-					open && (
-						<Button
-							size="sm"
-							variant="ghost"
-							className="-my-1"
-							data-testid="thread-item-change"
-							onClick={() => setPicked(draftOf(item.text, item.to))}
-						>
-							Change
-						</Button>
-					)
+				)}
+				{picked && (
+					<Button
+						size="sm"
+						variant="ghost"
+						data-testid="thread-item-cancel"
+						onClick={() => setPicked(null)}
+					>
+						Cancel
+					</Button>
+				)}
+				{!choosing && open && (
+					<Button
+						size="sm"
+						variant="ghost"
+						className="-my-1"
+						data-testid="thread-item-change"
+						onClick={() => setPicked(draftOf(item.text, item.to))}
+					>
+						Change
+					</Button>
 				)}
 			</div>
 		</li>

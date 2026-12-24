@@ -103,14 +103,7 @@ export function GithubCard({
 				</p>
 			)}
 			{!!message.card?.covers?.length && (
-				<p
-					className="text-muted-foreground text-xs"
-					data-testid="github-draft-covers"
-				>
-					<CrewText
-						text={`${open ? 'Filing this settles' : 'Covers'} ${message.card.covers.map(itemRef).join(', ')}`}
-					/>
-				</p>
+				<DraftCovers ids={message.card.covers} waiting={open} />
 			)}
 			{editing ? (
 				<DraftEditor draft={shown} onChange={setShown} />
@@ -260,6 +253,27 @@ function DraftEditor({
 				className="font-mono text-xs"
 				aria-label="Text, in Markdown"
 				data-testid="github-draft-body"
+			/>
+		</div>
+	)
+}
+
+// The items a closed pull request left that the draft holds.
+export function DraftCovers({
+	ids,
+	waiting,
+}: {
+	ids: ReadonlyArray<number>
+	waiting: boolean
+}) {
+	return (
+		<div
+			className="text-muted-foreground text-xs"
+			data-testid="github-draft-covers"
+			data-state={waiting ? 'waiting' : 'answered'}
+		>
+			<CrewText
+				text={`${waiting ? 'Filing this settles' : 'Covers'} ${ids.map(itemRef).join(', ')}`}
 			/>
 		</div>
 	)

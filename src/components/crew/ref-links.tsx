@@ -133,7 +133,13 @@ function DocumentRef({
 
 // "p#41", an item a closed pull request left: it opens in its thread's
 // sidebar, or on the parked list once the thread is closed and it is there.
-function ItemLink({ id, children }: { id: number; children: ReactNode }) {
+export function ItemLink({
+	id,
+	children,
+}: {
+	id: number
+	children: ReactNode
+}) {
 	const { data: thread } = useQuery({
 		...threadsQuery(),
 		select: ({ threads }) =>
@@ -146,9 +152,11 @@ function ItemLink({ id, children }: { id: number; children: ReactNode }) {
 	const left = thread?.pullRequest.find((item) => item.id === id)
 	const item = left ?? listed
 	if (!item) return <>{children}</>
+	const onList = left ? left.listed : listed
 	const link = {
 		className: refLinkClass,
 		'data-testid': 'crew-item-link',
+		'data-state': onList ? 'parked' : left?.to ? 'settled' : 'undecided',
 		'data-key': id,
 		children: Children.count(children) ? children : itemRef(id),
 	}
@@ -157,7 +165,7 @@ function ItemLink({ id, children }: { id: number; children: ReactNode }) {
 			testId="crew-item-card"
 			testKey={String(id)}
 			trigger={
-				thread && !(thread.closedAt && listed) ? (
+				thread && !(thread.closedAt && onList) ? (
 					<Link
 						{...placeLink(thread.place)}
 						search={{ thread: thread.root.id, item: id }}
@@ -166,7 +174,11 @@ function ItemLink({ id, children }: { id: number; children: ReactNode }) {
 				) : (
 					<Link
 						to="/settings/memories"
-						search={{ kind: 'parked', owner: listed?.project, item: id }}
+						search={{
+							kind: 'parked',
+							owner: listed?.project ?? thread?.project ?? undefined,
+							item: id,
+						}}
 						{...link}
 					/>
 				)
@@ -174,8 +186,8 @@ function ItemLink({ id, children }: { id: number; children: ReactNode }) {
 		>
 			<p>{item.text}</p>
 			<p className="text-muted-foreground mt-1 text-xs">
-				{listed
-					? `Parked: ${parkedStateLabels[listed.state]}`
+				{onList
+					? `Parked: ${parkedStateLabels[onList.state]}`
 					: left?.to
 						? listTypes.pullRequest.name(left.to)
 						: 'To decide'}

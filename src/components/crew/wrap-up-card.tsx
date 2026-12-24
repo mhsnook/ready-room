@@ -22,6 +22,7 @@ import {
 	type LeftoverToType,
 	type WrapUpType,
 } from '../../../shared/crew'
+import { itemRef } from '../../../shared/pull-request-items'
 import { listTypes } from '../../../shared/thread-lists'
 import { CardFrame, useCardResolved } from './card-fold'
 import { AgentAvatar, ProjectAvatar, CrewText } from './crew-parts'
@@ -124,6 +125,12 @@ export function WrapUpBody({
 					draftOf(text, proposal?.to ?? listTypes.pullRequest.unsettled)
 				return { id, text, draft, to: outcomeOf(draft) }
 			})
+	const unfinished = items.filter(({ to }) => !to)
+	// Without the thread, its items are not on the card yet.
+	const blocked = !thread
+		? 'Loading what the thread holds'
+		: unfinished.length > 0 &&
+			`Finish ${unfinished.map(({ id }) => itemRef(id)).join(', ')} to close`
 	const [picked, setPicked] = useState(() => wrapUpChoices(wrapUp))
 	const choices = resolved ? wrapUpChoices(wrapUp) : picked
 	const leftoverState = !message.answer
@@ -274,6 +281,7 @@ export function WrapUpBody({
 							key={item.id}
 							className="space-y-1.5 py-1"
 							data-testid="thread-wrap-up-item"
+							data-state={message.answer ? 'settled' : 'waiting'}
 							data-key={item.id}
 						>
 							<ItemLine id={item.id} text={item.text} />
@@ -301,10 +309,7 @@ export function WrapUpBody({
 				<div className="flex flex-wrap gap-1">
 					<Button
 						size="sm"
-						// Without the thread, its items are not on the card yet.
-						disabled={
-							answer.isPending || !thread || items.some(({ to }) => !to)
-						}
+						disabled={answer.isPending || !!blocked}
 						data-testid="thread-wrap-up-close"
 						onClick={() => send('close')}
 					>
@@ -319,6 +324,14 @@ export function WrapUpBody({
 					>
 						{wrapUpAnswers['keep-working']}
 					</Button>
+					{blocked && (
+						<span
+							className="text-muted-foreground self-center text-xs"
+							data-testid="thread-wrap-up-blocked"
+						>
+							{blocked}
+						</span>
+					)}
 				</div>
 			)}
 		</div>

@@ -1,3 +1,4 @@
+import { useId } from 'react'
 import { Input } from '@/components/ui/input'
 import { Textarea } from '@/components/ui/textarea'
 import {
@@ -25,10 +26,20 @@ export const draftOf = (
 	text: (to && 'text' in to && to.text) || text,
 })
 
+const parse = ({ as, ref, text }: OutcomeDraft) =>
+	ItemOutcomeSchema.safeParse({
+		as,
+		// Only a filed item has to have one.
+		ref: ref.trim() || (as === 'filed' ? '' : undefined),
+		text,
+	})
+
 // What the draft sends, or null while it is not a whole outcome.
-export const outcomeOf = ({ as, ref, text }: OutcomeDraft) =>
-	ItemOutcomeSchema.safeParse({ as, ref: ref.trim() || undefined, text })
-		.data ?? null
+export const outcomeOf = (draft: OutcomeDraft) => parse(draft).data ?? null
+
+// Why it is not one, once an outcome is chosen.
+export const problemWith = (draft: OutcomeDraft) =>
+	draft.as && (parse(draft).error?.issues[0].message ?? null)
 
 export function ItemLine({ id, text }: { id: number; text: string }) {
 	return (
@@ -50,10 +61,17 @@ export function OutcomePicker({
 	draft: OutcomeDraft
 	onChange: (draft: OutcomeDraft) => void
 }) {
+	const problem = problemWith(draft)
+	const problemId = useId()
+	const invalid = {
+		'aria-invalid': !!problem,
+		'aria-describedby': problem ? problemId : undefined,
+	}
 	return (
 		<div className="flex min-w-0 flex-1 flex-wrap items-center gap-2">
 			<DestinationPicker
 				label={`Outcome of ${itemRef(id)}`}
+				placeholder="Choose an outcome"
 				value={draft.as}
 				options={outcomesOf('pullRequest')}
 				keyOf={(as) => as}
@@ -69,6 +87,7 @@ export function OutcomePicker({
 					}
 					aria-label={`Issue or pull request for ${itemRef(id)}`}
 					className="h-8 w-40 text-sm"
+					{...invalid}
 				/>
 			)}
 			{draft.as === 'parked' && (
@@ -79,7 +98,17 @@ export function OutcomePicker({
 					rows={2}
 					aria-label={`Wording of ${itemRef(id)}`}
 					className="min-h-0 basis-full text-sm"
+					{...invalid}
 				/>
+			)}
+			{problem && (
+				<p
+					id={problemId}
+					className="text-destructive basis-full text-xs"
+					data-testid="item-outcome-problem"
+				>
+					{problem}
+				</p>
 			)}
 		</div>
 	)

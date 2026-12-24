@@ -12,6 +12,8 @@ export function PullRequestTop({
 	event: GithubEventType
 	summary: string | null
 }) {
+	const url = safeUrl(event.url)
+	const label = `Pull request #${event.number}, ${event.action}`
 	return (
 		<header
 			className="mx-auto w-full max-w-3xl space-y-1 px-4 pt-5 md:px-7"
@@ -25,15 +27,19 @@ export function PullRequestTop({
 					{summary}
 				</p>
 			)}
-			<a
-				href={safeUrl(event.url)}
-				target="_blank"
-				rel="noreferrer"
-				className="text-primary-700 inline-flex items-center gap-1 text-xs hover:underline"
-			>
-				Pull request #{event.number}, {event.action}
-				<ExternalLink className="size-3" />
-			</a>
+			{url ? (
+				<a
+					href={url}
+					target="_blank"
+					rel="noreferrer"
+					className="text-primary-700 inline-flex items-center gap-1 text-xs hover:underline"
+				>
+					{label}
+					<ExternalLink className="size-3" />
+				</a>
+			) : (
+				<span className="text-muted-foreground text-xs">{label}</span>
+			)}
 		</header>
 	)
 }

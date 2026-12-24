@@ -35,5 +35,7 @@ describe("the top of a pull request's thread", () => {
 		)
 		expect(html).not.toContain('thread-pull-request-summary')
 		expect(html).not.toContain('javascript')
+		expect(html).not.toMatch(/<(a|svg)/)
+		expect(html).toContain('Pull request #33, merged')
 	})
 })

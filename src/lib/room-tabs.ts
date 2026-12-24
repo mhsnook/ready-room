@@ -42,12 +42,14 @@ export const validateThreadSearch = (
 	...validateItemSearch(search),
 })
 
-export const validateItemSearch = (
-	search: Record<string, unknown>
-): { item?: number } =>
-	Number.isInteger(Number(search.item)) && Number(search.item) > 0
-		? { item: Number(search.item) }
-		: {}
+export function validateItemSearch(search: Record<string, unknown>): {
+	item?: number
+} {
+	const { item } = search
+	const id =
+		typeof item === 'number' || typeof item === 'string' ? Number(item) : 0
+	return Number.isInteger(id) && id > 0 ? { item: id } : {}
+}
 
 // Selects a tab on whichever room's route is showing; null selects General.
 export const withThread =
