@@ -1,6 +1,7 @@
 import { z } from 'zod'
 import { COACH, COACH_RITUAL } from './weekly-plan'
 import { crewKeys, type CrewKey, GithubRepoSchema } from './crew'
+import { IssueRefSchema, ITEM_TEXT_MAX } from './pull-request-items'
 
 // What starts a ritual. A closed set, stored as text in `ritual.trigger`, so
 // a new trigger (a schedule, a Dependabot alert) is a new entry here and a
@@ -27,16 +28,17 @@ type DefaultRitual = {
 
 export const PARK_AND_MOVE_ON = 'park-and-move-on'
 
-const parkAndMoveOn = `A pull request just closed. The room has parked the boxes it left unchecked, in its description and in its comments, on the project's list of parked items, and this message lists the new ones with their ids. Triage them so nothing is lost and the list stays short.
+const parkAndMoveOn = `A pull request just closed, and this message lists the boxes it left unchecked, in its description and in its comments. Help the admin settle each one, so nothing is lost and little is left over.
 
 1. Read them together. Group the ones that are the same piece of work.
-2. Mark an item done with mark_parked when the work is already done: in this pull request, in a later one, or in an issue you can see on GitHub.
-3. For work worth doing, find the open epic the pull request belongs to: read the pull request with read_issue for the issues it names, and list_epics for the epic whose checklist holds it or them. When there is one, draft one comment on that epic with draft_comment that lists every follow-up for it, and name the parked ids it covers in its why. Draft a new issue with draft_issue, in the pull request's repository, only for a group that belongs to no open epic or is big enough to stand alone, and name its parked ids in its why. When the admin files a draft, you hear back: mark those items filed with the epic's or the new issue's number.
-4. An item that is a one-time check for the admin after merging (a dashboard step, a permission, a secret) stays waiting: the admin ticks it.
-5. An item that is obsolete, or already covered by an open issue, can be dropped with mark_parked. Say which, and why, in a few words.
-6. An item marked "Owner" needs the admin's call: propose what to do with it, and leave it waiting.
+2. Propose "fixed-elsewhere" when the work is already done: in this pull request, in a later one, or in an issue you can see on GitHub.
+3. For work worth doing, find the open epic the pull request belongs to: read the pull request with read_issue for the issues it names, and list_epics for the epic whose checklist holds it or them. When there is one, draft one comment on that epic with draft_comment that lists every follow-up for it. Draft a new issue with draft_issue, in the pull request's repository, only for a group that belongs to no open epic and is big enough to stand alone. Name the items a draft holds in its covers: they are settled as filed when the admin files it.
+4. Propose "filed" with the issue when an open issue or epic already holds the work.
+5. Propose "not-an-issue" for an item that is obsolete or not worth doing.
+6. Propose "parked" for what should wait on the project's list: a one-time check for the admin after merging (a dashboard step, a permission, a secret), or work with no home yet.
+7. An item marked "Owner" needs the admin's call: propose what you would do, and say what the call is.
 
-Then post one short message with post_to_room: how many items, the groups, the comment and issues you drafted and the items you dropped. A closed pull request that was not merged usually means the work moved elsewhere: check before drafting anything.`
+Then post one short message with post_to_room: how many items, the groups, and what you propose for each. A closed pull request that was not merged usually means the work moved elsewhere: check before drafting anything.`
 
 // The default is plain on purpose: the admin pastes their own coach prompt
 // over it in the app, and it never belongs in this repository.
@@ -121,23 +123,10 @@ export const parkedStateLabels: Record<ParkedStateType, string> = {
 	filed: 'Filed',
 }
 
-// An item's text and heading are anyone's text on a public repository, kept
-// as one line each.
-export const PARKED_TEXT_MAX = 300
 export const PARKED_HEADING_MAX = 120
 export const PARKED_BATCH_MAX = 100
 
-// Where a filed item went, as the crew writes an issue: "sunlo#812" or
-// "owner/name#812".
-export const IssueRefSchema = z
-	.string()
-	.trim()
-	.regex(
-		/^[\w.-]+(\/[\w.-]+)?#\d+$/,
-		'An issue is project#123 or owner/name#123'
-	)
-
-// One unchecked box from a closed pull request, as `GET /api/crew/parked`
+// One unchecked box from a closed pull request on the parked list, as `GET /api/crew/parked`
 // and `CrewRoom.parked()` return it. `number`, `prTitle` and `prUrl` are the
 // pull request's; `source` links to the description or the comment the box
 // was in.
@@ -176,5 +165,5 @@ export type ParkedStateInputType = z.infer<typeof ParkedStateInputSchema>
 
 // `PUT /api/crew/parked/:id`: the admin's rewording of one item.
 export const ParkedTextInputSchema = z.object({
-	text: z.string().trim().min(1).max(PARKED_TEXT_MAX),
+	text: z.string().trim().min(1).max(ITEM_TEXT_MAX),
 })

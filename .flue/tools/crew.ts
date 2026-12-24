@@ -34,6 +34,7 @@ import {
 } from '../../worker/crew/runs'
 import { toBase64 } from '../../worker/images'
 import { roomFor, wake } from '../crew'
+import { proposeOutcomesTool } from './rituals'
 import {
 	answerFromAttached,
 	assertBlocks,
@@ -297,7 +298,7 @@ export function crewTools(
 
 	const proposeWrapUp = defineTool({
 		name: 'propose_wrap_up',
-		description: `Propose closing this thread, when its finished-when list is done or its work has come to an end. The admin gets a wrap-up card here with Close thread and Keep working. It shows your outcome, a sentence or two on how the thread went; the brief's finished-when list and learnings as they stand, so put any learning in the brief with edit_thread_brief first; and ${listPrompt('leftovers')}. \`to\` is the member's handle, yourself by default. The admin's open to-dos join the leftovers by themselves, as your open items. The admin decides which learnings are kept and where each leftover goes; the room writes them when they close. A later proposal replaces this one, and the admin's next message here, or an agent's edit to the brief, withdraws it. Keep working comes back to you; Close thread closes the thread.`,
+		description: `Propose closing this thread, when its finished-when list is done or its work has come to an end. The admin gets a wrap-up card here with Close thread and Keep working. It shows your outcome, a sentence or two on how the thread went; the brief's finished-when list and learnings as they stand, so put any learning in the brief with edit_thread_brief first; and ${listPrompt('leftovers')}. \`to\` is the member's handle, yourself by default. The admin's open to-dos join the leftovers by themselves, as your open items, and so do the items its pull request left that still wait, for the admin to settle there: leave those out. The admin decides which learnings are kept and where each leftover goes; the room writes them when they close. A later proposal replaces this one, and the admin's next message here, or an agent's edit to the brief, withdraws it. Keep working comes back to you; Close thread closes the thread.`,
 		input: v.object({
 			outcome: v.pipe(Text, v.maxLength(600)),
 			leftovers: v.optional(
@@ -690,7 +691,9 @@ Their answer comes back to you.`,
 		writeDocument,
 		passNote,
 		...(shared ? [takeToThread] : []),
-		...(thread ? [editThreadBrief, proposeWrapUp] : []),
+		...(thread
+			? [editThreadBrief, proposeWrapUp, proposeOutcomesTool(agent, run)]
+			: []),
 		replyToFavour,
 		readDocument,
 		addTodo,

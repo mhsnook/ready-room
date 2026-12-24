@@ -1,13 +1,23 @@
 import { displayName, type LeftoverToType } from './crew'
+import type { ItemOutcomeType } from './pull-request-items'
 
 // A thread has lists, and a list has a type (docs/threads.md, "Lists"). The
 // admin settles an item by giving it one of its type's outcomes; until then,
 // an outcome on it is what an agent proposes.
 
-// Each type's outcomes: `as` is their names, `to` one in full, as an item
-// holds it.
+// Each type's outcomes: `as` is their names, and `to` one in full. `item` is
+// one nobody has settled, as step holds it.
 type Outcomes = {
-	leftovers: { as: 'todo' | 'open-item' | 'dropped'; to: LeftoverToType }
+	leftovers: {
+		as: 'todo' | 'open-item' | 'dropped'
+		to: LeftoverToType
+		item: { text: string; to: LeftoverToType }
+	}
+	pullRequest: {
+		as: ItemOutcomeType['as']
+		to: ItemOutcomeType
+		item: { id: number; text: string }
+	}
 }
 
 export type ListKey = keyof Outcomes
@@ -43,14 +53,44 @@ export const listTypes: { [K in ListKey]: ListType<K> } = {
 		prompt:
 			'the leftovers, what is still to do once the thread closes, each with where it goes',
 	},
+	pullRequest: {
+		title: 'Left by the pull request',
+		outcomes: {
+			'not-an-issue': 'obsolete, or not worth doing',
+			'fixed-elsewhere':
+				'done already, with the issue or pull request in `ref` when you know it',
+			filed:
+				'an open epic or issue holds it, as a comment or in its own words, with that `ref`',
+			parked:
+				"on the project's parked list, for a one-time check or work with no home yet, with `text` when it needs rewording to read well alone",
+		},
+		outcomeOf: (to) => to.as,
+		name: (to) => {
+			switch (to.as) {
+				case 'not-an-issue':
+					return 'Not an issue'
+				case 'fixed-elsewhere':
+					return to.ref ? `Fixed elsewhere in ${to.ref}` : 'Fixed elsewhere'
+				case 'filed':
+					return `Filed as ${to.ref}`
+				case 'parked':
+					return 'Parked'
+			}
+		},
+		unsettled: { as: 'parked' },
+		prompt:
+			'what the pull request left unchecked, each for the admin to settle one of these ways',
+	},
 }
 
 export const listKeys = Object.keys(listTypes) as Array<ListKey>
 
-export type ListItem<K extends ListKey> = { text: string; to: OutcomeOf<K> }
+export type ListItem<K extends ListKey> = Outcomes[K]['item']
 export type ThreadLists = { [K in ListKey]: Array<ListItem<K>> }
+export type Settled<K extends ListKey> = ListItem<K> & { to: OutcomeOf<K> }
+export type SettledLists = { [K in ListKey]: Array<Settled<K>> }
 export type SettledItem = {
-	[K in ListKey]: ListItem<K> & { list: K }
+	[K in ListKey]: Settled<K> & { list: K }
 }[ListKey]
 
 export const outcomesOf = <K extends ListKey>(list: K) =>

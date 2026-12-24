@@ -291,8 +291,10 @@ describe('filingReport', () => {
 			repo: 'mhsnook/sunlo',
 			by: 'sam',
 			note: null,
+			settled: ['p#41', 'p#42'],
 		})
 		expect(text).toContain('as you wrote it')
+		expect(text).toContain('That settled p#41, p#42 as filed.')
 		expect(text).toContain('mhsnook/sunlo#900')
 		expect(text).not.toContain('Your draft:')
 	})
@@ -306,6 +308,7 @@ describe('filingReport', () => {
 			repo: 'mhsnook/sunlo',
 			by: 'sam',
 			note: null,
+			settled: [],
 		})
 		expect(text).toContain('after changing it')
 		expect(text).toContain('"title": "Onboarding that keeps people"')
@@ -322,6 +325,7 @@ describe('filingReport', () => {
 			repo: 'mhsnook/sunlo',
 			by: 'sam',
 			note: 'Good scope, keep them this size.',
+			settled: [],
 		})
 		expect(text).toContain(
 			'Their note to you, in your room: Good scope, keep them this size.'

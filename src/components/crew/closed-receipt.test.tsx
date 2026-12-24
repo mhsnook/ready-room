@@ -72,6 +72,7 @@ const thread = (outcome: string | null): ThreadType => ({
 		learnings: [],
 		outcome,
 	},
+	pullRequest: [],
 })
 
 const render = (outcome: string | null) => {

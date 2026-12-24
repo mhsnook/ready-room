@@ -16,6 +16,8 @@ import type {
 	WorkspaceType,
 	WrapUpChoicesType,
 } from '../shared/crew'
+import type { ItemOutcomeType } from '../shared/pull-request-items'
+import type { ParkedItemType } from '../shared/rituals'
 
 export const PORT = Number(process.env.CREW_E2E_PORT ?? 5199)
 export const ORIGIN = `http://localhost:${PORT}`
@@ -154,6 +156,13 @@ export const answer = (
 
 export const reopenThread = (root: string) =>
 	request(`/crew/threads/${root}/reopen`, { method: 'POST' })
+
+// The admin's outcome for an item a thread's pull request left.
+export const settle = (root: string, id: number, to: ItemOutcomeType) =>
+	request(`/crew/threads/${root}/settle`, { body: { id, to } })
+
+export const parked = async () =>
+	(await api<{ items: Array<ParkedItemType> }>('/crew/parked')).items
 
 export const workspace = (agent: RoomKey) =>
 	api<WorkspaceType>(`/crew/agents/${agent}`)

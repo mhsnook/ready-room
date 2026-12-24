@@ -26,6 +26,7 @@ import {
 	projectPlace,
 	RoutingSchema,
 } from '../shared/crew'
+import { SettleInputSchema } from '../shared/pull-request-items'
 import { FocusInputSchema } from '../shared/focus'
 import { VERIFY_AGENT, VerifyRequestSchema } from '../shared/verify'
 import { ProjectDataInputSchema } from '../shared/project-data'
@@ -257,7 +258,16 @@ api.get('/projects', async (c) =>
 )
 
 api.post('/projects', json(ProjectSchema, 'Send a project'), async (c) => {
-	const saved = await (await roomFor()).saveProject(c.req.valid('json'), true)
+	const project = c.req.valid('json')
+	// Refused here and not in ProjectSchema, which also reads the projects
+	// there are.
+	if (project.key === 'p') {
+		return c.json(
+			{ error: 'The key "p" is taken by pull requests\' items, as in p#41' },
+			400
+		)
+	}
+	const saved = await (await roomFor()).saveProject(project, true)
 	return saved.ok
 		? c.json({ ok: true })
 		: c.json({ error: saved.error }, saved.status)
@@ -866,6 +876,21 @@ api.post('/crew/threads/:root/reopen', async (c) => {
 	if (!reopened.ok) return c.json({ error: reopened.error }, reopened.status)
 	return c.json(reopened.thread)
 })
+
+api.post(
+	'/crew/threads/:root/settle',
+	json(
+		SettleInputSchema,
+		'Send { id, to }, with to.as an outcome; filed needs its ref'
+	),
+	async (c) => {
+		const settled = await (
+			await roomFor()
+		).settleInThread(c.req.param('root'), c.req.valid('json'))
+		if (!settled.ok) return c.json({ error: settled.error }, settled.status)
+		return c.json(settled.thread)
+	}
+)
 
 api.put(
 	'/crew/threads/:root/title',

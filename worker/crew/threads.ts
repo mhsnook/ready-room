@@ -5,6 +5,7 @@ import {
 	crewKeys,
 	crewNames,
 	displayName,
+	GITHUB_AUTHOR,
 	isCrewKey,
 	isSharedPlace,
 	learningTargetName,
@@ -16,10 +17,12 @@ import {
 	type ThreadStageType,
 	type CrewMessageType,
 	type PlaceType,
+	type PullRequestItemType,
 	type SharedPlaceType,
 	type ThreadBriefType,
 } from '../../shared/crew'
 import type { ThreadLists } from '../../shared/thread-lists'
+import { threadItemsText, undecidedItems } from './parked'
 import { stamp, timelineText, type UnreadTimeline } from './briefing'
 import type { Sql } from './paintings'
 import type { ThreadLife } from './thread-lifecycle'
@@ -154,6 +157,7 @@ export function lifeOf(sql: Sql, row: ThreadRow): ThreadLife {
 			leftovers: waiting
 				? (JSON.parse(waiting.leftovers) as ThreadLists['leftovers'])
 				: [],
+			pullRequest: undecidedItems(sql, row.root),
 		},
 	}
 }
@@ -236,6 +240,7 @@ export function threadText(input: {
 	sourceRoom: string | null
 	// Only on the thread's first run: the messages up to where it began.
 	seed: Array<CrewMessageType> | null
+	items: ReadonlyArray<PullRequestItemType>
 	// The thread's messages this run has not read.
 	unread: UnreadTimeline
 }) {
@@ -260,7 +265,9 @@ export function threadText(input: {
 			? 'you'
 			: isCrewKey(thread.started_by)
 				? displayName(thread.started_by)
-				: 'the admin'
+				: thread.started_by === GITHUB_AUTHOR
+					? 'the room'
+					: 'the admin'
 	const others = input.members.filter((key) => key !== input.agent)
 	const company = others.length
 		? ` ${crewNames(others)} ${others.length === 1 ? 'is' : 'are'} in it too, each in a conversation of their own: you hear the admin's messages that are for you, as in the room, and an @mention brings another agent in.`
@@ -273,6 +280,8 @@ export function threadText(input: {
 		`## This thread\n\nThis conversation is a thread in ${input.room}, which ${opener} opened${origin} on ${stamp(thread.at)}.${title}${about} It is a conversation of its own: you see only this thread here, with your memory, to-dos and charter, and not the room's timeline.${company} Its link is [this thread](${threadHref(thread.root)}).\n\nIts first message:\n${timelineText([root])}`,
 	]
 	sections.push(briefText(briefOf(thread), input.stage))
+	const items = threadItemsText(input.items)
+	if (items) sections.push(items)
 	if (input.seed?.length) {
 		sections.push(
 			`## Where you were\n\nThe messages up to where this thread began:\n\n${timelineText(input.seed)}`

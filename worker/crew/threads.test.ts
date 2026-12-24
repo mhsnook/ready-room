@@ -2,6 +2,7 @@ import { DatabaseSync } from 'node:sqlite'
 import { describe, expect, it } from 'vitest'
 import { routesThroughClef, type CrewMessageType } from '../../shared/crew'
 import type { Sql } from './paintings'
+import { addThreadItems } from './parked'
 import { columnsOf } from './github-log.fixture'
 import { roomTable } from './rituals.fixture'
 import {
@@ -26,7 +27,7 @@ import {
 // The room's own DDL for the thread tables, migrated, so a test never runs
 // against a copy that drifted.
 function room(
-	tables = ['thread', 'thread_member', 'message', 'todo'],
+	tables = ['thread', 'thread_member', 'message', 'todo', 'parked_item'],
 	seed: (sql: Sql) => void = () => {}
 ) {
 	const db = new DatabaseSync(':memory:')
@@ -37,6 +38,9 @@ function room(
 	) => db.prepare(strings.join('?')).all(...values) as Array<T>
 	seed(sql)
 	addThreadBriefs(sql, columnsOf(sql))
+	// addGithubLines adds it in the room.
+	sql`alter table message add column github text`
+	addThreadItems(sql, columnsOf(sql))
 	return sql
 }
 
@@ -132,11 +136,11 @@ describe('the thread store', () => {
 			title: null,
 			brief: empty,
 			wrapUp: null,
-			lists: { leftovers: [] },
+			lists: { leftovers: [], pullRequest: [] },
 		})
 		const life = {
 			wrapUp: null,
-			lists: { leftovers: [] },
+			lists: { leftovers: [], pullRequest: [] },
 			closedAt: '2026-12-02T10:00:00Z',
 			closedBy: 'admin:u',
 			title: 'Streak screen',
@@ -177,7 +181,7 @@ describe('the thread store', () => {
 		sql`update message set answer = '{}' where id = 'w1'`
 		expect(lifeOf(sql, threadRow(sql, 'a')!)).toMatchObject({
 			wrapUp: null,
-			lists: { leftovers: [] },
+			lists: { leftovers: [], pullRequest: [] },
 		})
 	})
 
@@ -226,7 +230,7 @@ describe('the thread store', () => {
 
 describe('addThreadBriefs', () => {
 	it('gives every thread an empty brief and to-dos a thread, and runs again safely', () => {
-		const sql = room(['thread', 'todo'], (sql) => {
+		const sql = room(['thread', 'todo', 'message', 'parked_item'], (sql) => {
 			sql`
 				insert into thread (root, place, agent, kind, started_by, at, closed_at)
 				values ('a', 'room:product-2', 'product-2', 'compose', 'admin:u',
@@ -274,6 +278,7 @@ describe("a thread's briefing", () => {
 	const alone = {
 		agent: 'product-2',
 		members: ['product-2'],
+		items: [],
 	} as const
 
 	it('says where the thread is, what it is about, and where it began', () => {
@@ -334,6 +339,7 @@ describe("a thread's briefing", () => {
 			stage: 'opened',
 			agent: 'product-2',
 			members: ['command-1', 'product-2', 'product-1'],
+			items: [],
 			root: message('a', 'Plan the epic'),
 			room: 'the Ready Room',
 			sourceRoom: null,

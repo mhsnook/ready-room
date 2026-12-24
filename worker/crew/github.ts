@@ -1,7 +1,7 @@
 import { createAppAuth } from '@octokit/auth-app'
 import { Octokit } from '@octokit/core'
 import { draftTitle, type GithubDraftType } from '../../shared/crew'
-import { linkHrefs, parseRef } from '../../shared/refs'
+import { ITEM_REFS, linkHrefs, parseRef } from '../../shared/refs'
 
 // The most open Dependabot alerts one request returns.
 export const ALERTS_PAGE = 100
@@ -464,15 +464,16 @@ export async function findPersonalData(
 export const personalDataRefusal = (outcome: string, found: string) =>
 	`${outcome}: it contains ${found}, and the repository is public. Take it out, describing people by counts or patterns instead.`
 
-// Links to the app's own documents, threads, messages and rooms, which
-// lead nowhere on GitHub.
+// Links to the app's own documents, threads, messages, rooms and items,
+// which lead nowhere on GitHub.
 export const appLinksIn = (text: string) => [
-	...new Set(
-		linkHrefs(text).filter((href) => {
+	...new Set([
+		...linkHrefs(text).filter((href) => {
 			const ref = parseRef(href)
 			return ref && ref.kind !== 'github'
-		})
-	),
+		}),
+		...[...text.matchAll(ITEM_REFS)].map(([, , ref]) => ref),
+	]),
 ]
 
 export const appLinkRefusal = (outcome: string, links: Array<string>) =>
@@ -501,6 +502,8 @@ export function filingReport(input: {
 	repo: string
 	by: string
 	note: string | null
+	// The items the draft held that filing it settled ("p#41").
+	settled: Array<string>
 }) {
 	const { drafted, filed, result, by, note } = input
 	const where =
@@ -509,11 +512,17 @@ export function filingReport(input: {
 			: `${input.repo}#${result.number}, ${result.url}`
 	const opening = `${by} filed your ${filed.type} draft "${draftTitle(drafted)}" (${where})`
 	const noted = note ? `Their note to you, in your room: ${note}` : null
+	const settled = input.settled.length
+		? `That settled ${input.settled.join(', ')} as filed.`
+		: null
 	if (JSON.stringify(drafted) === JSON.stringify(filed)) {
-		return [`${opening} as you wrote it.`, noted].filter(Boolean).join('\n\n')
+		return [`${opening} as you wrote it.`, settled, noted]
+			.filter(Boolean)
+			.join('\n\n')
 	}
 	return [
 		`${opening}, after changing it.`,
+		settled,
 		noted,
 		`Your draft:\n${JSON.stringify(drafted, null, 2)}`,
 		`What ${by} filed:\n${JSON.stringify(filed, null, 2)}`,
