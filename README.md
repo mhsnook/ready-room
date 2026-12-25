@@ -22,10 +22,10 @@ The Worker reads the token itself instead of using `ctx.access`, because Workers
 
 ## On a phone
 
-The app installs to a home screen: Chrome offers "Install app" from the menu, and Safari has "Add to Home Screen". That comes from `public/manifest.webmanifest` and the icons beside it, which `index.html` links; there is no service worker, since every screen is a live socket to the crew room and a cache would only serve stale builds. The icons are Sunlo's characters in a purple frame with a gear badge, which `scripts/make-icons.py` builds from a source icon (it needs Pillow):
+The app installs to a home screen: Chrome offers "Install app" from the menu, and Safari has "Add to Home Screen". That comes from `public/manifest.webmanifest` and the icons beside it, which `index.html` links; there is no service worker, since every screen is a live socket to the crew room and a cache would only serve stale builds. The icons are the letters RR, drawn in `public/icon.svg`. After a change to it, `scripts/make-icons.mjs` writes the PNGs again (it needs Playwright and its Chromium, installed globally):
 
 ```bash
-python3 scripts/make-icons.py <the source icon>.png public
+node scripts/make-icons.mjs
 ```
 
 ## How data flows

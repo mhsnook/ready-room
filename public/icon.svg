@@ -1,0 +1,18 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 16 16" color="#0f7599">
+	<title>Ready Room</title>
+	<defs>
+		<!-- The outline in the ground colour is the gap that shows this
+		     letter's edge where it crosses the one behind it. -->
+		<g id="r" transform="skewX(-10)">
+			<path d="M0 0H4A3.1 3.1 0 0 1 5.5 5.8L7.2 10H4.7L3.1 6.2H2.4V10H0Z" fill="#fff" stroke="currentColor" stroke-width="1.4" paint-order="stroke" />
+			<path d="M2.4 2.1V4.1H3.8A1 1 0 0 0 3.8 2.1Z" fill="currentColor" />
+		</g>
+	</defs>
+	<rect id="ground" width="16" height="16" rx="3" fill="currentColor" />
+	<!-- A slanted letter is 8.34 wide and 10 high. The second is 60% of that
+	     across and down from the first, so their boxes share 40% each way. -->
+	<g transform="translate(3.7 1) scale(.875)">
+		<use href="#r" />
+		<use href="#r" x="5" y="6" />
+	</g>
+</svg>
