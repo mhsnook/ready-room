@@ -163,11 +163,12 @@ describe('a thread in an agent room', () => {
 		await answer(card.id, 'option-2')
 
 		const heard = await eventually(async () =>
-			(await agentRoom('product-2')).messages.find((message) =>
-				message.body.startsWith('Heard:')
+			(await agentRoom('product-2')).messages.find(
+				(message) =>
+					message.body.startsWith('Heard:') &&
+					message.body.includes('Paint it blue?')
 			)
 		)
-		expect(heard.body).toContain('Paint it blue?')
 		expect(heard.place).toBe('room:product-2')
 		expect(await openCards('room:product-2')).toBe(before)
 	})
