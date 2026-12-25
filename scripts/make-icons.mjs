@@ -15,8 +15,8 @@ const svg = await readFile(new URL('icon.svg', publicDir), 'utf8')
 // A full-bleed icon is square to its edges, for a system that cuts its own
 // shape from it, with the art shrunk to `artScale` of the width. A maskable
 // icon must keep its letters in a central circle 80% of the width across:
-// their corners are 0.54 of the art's width from the centre, so an artScale
-// above 0.74 would let a round launcher clip them.
+// their furthest corner is 0.53 of the art's width from the centre, so an
+// artScale above 0.75 would let a round launcher clip it.
 const icons = [
 	{ file: 'favicon.png', size: 64 },
 	{ file: 'icon-192.png', size: 192 },
@@ -39,7 +39,7 @@ for (const { file, size, artScale } of icons) {
 	if (artScale) {
 		await page.evaluate(() => {
 			const ground = document.querySelector('#ground')
-			document.body.style.background = ground.getAttribute('fill')
+			document.body.style.background = getComputedStyle(ground).fill
 		})
 	}
 	await page.screenshot({

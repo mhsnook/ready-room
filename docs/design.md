@@ -20,7 +20,7 @@ The Ready Room app's design language, as set on Dec 3, 2026, when the Captain mo
 - Ink #1b2129, secondary #5c6773. On light surfaces the blue is #1f5f99 (links, primary button, done marks), with #dcecfb fills and #1d4f80 text.
 - Amber #fbecd2 / #6b4100, only for "Waiting on you".
 - Crew avatars as tinted squares: Janeway #e0b878, Data #a8d8c8, Miles #8cc8ff, Keiko #d9b3e6, the Captain #c4ccd5. Project favicons: Sunlo #f4b740, RR App #8cc8ff, Emju #a8d8c8.
-- App icon: white RR on #0f7599, the teal-leaning blue of a starship's science and medical uniforms. It is the icon's alone, the same in both modes, and not a shade for the app's screens. The source is `public/icon.svg`.
+- App icon: two white italic R's on #0f7599, the teal-leaning blue of a starship's science and medical uniforms. It is the icon's alone, the same in both modes, and not a shade for the app's screens. The second R sits in front of the first, lower and to the right, and their boxes overlap by 40% each way. The source is `public/icon.svg`.
 
 ### Dark mode
 
